@@ -99,7 +99,10 @@ export function selection(
   }
 }
 
-export type Pick = ReturnType<typeof selection>;
+export type Pick = ReturnType<typeof selection> & {
+  decision?: string;
+  reason?: string;
+};
 export const bestFirst = (a: Pick, b: Pick) =>
   b.probability - a.probability ||
   b.price - a.price ||
@@ -137,7 +140,7 @@ export function rank(
       (q) => q.price >= filter.min && q.price <= filter.max,
     );
     if (!eligible.length) continue;
-    const { m } = adjusted(
+    const { m, decision, warnings } = adjusted(
       league,
       g,
       data.context,
@@ -145,7 +148,14 @@ export function rank(
       changes[g.id],
       now,
     );
-    const top = eligible.map((q) => selection(g, m, q)).sort(bestFirst)[0];
+    if (decision === "Abstain" || decision === "Wait") continue;
+    const top = eligible
+      .map((q) => ({
+        ...selection(g, m, q),
+        decision,
+        reason: warnings[0]?.title,
+      }))
+      .sort(bestFirst)[0];
     if (!picks.has(g.id) || bestFirst(top, picks.get(g.id)!) < 0)
       picks.set(g.id, top);
   }

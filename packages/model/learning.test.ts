@@ -26,15 +26,17 @@ test("Scheduled training becomes due at seven days. No double-count on refresh."
   assert.equal(due(0, 7 * DAY - 1), false);
   assert.equal(due(0, 7 * DAY), true);
   assert.equal(mergeRows(rows.E0, rows.E0, cut).length, rows.E0.length);
-  assert.equal(windowStart(epoch("2026-12-01")), epoch("2022-07-01"));
-  assert.equal(windowStart(epoch("2027-07-01")), epoch("2023-07-01"));
+  assert.equal(windowStart(epoch("2026-12-01")), epoch("2016-01-01"));
+  assert.equal(windowStart(epoch("2027-07-01")), epoch("2016-01-01"));
   assert.throws(() => csvRows("<html/>", "E0"));
 });
 test("Pressure proxy responds to early match stats, not future stats", () => {
   const list = rows.E0,
     base = fit(list, cut, "Premier League");
   const changed = structuredClone(list);
-  changed.at(-1)![5] += 6;
+  const last = changed.at(-1)!;
+  if (last[10] !== undefined) last[10] += 6;
+  else last[5] += 6;
   const revised = fit(changed, cut, "Premier League");
   assert.ok(revised.teams[list.at(-1)![1]][0] > base.teams[list.at(-1)![1]][0]);
 });

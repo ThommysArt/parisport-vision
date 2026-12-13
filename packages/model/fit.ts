@@ -11,14 +11,14 @@ export type Row = [
   number,
   number,
   number,
+  number?, // neutral venue
+  number?, // home xG
+  number?, // away xG
 ];
 export const DAY = 86400000;
 export const epoch = (iso: string) => Math.floor(Date.parse(iso) / DAY);
 export function windowStart(day: number) {
-  const d = new Date(day * DAY);
-  return (
-    Date.UTC(d.getUTCFullYear() - (d.getUTCMonth() < 6 ? 5 : 4), 6, 1) / DAY
-  );
+  return epoch("2016-01-01");
 }
 export function csvRows(text: string, code: string): Row[] {
   const [header, ...lines] = text
@@ -65,6 +65,10 @@ export function csvRows(text: string, code: string): Row[] {
       if (stats.some((s) => !s || !Number.isFinite(+s) || +s < 0)) return -1;
       return +stats[0] * 0.035 + +stats[1] * 0.19 + +stats[2] * 0.03;
     }
+    const xg = ["HxG", "AxG"].map(val);
+    const known = xg.every(
+      (v) => v && Number.isFinite(+v) && +v >= 0 && +v < 20,
+    );
     out.push([
       day,
       h,
@@ -75,6 +79,7 @@ export function csvRows(text: string, code: string): Row[] {
       pressure("A"),
       Number(val("HTHG") || -1),
       Number(val("HTAG") || -1),
+      ...(known ? ([0, Number(xg[0]), Number(xg[1])] as const) : ([] as const)),
     ]);
   }
   return out;
@@ -117,15 +122,21 @@ export function fit(
     }
   }
   const scale = goalTotal / Math.max(1, pressureTotal);
-  for (const [day, home, away, x, z, ph, pa] of games) {
+  const global = games.some((r) => r[9] === 1);
+  for (const [day, home, away, x, z, ph, pa, , , , xh, xa] of games) {
     const age = cut - day;
     const weight =
-      2 ** (-age / 210) * (signals ? 1 + 0.7 * 2 ** (-age / 14) : 1);
-    const mix = signals && ph >= 0 && pa >= 0 ? 0.32 : 0;
+      2 ** (-age / (global ? 730 : 210)) *
+      (signals ? 1 + 0.7 * 2 ** (-age / 14) : 1);
+    const hasXg = signals && xh !== undefined && xa !== undefined;
+    const mix = hasXg ? 0.55 : signals && ph >= 0 && pa >= 0 ? 0.32 : 0;
     h.push(id(home), id(away));
     a.push(id(away), id(home));
     w.push(weight, weight);
-    y.push((1 - mix) * x + mix * scale * ph, (1 - mix) * z + mix * scale * pa);
+    y.push(
+      (1 - mix) * x + mix * (hasXg ? xh : scale * ph),
+      (1 - mix) * z + mix * (hasXg ? xa : scale * pa),
+    );
   }
   // Damped diagonal Newton updates on the penalized Poisson likelihood.
   const n = ids.size,
@@ -140,18 +151,27 @@ export function fit(
       const j = i % 2,
         k = h[i] + 2,
         l = a[i] + n + 2;
-      const mean = Math.exp(b[j] + b[k] + b[l]),
+      const neutral = global && games[i >> 1][9] === 1;
+      const mean = Math.exp((neutral ? (b[0] + b[1]) / 2 : b[j]) + b[k] + b[l]),
         delta = w[i] * (y[i] - mean),
         f = w[i] * mean;
-      g[j] += delta;
+      if (neutral) {
+        g[0] += delta / 2;
+        g[1] += delta / 2;
+        curv[0] += f / 2;
+        curv[1] += f / 2;
+      } else {
+        g[j] += delta;
+        curv[j] += f;
+      }
       g[k] += delta;
       g[l] += delta;
-      curv[j] += f;
+
       curv[k] += f;
       curv[l] += f;
     }
     for (let j = 0; j < dim; j++) {
-      const lambda = j < 2 ? 0 : 10;
+      const lambda = j < 2 ? 0 : global ? 4 : 10;
       b[j] += (0.45 * (g[j] - lambda * b[j])) / (curv[j] + lambda);
     }
     // Center each set of ratings without changing predicted goal rates.

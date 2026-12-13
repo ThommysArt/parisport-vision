@@ -1,0 +1,15 @@
+{
+  "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/news?limit=50": "a1e31bf2e18093033a8dd9274a7967269789225c88f95b3ffedd029ad9a384c9",
+  "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.2/news?limit=50": "f85bc3430888348f686ef7789cfb43bf7d3efa1253bcba66ae7cb5946ec90d1a",
+  "https://site.api.espn.com/apis/site/v2/sports/soccer/ger.1/news?limit=50": "20bd3469f07d79c7bf567ec3155e0208ac17e3ba4536308c4578b103541ed7ea",
+  "https://site.api.espn.com/apis/site/v2/sports/soccer/ita.1/news?limit=50": "cc41d58b8ae58f14c380d0317500cf237209e72892eabfdffbdf4f28d64cdf90",
+  "https://site.api.espn.com/apis/site/v2/sports/soccer/fra.1/news?limit=50": "c3fe78d47c273e38be6e1b583ac3dd77a81feeaf214d9b65fce42b745b910027",
+  "https://site.api.espn.com/apis/site/v2/sports/soccer/ned.1/news?limit=50": "f32349bb4840564da9e558b95a3fc4c336ca4ebaad681b5502457a5a6fc750b3",
+  "https://site.api.espn.com/apis/site/v2/sports/soccer/bel.1/news?limit=50": "33a5e2fcc6767284695ac6b56a86701ee1c5a3d7fc089ce1efb1d99cca355ad4",
+  "https://site.api.espn.com/apis/site/v2/sports/soccer/por.1/news?limit=50": "a75ccdca921db89d816032829f7a2d87d571b50903c053be09159b62c8f8a0c3",
+  "https://site.api.espn.com/apis/site/v2/sports/soccer/tur.1/news?limit=50": "d1a8906a5ef0d21c1d2150c2f0a6e490fcde50dd4b0d675e7eac87428886661c",
+  "https://site.api.espn.com/apis/site/v2/sports/soccer/sco.1/news?limit=50": "c5ec3767e61c611dd23f2358a7c0ea6bd9af1f7248f2fbac1a7ce010532982de",
+  "https://site.api.espn.com/apis/site/v2/sports/soccer/esp.1/news?limit=50": "9759e75eeea1b926d51f7c861793c60906d22c24be15534d7ac5cab97fec96d9",
+  "https://site.api.espn.com/apis/site/v2/sports/soccer/fifa.world/news?limit=50": "d5480e750f78d7c889a5e0f9542d04e9b463ac858ee627ec55bd34ff1cbfdef4",
+  "https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.champions/news?limit=50": "6aa1b199de5c2b55e12e018cdf98e1b73cabe00ccfc943184795d84ec641f3c1"
+}

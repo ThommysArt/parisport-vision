@@ -1,5 +1,5 @@
 import { fit, DAY, windowStart, type Row } from "./fit.ts";
-import { forecast, type League } from "./index.ts";
+import { markets, forecast, type League } from "./index.ts";
 export type Results = Record<string, Row[]>;
 export function due(last: number, now: number) {
   return now - last >= 7 * DAY;
@@ -19,11 +19,15 @@ export function retrain(rows: Row[], cut: number, name: string) {
     hits = 0,
     loss = 0,
     brier = 0;
-  for (const [d, h, a, x, y] of rows) {
+  for (const [d, h, a, x, y, , , , , neutral] of rows) {
     if (d < cut - 28 || d >= cut) continue;
     before.teams[h] ??= [0, 0];
     before.teams[a] ??= [0, 0];
-    const m = forecast(before, h, a);
+    const raw = forecast(before, h, a);
+    const shift = (before.base[0] - before.base[1]) / 2;
+    const m = neutral
+      ? markets(raw.home * Math.exp(-shift), raw.away * Math.exp(shift))
+      : raw;
     const answer = x > y ? 0 : x === y ? 1 : 2;
     hits += Number(m.result.indexOf(Math.max(...m.result)) === answer);
     loss -= Math.log(Math.max(1e-12, m.result[answer]));

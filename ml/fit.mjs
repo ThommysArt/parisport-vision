@@ -10,6 +10,7 @@ for (const [code, name] of Object.entries(leagues)) {
       code,
     ),
   );
+  rows.sort((a, b) => a[0] - b[0]);
   const cut = epoch(dates.at(-1));
   history[code] = rows.filter((r) => r[0] >= windowStart(cut) && r[0] < cut);
   for (const date of dates) {

@@ -7,8 +7,8 @@
     "web": "pnpm --filter native web",
     "check": "pnpm --filter native check && node --test packages/model/*.test.ts",
     "test:app": "TZ=UTC node tests/app.cjs && TZ=UTC WEEKLY=1 node tests/app.cjs",
-    "train": "OPENBLAS_NUM_THREADS=1 .venv/bin/python ml/train.py",
-    "refresh": ".venv/bin/python ml/download.py && pnpm train"
+    "train": "OPENBLAS_NUM_THREADS=1 .venv/bin/python ml/train.py && .venv/bin/python ml/profiles.py && .venv/bin/python ml/timing.py && .venv/bin/python ml/venues.py && OPENBLAS_NUM_THREADS=1 .venv/bin/python ml/trees.py && node ml/evaluate.mjs",
+    "refresh": ".venv/bin/python ml/download.py && .venv/bin/python ml/archive.py && .venv/bin/python ml/rosters.py && node ml/news.mjs && pnpm train"
   },
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",

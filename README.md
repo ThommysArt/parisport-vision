@@ -1,24 +1,51 @@
-# Parisport Vision 0.3.0
+# Parisport Vision 0.4.0
 
-Parisport Vision is an Expo football forecasting app. The local TypeScript engine fits team ratings and computes market probabilities on the device. It ships with a trained model and a fixture cache. It does not place bets or handle money.
+Parisport Vision forecasts football on the device. It includes a release database, local retraining, scenario simulation, a specialist reviewer and before-kickoff evaluation. The packaged data works offline. Fresh fixtures, news, weather, prices, lineups and live events require a connection. No API key, account or paid service is required. The app does not place bets.
 
-## Use the app
+## Using the app
 
-- **Matches** opens today's games grouped by competition. Use the calendar for the next 21 dates, the arrows for one day, or search across the schedule. Kickoffs use local time. Football has 11 domestic leagues. Basketball and tennis are placeholders.
-- **Saved** lists starred matches while their fixtures remain in the cache. **Matchup** creates hypothetical pairings between teams in the same league.
-- **Bet slip** takes minimum and maximum decimal prices per pick and a match count from 1 to 10. Tap **Build slip** for up to ten ranked matches and open **My slip** for the selected subset. Tap another pick to swap it in. The slip stays in memory while switching tabs. Changing the filters starts a new selection.
-- Open a match for the attacking report, game momentum, news, totals, scorer estimates where covered, 1X2, both teams to score, handicaps, 2UP and exact scores. Use **Edit squad** to add an absence or mark a player available for that match. These changes stay on the device.
-- **History → Retrain now** refreshes current-season results, schedule and availability, fits each league, and records the last 28 days of held-out results. The latest 60 runs are retained. The app checks for weekly training at startup, on resume and hourly while active. Native builds request a daily [Expo BackgroundTask](https://docs.expo.dev/versions/latest/sdk/background-task/) opportunity. The OS controls execution and overdue training runs on the next app open. Web has foreground checks only.
-- **History → Before kickoff** records the first automatic result probabilities within 72 hours of each kickoff. It compares the base and context models on the same completed matches over 90 days. Manual scenarios are excluded. Results are collected during schedule updates, so the scores may lag. Rescheduled matches lose the original entry. Missed outcomes expire after 14 days. Opening an old fixture recalculates its estimates with current weights.
-- **History → Release backtest** shows the fixed monthly evaluation, calibration, bookmaker comparison and attack timing check. These have different cutoffs and samples from the device's 28-day reports.
+- **Matches** shows fixtures for each of the next 21 local dates. Search across the schedule by team or competition. **Leagues** includes the domestic competitions, national teams and international clubs. **Warnings** surfaces material concerns. **Shortlist** filters by an experimental estimate below 40% that the form specialist's favored side will fail to win. A shortlisted game can still have warnings.
+- Open a match for **Review**, **Teams**, **Simulate** and **Markets**. Review compares models, explains risks and shows available weather, club news and live pressure. Teams shows form, points scenarios, tactical statistics and estimated or confirmed starters. Tap a player to inspect appearances and frequent co-starters. Edit squad records personal scenarios separately.
+- **Simulate** changes the score, clock and initial red-card state. Select 2,000 to 100,000 simulations. Similar matches are retrieved by comparing pre-match inputs. The simulator is experimental and stays separate from the published probabilities.
+- **Saved** follows starred fixtures while they remain in the schedule. **Matchup** forecasts hypothetical games inside a training pool. The historical teams may have changed divisions. A team requires a rating in that pool.
+- **Bet slip** filters actual prices from the schedule and keeps the highest eligible estimated probability per fixture. Wait and Abstain decisions are excluded. Review other caveats before using the rankings. Choose 1–10 matches from the top ten. The slip stays in memory. Combined prices multiply individual prices and can differ from a provider's quote. The objective is estimated probability, with no claim of profit.
+- **History** separates monthly backtests, the local 28-day holdout and prospective forecasts. The forecast journal records observations in the last 72 hours, last 24 hours and at lineup confirmation when the app has the relevant data. The first automatic forecast remains frozen for evaluation. Manual scenarios are excluded. History compares reviewer alerts with missed results and the later checkpoints with the original predictions on those same games. Rescheduled matches lose the original entry. Unresolved forecasts expire after 14 days. The report retains 90 days. Opening a past match recalculates with current ratings.
+- **Settings** estimates app-managed storage and shows database counts. Restore bundled data to discard downloads and local fits while retaining history and preferences. Clear history or manual edits independently. Reset app removes the two app-owned stores and restores defaults. Every action requires confirmation. The release database remains installed.
 
-The fixture cache covers UTC days −14 through +20, including recent results for team form. The UI shows 21 local dates, so boundary days can be partial. Navigating dates never fetches a new slate. Missing and stale dates refresh in batches of three. Result and squad downloads are reused for an hour. Failures are reported and fall back to cached inputs. If all result downloads fail, training remains due and automatic retries are throttled for an hour. Native storage alternates two generations. A failed fit keeps the prior ratings.
+## Data coverage
 
-## Bet slip methodology
+The 13 December 2026 release includes 63,309 matches from January 2016, comprising 41,310 domestic results, 10,753 men's international results and 11,246 international club results. The eleven domestic leagues have separate models. National teams and international clubs each use a shared cross-competition pool. The archive covers 295 national sides and 956 clubs in international play, including sparse and historical teams.
 
-The builder reads DraftKings prices from the same ESPN schedule as the match list. It converts listed American odds to two-decimal prices before applying inclusive filters. **Refresh** checks upcoming matchdays in the next week and any later dates with prices inside the cached schedule. Each date has a 15-minute refresh cooldown. Prices expire after 48 hours. New offers and postponements may take time to appear.
+The 27 international schedule mappings cover World Cups and qualifying, national friendlies, European Championship and qualifying, UEFA and Concacaf Nations Leagues, Copa América, AFCON, Asian Cup, Gold Cup, Champions League, Europa League, Conference League, UEFA Super Cup, Libertadores, Sudamericana, the Concacaf, CAF and AFC champions competitions, Club World Cup and Intercontinental Cup. Coverage is provider-dependent and incomplete. The bundled window has 248 upcoming domestic and 30 international fixtures.
 
-The app considers pre-match home, draw and away results, over and under goals and supported half-goal handicaps. Whole and quarter lines are excluded because they can push or split the stake. It uses the highest adjusted model probability per fixture, sorts by probability, breaks ties by higher price then earlier kickoff, and selects the requested number. Without enough eligible matches the builder explains the shortfall. No odds are inferred from the model. Combined odds are the product of individual prices and may differ from a sportsbook quote. This ranks probability rather than expected profit. No bet is submitted.
+The release used 1,491 real xG pairs from 2026–27. Earlier results fall back to shot and corner proxies or goals. The player archive contains 1,434,686 appearance rows since 2016. Recent summaries supplied 2,357 matches with complete starting XIs and 9,113 team-player profiles across 476 teams. Of these, 5,555 profiles matched a unique normalized historical name. This is a count of profiles, not unique people. Club and national profiles can describe the same player. Archived manager names carry their observation dates. Team news, substitutions, travel, tactical aggregates and lineups have shorter coverage than results.
+
+### Sources and attribution
+
+- [Football-Data](https://www.football-data.co.uk/data.php) supplies league results, xG, shot statistics and benchmark prices. [ESPN](https://www.espn.com/soccer/) supplies schedules, team badges, international records, news links, statistics and live summaries.
+- [International football results by Mart Jürisoo](https://github.com/martj42/international_results) supplement national matches. ESPN takes precedence for matched teams within one day. ESPN matches explicitly marked as going beyond regulation are excluded from training. Supplemental historical final scores may include extra time.
+- [David Cariboo's player and club dataset](https://www.kaggle.com/datasets/davidcariboo/player-scores) provides historical appearance and manager records. [Fantasy Premier League](https://fantasy.premierleague.com/) and [Transfermarkt](https://www.transfermarkt.com/) provide availability signals. Wikipedia club season tables are aggregated and transformed under [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/).
+- [GeoNames](https://www.geonames.org/) city data, adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), supplies approximate venue locations. Distances use city centers and a team's frequent home venue. [Open-Meteo](https://open-meteo.com/) provides hourly forecasts at stadium-city coordinates. The app sends venue coordinates only. These estimates do not measure actual travel, rest or physical condition.
+
+The raw cache stays in ignored storage. URL and SHA-256 manifests live under ml. Public access can change. Check provider terms and rights before redistribution or commercial use. Source availability does not guarantee permission to redistribute source content or club marks.
+
+## Model and evaluation
+
+The regularized Poisson model learns home and away scoring intercepts, team attack and defensive weakness from dated results. It downweights older matches with a 210-day domestic or 730-day international half-life. The target uses 55% xG where available and otherwise blends 32% rescaled pressure when both teams have statistics. Neutral fixtures share a scoring intercept. The form specialist independently learns scoring rates from chronological updates to Elo, chance quality, recovery and results. Domestic leagues use a 28% form weight when blending log rates. National teams use ratings with context and retain form for independent review. International club games use 48 shallow gradient-boosted Poisson trees trained across all pools. The trees learn from both team perspectives using the pre-match feature history. They run locally with updated form inputs and ship new weights with release packs. A ratings and form blend remains available as a fallback. Odds stay outside training.
+
+The reviewer learns from the form specialist's errors before updating on each match. Its binary risk concerns the stronger side failing to win, including a draw. Rule-based checks cover data freshness, workload, lineup disruption, finishing, keeper dependence, team shape, volatility, schedule and disagreement. They produce Publish, Qualify, Reconsider, Wait or Abstain. Some signals are informational. A flag is not an empirically calibrated probability of the named event. Team-tagged headlines never directly move probabilities. Points scenarios hold the rest of the table fixed and exclude special rules and deductions.
+
+Goal markets integrate the independent score distribution after context adjustments. Half-goal handicap and total lines avoid pushes. The 2UP reflection calculation assumes uniform ordering of goals given the score. Scorers use shrunken per-appearance rates and depend on playing time. The separate five-minute simulation uses timing, substitution and dismissal rates learned from 1,955 reconciled regulation games with 5,972 goals. Dismissal effects are associations. The simulation also varies intensity with the score and fatigue. Live simulations condition on score, time, observed red cards and recent pressure while the match is open. Other markets remain pre-match estimates.
+
+Monthly walk-forward evaluation from August 2025 retrains on earlier dates. The table excludes live availability, lineup, news and weather effects, which require prospective evaluation. The shortlist uses the deployed model for each pool with an exploratory risk filter.
+
+| Pool | Matches | Ratings 1X2 | Blend 1X2 | Trees 1X2 | Selected model | Log loss | Shortlist 1X2 | Shortlist size |
+| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
+| Domestic | 5,244 | 50.88% | 51.22% | 50.46% | Blend | 0.9990 | 71.69% | 1,088 |
+| National teams | 1,550 | 62.06% | 61.55% | 60.32% | Ratings | 0.8565 | 75.58% | 729 |
+| International clubs | 1,592 | 52.64% | 52.39% | 53.08% | Trees | 0.9859 | 70.47% | 342 |
+
+The tree replay freezes the weights trained on the 54,923 games before 1 August 2025 and refreshes the form inputs monthly. Teams without form history use ratings. The release forest uses all 63,309 matches. The pool choices were informed by this replay and need prospective testing. The models selected for release got 4,493 of 8,386 results correct, including 1,572 of 2,159 on the exploratory shortlist. No result validates 95% accuracy. Lower log loss and Brier scores are better. The local holdout evaluates the ratings model, and the release report compares those ratings with normalized prices.
 
 ## Development
 
@@ -26,49 +53,32 @@ Use Node 24.15+ and pnpm 10.33.2. Run from the repository root.
 
 ```sh
 pnpm install --frozen-lockfile
+uv venv --python 3.13
+uv pip install -r ml/requirements.txt
 pnpm dev
 ```
 
-Use `pnpm web` for the web app, `pnpm --filter native android` with the Android SDK and JDK 17, or `pnpm --filter native ios` on macOS with Xcode. Use a native build to test OS scheduling. Web refreshes depend on each provider's cross-origin policy. To regenerate the app icon and Android foreground from the SVG, run `node apps/native/assets/render.mjs`.
-
-### Verify
+Use pnpm web for the web app. Use pnpm --filter native android with the Android SDK and Java 17, or pnpm --filter native ios with Xcode on macOS. A native build is needed for OS background tasks. The OS controls execution. Checks also run on startup, resume and hourly while active. Web refreshes depend on provider cross-origin policies.
 
 ```sh
-uv venv --python 3.13
-uv pip install -r ml/requirements.txt
 pnpm check
 .venv/bin/python -m unittest discover ml
 pnpm --filter native exec expo export --platform all --max-workers 2
 pnpm test:app
+TZ=UTC REPLAY_FEEDS=1 node tests/app.cjs
 ```
 
-The Python checks include SciPy parity on every published fixture. The app tests run the exported web bundle in jsdom, including offline manual training and an overdue weekly run. With a matching raw cache, run `TZ=UTC REPLAY_FEEDS=1 node tests/app.cjs` to exercise the CSV and squad adapters. These tests do not simulate OS background scheduling.
+The last command needs the matching raw cache. Tests cover TypeScript, timing, international forecasts, published fixture parity with SciPy, the exported app in jsdom, training, navigation, slip selection and scoped storage removal. They do not measure OS task delivery, thermal performance or battery use.
 
-### Build a new release snapshot
+## Refreshing the release
 
 ```sh
 pnpm refresh
 OPENBLAS_NUM_THREADS=1 .venv/bin/python ml/replay.py
 ```
 
-Refresh needs curl and internet. It downloads release inputs into ignored storage under `data/raw`, fits the model, runs the backtests and writes the snapshot and [SHA-256 manifest](ml/sources.json). Use `pnpm train` to reuse an already downloaded cache for today's UTC date. Preserve the matching raw files privately for replay since upstream sources change in place. The release builder reads seasons 2021–22 through 2026–27 to cover the earliest monthly training window. Update the season list, team IDs and player adapters at rollover. The phone only downloads the current season's results. Rebuild the app for new bundled player aggregates, historical event profiles or competition mappings.
+Refresh downloads several thousand public inputs, including a large player archive. It needs curl, network access and room for several GB of temporary storage. The gallery of news links is refreshed during this step. Use pnpm train to rebuild models from a matching cache. Preserve the cache for historical replay, as public files change. Update season identifiers, player mappings and source adapters at rollover. The weekly phone job updates current domestic seasons and incorporates completed international fixtures within the rolling two-week schedule. Long offline gaps may need a new release pack.
 
-## Model and evaluation
+The release archive is immutable on device. Only recent results, current weights, optional downloaded summaries, forecasts, fixture cache and preferences are persisted. Native storage alternates two generations. A failed fit retains the previous model. The device checks for official XIs during the last 90 minutes while active. Opening a forecast can load recent completed team sheets and kickoff weather. Unavailable inputs fall back to the release pack or an explicit coverage warning.
 
-The 12 December 2026 snapshot fits 16,752 completed matches in 11 leagues over four full July–June seasons and the current season to the prior day. It contains 269 domestic fixtures. No bookmaker odds enter training.
-
-1. Fit independent Poisson scoring rates by league with home and away intercepts and L2-regularized attack and defensive weakness coefficients. Use a 210-day half-life, an additional recent-form boost with a 14-day half-life and penalty 10. When both sides have stats, blend goals with 32% league-rescaled attacking output from shots, shots on target and corners. This proxy cannot measure off-ball pressing or recoveries.
-2. Apply capped adjustments for reported absences, possible red-card bans, international duty, recent domestic results outside the fit, European competitions, scoring streaks and Fantasy Premier League form. Adjustments decay or expire. Missing reports leave uncertainty. These rules lack historical lineup labels and are evaluated prospectively on the device. They are excluded from the monthly and 28-day backtests.
-3. Integrate the joint score distribution for the markets. Half-goal handicap and total lines avoid pushes. 2UP uses the reflection principle under uniformly ordered goals conditional on the final score. Early payout includes outright wins. Both teams may qualify. There is no independent event-level payout validation.
-4. Scorer rates use league goals per appearance with one goal and ten appearances of shrinkage, scaled by the team's forecast and recent scoring. Up to five eligible players per team are included for Real Madrid, Barcelona, Manchester City and Liverpool. Known absentees are removed. Minutes and confirmed starts are unavailable.
-5. The attack projection distributes projected goals over 18 five-minute intervals using a league half split and recent attack and concession events. A strong prior limits sparse samples. Live commentary updates once a minute while the match is open after kickoff. Shots, corners and goals contribute signed pressure that fades over five minutes. The latest pressure shifts the short-term projection. Reported goals are marked. Commentary may be delayed or goals-only. The other market probabilities remain pre-match estimates.
-
-Monthly walk-forward testing from August 2025 used 5,244 games. The new base model reached 51.01% 1X2 accuracy, 1.00171 log loss and 0.24410 over-2.5 Brier score. The previous 730-day model reached 50.69%, 1.00393 and 0.24602. Normalized average pre-match odds performed better on the 5,243 matched games. This small improvement over the previous model does not demonstrate a betting edge. Lower log loss and Brier scores are better.
-
-Training and replay also print paired 95% bootstrap intervals using 10,000 resamples of entire calendar weeks. For the new model minus the previous one, the accuracy interval spans −0.15 to +0.78 percentage points. The direction of that change is uncertain. The intervals for log loss (−0.00360 to −0.00089) and Brier score (−0.00251 to −0.00133) favor the new model on this sample. Weekly resampling preserves within-week dependence but cannot account for all longer-term correlations or model selection.
-
-The event parser reproduced 824 goals across 261 completed matches with commentary. The second week of the sample helped tune the timing prior, so the timing check is exploratory. Matching goal markers tests ingestion, not the accuracy of future momentum.
-
-## Data and rights
-
-[Football-Data](https://www.football-data.co.uk/data.php) supplies league results, match statistics and benchmark odds for prediction use. ESPN public feeds supply schedules, recent cups, events and club badge URLs. [Fantasy Premier League](https://fantasy.premierleague.com/) and [Transfermarkt](https://www.transfermarkt.com/) supply availability and form information. Public feed formats and coverage can change. Wikipedia club season tables by their contributors are aggregated and transformed under [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/). The [source manifest](ml/sources.json) identifies the original pages and hashes. Review provider permissions and club marks before redistribution or commercial use.
+See [implementation and evaluation](docs/next-version.md) for assumptions, limitations and remaining research.

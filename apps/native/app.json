@@ -3,7 +3,7 @@
     "name": "Parisport Vision",
     "slug": "parisport-vision",
     "scheme": "parisport",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "userInterfaceStyle": "dark",
     "plugins": [
       "expo-router",
@@ -12,7 +12,7 @@
     ],
     "android": {
       "package": "com.parisport.vision",
-      "versionCode": 3,
+      "versionCode": 4,
       "adaptiveIcon": {
         "foregroundImage": "./assets/foreground.png",
         "backgroundColor": "#101620"

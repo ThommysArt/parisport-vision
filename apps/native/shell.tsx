@@ -67,7 +67,12 @@ export function Leagues({
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={{ gap: 7 }}
     >
-      {[...(all ? ["all"] : []), ...Object.keys(leagues)].map((k) => (
+      {[
+        ...(all ? ["all"] : []),
+        ...Object.keys(leagues).filter(
+          (k) => !all || !["INT", "CLUB"].includes(k),
+        ),
+      ].map((k) => (
         <Tap
           key={k}
           onPress={() => select(k)}

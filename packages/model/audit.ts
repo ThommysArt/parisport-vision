@@ -10,6 +10,10 @@ export type RecordEntry = {
   base: number[];
   context: number[];
   outcome?: number;
+  match?: string;
+  updates?: { at: number; stage: string; result: number[]; decision: string }[];
+  decision?: string;
+  warnings?: string[];
 };
 
 // Save each automatic forecast once. Exclude manual scenarios and rescheduled games.
@@ -50,7 +54,6 @@ export function track(
     const league = leagues[g.league],
       kick = Date.parse(g.at);
     if (
-      next.has(g.id) ||
       g.score ||
       kick <= now ||
       kick > now + 3 * DAY ||
@@ -59,13 +62,41 @@ export function track(
       league.last >= g.at.slice(0, 10)
     )
       continue;
-    const { base, m } = adjusted(league, g, context, players, [], now);
+    const existing = next.get(g.id);
+    const stage = g.lineups
+      ? "Lineups"
+      : kick - now <= DAY
+        ? "24 hours"
+        : "72 hours";
+    if (
+      existing &&
+      (!existing.updates || existing.updates.some((u) => u.stage === stage))
+    )
+      continue;
+    const { base, m, decision, warnings } = adjusted(
+      league,
+      g,
+      context,
+      players,
+      [],
+      now,
+    );
+    const update = { at: now, stage, result: m.result, decision };
+    if (existing) {
+      next.set(g.id, { ...existing, updates: [...existing.updates!, update] });
+      changed = true;
+      continue;
+    }
     next.set(g.id, {
+      match: g.home + " v " + g.away,
+      updates: [update],
       id: g.id,
       kickoff: g.at,
       recorded: now,
       base: base.result,
       context: m.result,
+      decision,
+      warnings: warnings.map((w) => w.title),
     });
     changed = true;
   }
@@ -92,5 +123,54 @@ export function report(items: RecordEntry[]) {
     pending: items.length - scored.length,
     base: score("base"),
     context: score("context"),
+  };
+}
+
+// Compare withheld and retained forecasts, including decisions users never add to a slip.
+export function reviewReport(items: RecordEntry[]) {
+  const resolved = items.filter((x) => x.decision && x.outcome !== undefined);
+  const hits = (prob: number[], outcome: number) =>
+    Number(prob.indexOf(Math.max(...prob)) === outcome);
+  const flagged = (entry: RecordEntry) =>
+    ["Abstain", "Wait", "Reconsider"].includes(entry.decision!);
+  const alerts = resolved.filter(flagged);
+  const kept = resolved.filter((x) => !flagged(x));
+  const misses = (rows: RecordEntry[]) =>
+    rows.reduce((a, x) => a + 1 - hits(x.context, x.outcome!), 0);
+  const missed = misses(resolved);
+  const caught = misses(alerts);
+  const stages = ["72 hours", "24 hours", "Lineups"].flatMap((stage) => {
+    let n = 0,
+      correct = 0,
+      first = 0,
+      loss = 0;
+    for (const x of resolved) {
+      const u = x.updates?.find((v) => v.stage === stage);
+      if (!u || u.at >= Date.parse(x.kickoff)) continue;
+      n++;
+      correct += hits(u.result, x.outcome!);
+      first += hits(x.context, x.outcome!);
+      loss -= Math.log(Math.max(1e-12, u.result[x.outcome!]));
+    }
+    return n
+      ? [
+          {
+            stage,
+            n,
+            accuracy: correct / n,
+            initial: first / n,
+            loss: loss / n,
+          },
+        ]
+      : [];
+  });
+  return {
+    n: resolved.length,
+    alerts: alerts.length,
+    missed,
+    caught,
+    kept: kept.length,
+    keptAccuracy: kept.length ? 1 - misses(kept) / kept.length : undefined,
+    stages,
   };
 }

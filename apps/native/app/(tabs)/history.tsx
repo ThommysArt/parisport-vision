@@ -1,10 +1,11 @@
+import benchmark from "@vision/model/benchmark.json";
 import { Reveal } from "../../motion";
 import { useState } from "react";
 import { View, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Page, Leagues } from "../../shell";
 import { useVision, manual, asOf, metrics } from "../../data";
-import { report } from "@vision/model/audit";
+import { report, reviewReport } from "@vision/model/audit";
 import snapshot from "@vision/model/snapshot.json";
 import { T, Tap, Note, s, mint, muted, bg, line } from "../../ui";
 function Report({ code }: { code: string }) {
@@ -18,7 +19,7 @@ function Report({ code }: { code: string }) {
     <>
       <View style={s.box}>
         <T size={20} w={8}>
-          {code === "all" ? "All competitions" : leagues[code].name}
+          {code === "all" ? "Domestic leagues" : leagues[code].name}
         </T>
         <Note>
           Monthly backtest from August 2025 · {report.n.toLocaleString()}{" "}
@@ -33,7 +34,7 @@ function Report({ code }: { code: string }) {
           <T>{(report.previous.accuracy * 100).toFixed(1)}%</T>
         </View>
         <View style={s.between}>
-          <T color={muted}>Without pressure & form</T>
+          <T color={muted}>Without chance data & form</T>
           <T>{(report.withoutPressureAndForm.accuracy * 100).toFixed(1)}%</T>
         </View>
         <View style={{ height: 1, backgroundColor: line }} />
@@ -149,8 +150,8 @@ function Report({ code }: { code: string }) {
           {Object.values(leagues)
             .reduce((a, l) => a + l.count, 0)
             .toLocaleString()}{" "}
-          results across {Object.keys(leagues).length} leagues. Four full
-          seasons plus this season. Recent matches carry more weight.
+          results across {Object.keys(leagues).length} leagues. From January
+          2016 through the current season. Recent matches carry more weight.
         </Note>
         <Note>
           Attack and defence ratings plus home advantage determine the goal
@@ -172,15 +173,85 @@ function Report({ code }: { code: string }) {
 export default function History() {
   const { data, status, background, warning, ready } = useVision();
   const tracking = report(data.audit);
+  const review = reviewReport(data.audit);
+  const [pool, select] = useState<keyof typeof benchmark>("domestic");
+  const stats = benchmark[pool];
   const [code, setCode] = useState("all");
   const [limit, setLimit] = useState(4);
   const [open, details] = useState(false);
   return (
     <Page title="History">
       <View style={s.box}>
+        <T size={20} w={8}>
+          Model performance
+        </T>
+        <View style={s.row}>
+          {(["domestic", "INT", "CLUB"] as const).map((key, i) => (
+            <Tap
+              key={key}
+              style={{
+                flex: 1,
+                borderRadius: 10,
+                paddingVertical: 10,
+                alignItems: "center",
+                backgroundColor: key === pool ? mint : bg,
+              }}
+              onPress={() => select(key)}
+            >
+              <T size={12} color={key === pool ? bg : muted}>
+                {["Domestic", "Nations", "Intl. clubs"][i]}
+              </T>
+            </Tap>
+          ))}
+        </View>
+        <View style={s.between}>
+          {[
+            ["All games", stats.deployed],
+            ["Risk below 40%", stats.selected],
+          ].map(([label, v]) => {
+            const m = v as typeof stats.blend;
+            return (
+              <View key={String(label)} style={{ gap: 3 }}>
+                <T size={12} color={muted}>
+                  {String(label)}
+                </T>
+                <T w={8} size={26} color={mint}>
+                  {(100 * m.accuracy).toFixed(1)}%
+                </T>
+                <T size={12}>{m.n.toLocaleString()} forecasts</T>
+              </View>
+            );
+          })}
+        </View>
+        <Note>
+          Monthly forecasts from August 2025. The subset uses the reviewer’s
+          risk that the form favorite fails to win. Coverage{" "}
+          {Math.round((100 * stats.selected.n) / stats.blend.n)}%. No lineup,
+          news or live inputs in this replay.
+        </Note>
+        {(["base", "form", "trees", "blend"] as const).map((k, i) => (
+          <View key={k} style={s.between}>
+            <T>{["Ratings", "Form specialist", "Boosted trees", "Blend"][i]}</T>
+            <T>
+              {(100 * stats[k].accuracy).toFixed(1)}% ·{" "}
+              {stats[k].logLoss.toFixed(4)}
+            </T>
+          </View>
+        ))}
+        <Note>
+          1X2 accuracy · log loss. Lower loss is better. Tree weights were
+          frozen in August 2025 for this comparison.{" "}
+          {pool === "INT"
+            ? "National teams use ratings. The blend did worse on both measures."
+            : pool === "CLUB"
+              ? "Club forecasts use boosted trees. They had the highest accuracy and lowest loss in this replay."
+              : "Domestic forecasts use the blend."}
+        </Note>
+      </View>
+      <View style={s.box}>
         <View style={s.between}>
           <T w={8} size={20}>
-            Weekly training
+            On-device learning
           </T>
           <Ionicons name="refresh-circle" color={mint} size={26} />
         </View>
@@ -256,6 +327,75 @@ export default function History() {
           </>
         )}
       </View>
+      {!!review.n && (
+        <View style={s.box}>
+          <T w={8} size={18}>
+            Early warning results
+          </T>
+          <Note>
+            The reviewer flagged {review.alerts} of {review.n} first forecasts
+            as Reconsider, Wait or Abstain. Those alerts caught {review.caught}{" "}
+            of {review.missed} missed results. The top choice was correct in{" "}
+            {review.alerts - review.caught} flagged games.
+          </Note>
+          {review.keptAccuracy !== undefined && (
+            <T color={mint}>
+              {(100 * review.keptAccuracy).toFixed(1)}% correct on the other{" "}
+              {review.kept} games
+            </T>
+          )}
+          <Note>
+            Each checkpoint compares its top choice to the first forecast on the
+            same fixtures. Samples vary with app use.
+          </Note>
+          {review.stages.map((v) => (
+            <View key={v.stage} style={s.between}>
+              <T>
+                {v.stage} · {v.n}
+              </T>
+              <T>
+                {(100 * v.accuracy).toFixed(1)}% vs{" "}
+                {(100 * v.initial).toFixed(1)}%
+              </T>
+            </View>
+          ))}
+        </View>
+      )}
+      {!!data.audit.length && (
+        <View style={s.box}>
+          <T w={8} size={18}>
+            Forecast journal
+          </T>
+          {data.audit
+            .slice()
+            .reverse()
+            .filter((e) => e.updates)
+            .slice(0, 8)
+            .map((e) => (
+              <View key={e.id} style={{ gap: 5 }}>
+                <T>{e.match}</T>
+                {!!e.warnings?.length && (
+                  <Note>{e.warnings.slice(0, 3).join(" · ")}</Note>
+                )}
+                {e.updates?.map((u) => (
+                  <T key={u.stage} color={muted} size={12}>
+                    {u.stage} ·{" "}
+                    {u.result.map((p) => Math.round(p * 100) + "%").join(" / ")}{" "}
+                    · {u.decision}
+                  </T>
+                ))}
+                {e.outcome !== undefined && (
+                  <T color={mint} size={12}>
+                    Result · {["Home", "Draw", "Away"][e.outcome]} ·{" "}
+                    {e.context.indexOf(Math.max(...e.context)) === e.outcome
+                      ? "Top choice correct"
+                      : "Top choice missed"}
+                  </T>
+                )}
+              </View>
+            ))}
+        </View>
+      )}
       <T size={20} w={8}>
         Training log
       </T>

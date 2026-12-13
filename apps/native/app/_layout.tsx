@@ -35,7 +35,7 @@ function Navigation() {
         screenOptions={{
           headerShown: false,
           animation: reduced ? "none" : "slide_from_right",
-          contentStyle: { backgroundColor: "#0B0F16" },
+          contentStyle: { backgroundColor: "#091217" },
         }}
       />
     </>

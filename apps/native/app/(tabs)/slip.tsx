@@ -135,7 +135,8 @@ function Row({
         <View style={{ flex: 1, gap: 2 }}>
           <T w={7}>{pick.label}</T>
           <T size={12} color={muted}>
-            {pct(pick.probability)} model probability
+            {pct(pick.probability)} · {pick.decision}
+            {pick.reason ? " · " + pick.reason : ""}
           </T>
         </View>
         <T w={8} size={18} color={selected ? mint : white}>
@@ -339,7 +340,11 @@ function Results({ filter }: { filter: Criteria }) {
   );
 }
 
-export default function Slip() {
+export default function SlipScreen() {
+  const { revision } = useVision();
+  return <Slip key={revision} />;
+}
+function Slip() {
   const { data, status, ready, warning } = useVision();
   const [min, low] = useState("1.50"),
     [max, high] = useState("2.00"),
@@ -518,8 +523,9 @@ export default function Slip() {
           </T>
           <Note>
             Vision checks match results, goal totals and handicaps against your
-            range. The highest model probability in each match qualifies for the
-            top 10. Your chosen number of matches is selected automatically.
+            range. Wait and Abstain decisions are excluded. The highest model
+            probability in each match qualifies for the top 10. Your chosen
+            number of matches is selected automatically.
           </Note>
           <Note>
             Prices are snapshots and may change. The slip is a forecast only.
