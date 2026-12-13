@@ -1,3 +1,6 @@
+import { isRunningInExpoGo } from "expo";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { FloatingTabs } from "./floating-tabs";
 import { NativeTabs } from "expo-router/unstable-native-tabs";
 import { useRouter, usePathname } from "expo-router";
 import { Platform, View, Keyboard } from "react-native";
@@ -38,6 +41,20 @@ export default function Layout() {
     pathname = usePathname();
   const { bg, mint, muted, scheme } = useTheme();
   const compact = tabBarController.useCompact();
+  const { bottom } = useSafeAreaInsets();
+  const index = Math.max(
+    0,
+    routes.indexOf(pathname as (typeof routes)[number]),
+  );
+  const select = (next: number) => {
+    const item = items[next],
+      route = routes[next];
+    if (!item || !route) return;
+    tabBarController.expand();
+    if (Platform.OS === "android" || isRunningInExpoGo())
+      tabBarController.scrollToTop(item.key, route === pathname);
+    if (route !== pathname) router.navigate(route);
+  };
   const [hidden, hide] = useState(false);
   useEffect(() => {
     const show = Keyboard.addListener("keyboardDidShow", () => hide(true)),
@@ -56,37 +73,40 @@ export default function Layout() {
         <NativeTabs.Trigger name="history" />
         <NativeTabs.Trigger name="settings" />
       </NativeTabs>
-      {!hidden && (
-        <NativeCompactTabBar
-          key={scheme}
-          items={items}
-          compact={compact}
-          selectedIndex={Math.max(
-            0,
-            routes.indexOf(pathname as (typeof routes)[number]),
-          )}
-          tintColor={mint}
-          inactiveTintColor={muted}
-          expandedHorizontalInset={8}
-          compactWidth={326}
-          selectionDragEnabled
-          onTabSelected={({ nativeEvent }) => {
-            tabBarController.expand();
-            const key = items[nativeEvent.index]?.key,
-              route = routes[nativeEvent.index];
-            if (Platform.OS === "android" && key)
-              tabBarController.scrollToTop(key, route === pathname);
-            if (route && route !== pathname) router.navigate(route);
-          }}
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: 78,
-          }}
-        />
-      )}
+      {!hidden &&
+        (isRunningInExpoGo() ? (
+          <View
+            pointerEvents="box-none"
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              bottom: Math.max(bottom, 12) + (compact ? 6 : 0),
+            }}
+          >
+            <FloatingTabs index={index} compact={compact} select={select} />
+          </View>
+        ) : (
+          <NativeCompactTabBar
+            key={scheme}
+            items={items}
+            compact={compact}
+            selectedIndex={index}
+            tintColor={mint}
+            inactiveTintColor={muted}
+            expandedHorizontalInset={10}
+            compactWidth={310}
+            selectionDragEnabled
+            onTabSelected={({ nativeEvent }) => select(nativeEvent.index)}
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: Math.max(78, bottom + 62),
+            }}
+          />
+        ))}
     </View>
   );
 }
