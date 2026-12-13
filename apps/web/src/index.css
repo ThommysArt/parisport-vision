@@ -196,47 +196,82 @@ h3 {
   flex-wrap: wrap;
 }
 
+/* Shared selection track with a compact, icon-only phone state. */
 .bottom-nav {
   position: fixed;
   left: 50%;
-  bottom: calc(10px + env(safe-area-inset-bottom));
+  bottom: calc(12px + env(safe-area-inset-bottom));
   z-index: 30;
   display: flex;
-  gap: 4px;
-  max-width: calc(100vw - 16px);
-  padding: 6px;
+  align-items: stretch;
+  width: min(calc(100vw - 20px), 500px);
+  height: 56px;
+  padding: 2px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--panel) 92%, transparent);
-  box-shadow: 0 16px 44px var(--shadow);
-  backdrop-filter: blur(14px);
+  background: color-mix(in srgb, var(--panel) 93%, transparent);
+  backdrop-filter: blur(20px);
   transform: translateX(-50%);
+  box-shadow: 0 6px 26px var(--shadow);
+  touch-action: pan-y;
+  user-select: none;
 }
-
-.bottom-nav button {
-  display: grid;
-  place-items: center;
+.tab-indicator {
+  position: absolute;
+  inset: 2px auto 2px 2px;
+  width: calc((100% - 4px) / 5);
+  border-radius: 999px;
+  background: var(--line);
+  pointer-events: none;
+}
+.bottom-nav button[data-slot] {
+  flex: 1 1 0;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  height: auto;
   gap: 2px;
-  min-width: 62px;
-  padding: 7px 10px;
-  border: 0;
+  padding: 0;
   border-radius: 999px;
   color: var(--muted);
   background: transparent;
-  font-size: 11px;
-  font-weight: 750;
+  font-size: clamp(10px, 2.8vw, 11px);
+  font-weight: 650;
+  line-height: 1.15;
+  white-space: nowrap;
 }
-
-.bottom-nav svg {
-  width: 19px;
-  height: 19px;
+.bottom-nav button[data-slot].active {
+  color: var(--mint);
 }
-
-.bottom-nav button.active {
-  color: var(--on-accent);
-  background: var(--mint);
+.bottom-nav button[data-slot] svg {
+  width: 21px;
+  height: 21px;
+  stroke-width: 2.2;
 }
-
+@media (max-width: 960px) {
+  .bottom-nav[data-compact="true"] {
+    width: min(calc(100vw - 36px), 310px);
+    height: 46px;
+    bottom: calc(18px + env(safe-area-inset-bottom));
+  }
+  .bottom-nav[data-compact="true"] button span {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bottom-nav {
+    transition:
+      width 0.23s ease,
+      height 0.23s ease,
+      bottom 0.23s ease;
+  }
+  .tab-indicator {
+    transition: transform 0.23s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
 .mode-tabs {
   display: flex;
   gap: 7px;
@@ -1347,14 +1382,10 @@ body.material .slip-row {
 body.material .button,
 body.material .icon-button,
 body.material .mode-tabs button,
-body.material .segmented button,
-body.material .bottom-nav {
+body.material .segmented button {
   border-radius: 18px;
 }
 
-body.material .bottom-nav {
-  border-radius: 28px;
-}
 @font-face {
   font-family: Anton;
   src: url("../../../packages/design/Anton.ttf") format("truetype");
@@ -1796,16 +1827,17 @@ h2,
     top: 16px;
     bottom: auto;
     left: 54%;
+    height: 52px;
     box-shadow: none;
-    padding: 4px;
   }
-  .bottom-nav button {
-    display: flex;
-    gap: 7px;
-    align-items: center;
-    white-space: nowrap;
-    font-size: 13px;
-    padding: 11px 15px;
+  .bottom-nav button[data-slot] {
+    flex-direction: row;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .bottom-nav button[data-slot] svg {
+    width: 17px;
+    height: 17px;
   }
   .fixtures > .stack {
     position: sticky;
@@ -1844,16 +1876,6 @@ h2,
   .list {
     max-height: none;
     padding: 0;
-  }
-  .bottom-nav {
-    width: min(96vw, 420px);
-  }
-  .bottom-nav button {
-    flex: 1;
-    min-width: 0;
-    padding: 8px 2px;
-    gap: 4px;
-    font-size: 10px;
   }
 }
 @media (max-width: 600px) {
@@ -2252,44 +2274,7 @@ body .about-grid .about-card {
 .form-row:last-child {
   border: 0;
 }
-.bottom-nav {
-  gap: 2px;
-  padding: 3px;
-  align-items: center;
-}
-.bottom-nav button[data-slot] {
-  width: 92px;
-  aspect-ratio: 2;
-  height: auto;
-  min-width: 0;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  font-size: 12px;
-  white-space: nowrap;
-}
-.bottom-nav svg {
-  width: 16px;
-  height: 16px;
-}
-.bottom-nav button.active:hover {
-  background: var(--mint);
-  color: var(--on-accent);
-}
 @media (max-width: 960px) {
-  .bottom-nav {
-    width: min(calc(100vw - 16px), 470px);
-  }
-  .bottom-nav button[data-slot] {
-    width: 0;
-    flex: 1 1 0;
-    flex-direction: column;
-    gap: 1px;
-    font-size: 10px;
-    line-height: 1.05;
-  }
   .layout,
   .layout.fixtures {
     padding: 10px;
@@ -2360,13 +2345,6 @@ body .about-grid .about-card {
   }
   .table-wrap :is(td, th):first-child {
     min-width: 64px;
-  }
-  .bottom-nav button[data-slot] {
-    font-size: 9px;
-  }
-  .bottom-nav svg {
-    width: 14px;
-    height: 14px;
   }
   .builder-actions button,
   .price-source button {

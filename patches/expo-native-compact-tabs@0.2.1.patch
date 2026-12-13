@@ -16,7 +16,7 @@ diff --git a/android/src/main/java/expo/modules/nativecompacttabs/ExpoNativeComp
      val localWidth = surfaceView.width
      val localHeight = surfaceView.height
 -    val capsuleInset = dp(4f).roundToInt()
-+    val capsuleInset = dp(2f).roundToInt()
++    val capsuleInset = dp(3f).roundToInt()
      val capsuleLeft = (capsuleLeading * localWidth).roundToInt() + capsuleInset
      val capsuleRight = (capsuleTrailing * localWidth).roundToInt() - capsuleInset
      selectionView.layout(
@@ -29,8 +29,8 @@ diff --git a/android/src/main/java/expo/modules/nativecompacttabs/ExpoNativeComp
 -    val resolvedHeight = dp(if (isCompact) 44f else 58f)
 +    val count = itemDefinitions.size.coerceAtLeast(1)
 +    val resolvedWidth = min(targetWidth, dp(100f) * count)
-+    // A 2dp inset on all sides leaves a 2:1 selection at rest.
-+    val resolvedHeight = resolvedWidth / count / 2f + dp(2f)
++    // Keep icon and label space stable as the available width changes.
++    val resolvedHeight = dp(if (isCompact) 46f else 56f)
      @Suppress("DEPRECATION")
      val navigationBottom = rootWindowInsets?.stableInsetBottom?.toFloat() ?: 0f
      val compactLift = if (isCompact) dp(6f) else 0f
@@ -39,13 +39,13 @@ diff --git a/android/src/main/java/expo/modules/nativecompacttabs/ExpoNativeComp
        iconView.scaleType = ImageView.ScaleType.CENTER_INSIDE
        iconView.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
 -      addView(iconView, LayoutParams(dp(28f).roundToInt(), dp(28f).roundToInt()))
-+      addView(iconView, LayoutParams(dp(18f).roundToInt(), dp(18f).roundToInt()))
++      addView(iconView, LayoutParams(dp(23f).roundToInt(), dp(23f).roundToInt()))
  
        labelView.includeFontPadding = false
        labelView.gravity = android.view.Gravity.CENTER
 -      labelView.textSize = 12f
 -      labelView.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-+      labelView.textSize = 10f
++      labelView.textSize = 11f
 +      labelView.isSingleLine = true
 +      labelView.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
        labelView.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -64,8 +64,8 @@ diff --git a/ios/ExpoNativeCompactTabsView.swift b/ios/ExpoNativeCompactTabsView
      let itemWidth = legacyBackgroundView.bounds.width / CGFloat(items.count)
 -    let baseWidth = max(itemWidth - 8, 0)
 -    let horizontalInset: CGFloat = 4
-+    let baseWidth = max(itemWidth - 4, 0)
-+    let horizontalInset: CGFloat = 2
++    let baseWidth = max(itemWidth - 6, 0)
++    let horizontalInset: CGFloat = 3
      let stretch = min(abs(velocityX) * 0.006, itemWidth * 0.14)
      let directionalShift = min(abs(velocityX) * 0.003, itemWidth * 0.08)
      let direction: CGFloat = velocityX == 0 ? 0 : (velocityX > 0 ? 1 : -1)
@@ -74,7 +74,7 @@ diff --git a/ios/ExpoNativeCompactTabsView.swift b/ios/ExpoNativeCompactTabsView
      let proposedCenter = location.x - legacyDragGrabOffsetX + direction * directionalShift
      let centerX = min(max(proposedCenter, minimumCenter), maximumCenter)
 -    let verticalInset: CGFloat = 4
-+    let verticalInset: CGFloat = 2
++    let verticalInset: CGFloat = 3
      let frame = CGRect(
        x: centerX - halfWidth,
        y: verticalInset,
@@ -83,14 +83,14 @@ diff --git a/ios/ExpoNativeCompactTabsView.swift b/ios/ExpoNativeCompactTabsView
      let itemWidth = surfaceFrame.width / CGFloat(items.count)
      let clampedIndex = min(max(index, 0), items.count - 1)
 -    let verticalInset: CGFloat = 4
-+    let verticalInset: CGFloat = 2
++    let verticalInset: CGFloat = 3
      // In the PILL's coordinates, so it inherits the pill's position for free.
      return CGRect(
 -      x: itemWidth * CGFloat(clampedIndex) + 4,
-+      x: itemWidth * CGFloat(clampedIndex) + 2,
++      x: itemWidth * CGFloat(clampedIndex) + 3,
        y: verticalInset,
 -      width: max(itemWidth - 8, 0),
-+      width: max(itemWidth - 4, 0),
++      width: max(itemWidth - 6, 0),
        height: max(surfaceFrame.height - verticalInset * 2, 0)
      )
    }
@@ -115,7 +115,24 @@ diff --git a/ios/ExpoNativeCompactTabsView.swift b/ios/ExpoNativeCompactTabsView
 -    let legacyHeight: CGFloat = compact ? 44 : 58
 +    let count = CGFloat(max(tabBar.items?.count ?? 0, 1))
 +    let inset = frame.insetBy(dx: max(0, (frame.width - count * 100) / 2), dy: 0)
-+    let legacyHeight = inset.width / count / 2 + 2
++    let legacyHeight: CGFloat = compact ? 46 : 56
      // The compact pill has no label stack, so leaving its lower edge on the
      // expanded baseline makes the smaller surface crowd the home indicator.
      // Lift only the legacy compact surface; iOS 26 owns its own optical
+diff --git a/src/index.tsx b/src/index.tsx
+--- a/src/index.tsx
++++ b/src/index.tsx
+@@ -58,4 +58,4 @@
+-const NativeCompactTabBarView = requireNativeViewManager<NativeProps>(
++const resolveTabView = () => requireNativeViewManager<NativeProps>(
+   'ExpoNativeCompactTabs',
+   'ExpoNativeCompactTabsView'
+ );
+@@ -92,5 +92,7 @@
+   ...props
+ }: NativeCompactTabBarProps) {
++  // Expo Go can use the scroll controller without registering a native view.
++  const NativeCompactTabBarView = useMemo(resolveTabView, []);
+   const nativeItems = useMemo(
+     () =>
+       items.map((item) => {
