@@ -1,6 +1,6 @@
 # Parisport Vision 0.4.0
 
-Parisport Vision forecasts football on the device. It includes a release database, local retraining, scenario simulation, a specialist reviewer and before-kickoff evaluation. The packaged data works offline. Fresh fixtures, news, weather, prices, lineups and live events require a connection. No API key, account or paid service is required. The app does not place bets.
+Parisport Vision forecasts football on the device. A standalone browser version runs the same model locally. The app includes a release database, local retraining, scenario simulation, a specialist reviewer and before-kickoff evaluation. The packaged data works offline. Fresh fixtures, news, weather, prices, lineups and live events require a connection. No API key, account or paid service is required. The app does not place bets.
 
 ## Using the app
 
@@ -56,9 +56,10 @@ pnpm install --frozen-lockfile
 uv venv --python 3.13
 uv pip install -r ml/requirements.txt
 pnpm dev
+pnpm web
 ```
 
-Use pnpm web for the web app. Use pnpm --filter native android with the Android SDK and Java 17, or pnpm --filter native ios with Xcode on macOS. A native build is needed for OS background tasks. The OS controls execution. Checks also run on startup, resume and hourly while active. Web refreshes depend on provider cross-origin policies.
+`pnpm web` starts the standalone browser app in `apps/web`. It loads the release pack and runs ratings, specialists, trees, context adjustments and market calculations locally in the browser. `pnpm build:web` creates a static production build. Use `pnpm --filter native web` for the Expo web target or `pnpm --filter native android` with the Android SDK and Java 17, or `pnpm --filter native ios` with Xcode on macOS. A native build is needed for OS background tasks. The OS controls execution. Checks also run on startup, resume and hourly while active. Web refreshes depend on provider cross-origin policies.
 
 ```sh
 pnpm check
