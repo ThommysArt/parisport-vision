@@ -75,8 +75,19 @@ d.fonts = { load: async () => [{}], check: () => true, addEventListener() {} };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const report = () => console.log(w.location.pathname);
 (async () => {
-  for (const tag of d.querySelectorAll("script[src]"))
+  const scripts = [...d.querySelectorAll("script[src]")];
+  for (const tag of scripts)
     w.eval(fs.readFileSync(root + tag.getAttribute("src"), "utf8"));
+  // jsdom's outside-only mode skips Metro's lazy route scripts. Register the
+  // exported chunks before navigating so the same flow tests split builds.
+  if (scripts.some((tag) => tag.src.includes("/__expo-metro-runtime-"))) {
+    const initial = new Set(scripts.map((tag) => tag.src.split("/").pop()));
+    const chunks = root + "/_expo/static/js/web";
+    for (const name of fs.readdirSync(chunks)) {
+      if (name.endsWith(".js") && !initial.has(name))
+        w.eval(fs.readFileSync(chunks + "/" + name, "utf8"));
+    }
+  }
   // Rendering can span several event-loop turns during concurrent native builds.
   for (let i = 0; i < 160 && !d.querySelector('[aria-label="Warnings"]'); i++)
     await wait(125);
