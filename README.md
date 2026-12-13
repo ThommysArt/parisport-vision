@@ -1,6 +1,6 @@
 # Parisport Vision 0.4.0
 
-Parisport Vision forecasts football on the device. It includes a release database, local retraining, scenario simulation, a specialist reviewer and before-kickoff evaluation. The packaged data works offline. Fresh fixtures, news, weather, prices, lineups and live events require a connection. No API key, account or paid service is required. The app does not place bets.
+Parisport Vision forecasts football on the device. A standalone browser version runs the same model locally. The app includes a release database, local retraining, scenario simulation, a specialist reviewer and before-kickoff evaluation. The packaged data works offline. Fresh fixtures, news, weather, prices, lineups and live events require a connection. No API key, account or paid service is required. The app does not place bets.
 
 ## Using the app
 
@@ -41,11 +41,11 @@ Goal markets integrate the independent score distribution after context adjustme
 
 Monthly walk-forward evaluation from August 2025 retrains on earlier dates. The table excludes live availability, lineup, news and weather effects, which require prospective evaluation. The shortlist uses the deployed model for each pool with an exploratory risk filter.
 
-| Pool | Matches | Ratings 1X2 | Blend 1X2 | Trees 1X2 | Selected model | Log loss | Shortlist 1X2 | Shortlist size |
-| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
-| Domestic | 5,244 | 50.88% | 51.32% | 50.46% | Blend | 0.9988 | 71.69% | 1,088 |
-| National teams | 1,550 | 62.06% | 61.55% | 60.32% | Ratings | 0.8565 | 75.58% | 729 |
-| International clubs | 1,592 | 52.64% | 52.39% | 53.08% | Trees | 0.9859 | 70.47% | 342 |
+| Pool                | Matches | Ratings 1X2 | Blend 1X2 | Trees 1X2 | Selected model | Log loss | Shortlist 1X2 | Shortlist size |
+| ------------------- | ------: | ----------: | --------: | --------: | -------------- | -------: | ------------: | -------------: |
+| Domestic            |   5,244 |      50.88% |    51.32% |    50.46% | Blend          |   0.9988 |        71.69% |          1,088 |
+| National teams      |   1,550 |      62.06% |    61.55% |    60.32% | Ratings        |   0.8565 |        75.58% |            729 |
+| International clubs |   1,592 |      52.64% |    52.39% |    53.08% | Trees          |   0.9859 |        70.47% |            342 |
 
 The tree replay freezes the weights trained on the 54,923 games before 1 August 2025 and refreshes the form inputs monthly. Teams without form history use ratings. The release forest uses all 63,309 matches. The pool choices were informed by this replay and need prospective testing. The models selected for release got 4,498 of 8,386 results correct, including 1,572 of 2,159 on the exploratory shortlist. No result validates 95% accuracy. Lower log loss and Brier scores are better. The local holdout evaluates the ratings model, and the release report compares those ratings with normalized prices.
 
@@ -58,9 +58,10 @@ pnpm install --frozen-lockfile
 uv venv --python 3.13
 uv pip install -r ml/requirements.txt
 pnpm dev
+pnpm web
 ```
 
-Use pnpm web for the web app. Use pnpm --filter native android with the Android SDK and Java 17, or pnpm --filter native ios with Xcode on macOS. A native build is needed for OS background tasks. The OS controls execution. Checks also run on startup, resume and hourly while active. Web refreshes depend on provider cross-origin policies.
+`pnpm web` starts the standalone browser app in `apps/web`. It loads the release pack and runs ratings, specialists, trees, context adjustments and market calculations locally in the browser. `pnpm build:web` creates a static production build. The browser version keeps the same matches, review, team news, simulation, markets, bet-slip and history workflows in a responsive page with system, light and dark appearance plus a Material-style fallback. It stores favorites, pinned slip events, manual squad edits, appearance and checked-price timestamps in `localStorage`; it has no native background tasks and depends on provider cross-origin policies for refreshes. Use `pnpm --filter native web` for the Expo web target or `pnpm --filter native android` with the Android SDK and Java 17, or `pnpm --filter native ios` with Xcode on macOS. A native build is needed for OS background tasks. The OS controls execution. Checks also run on startup, resume and hourly while active. Web refreshes depend on provider cross-origin policies.
 
 ```sh
 pnpm check
