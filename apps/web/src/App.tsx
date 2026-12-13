@@ -1158,6 +1158,80 @@ function Settings() {
   );
 }
 
+const views: [typeof state.view, string, keyof typeof navIcons][] = [
+  ["matches", "Matches", "M"],
+  ["slip", "Bet slip", "S"],
+  ["matchup", "Matchup", "U"],
+  ["history", "History", "H"],
+  ["settings", "Settings", "G"],
+];
+
+function SectionBar() {
+  const [compact, setCompact] = useState(false);
+  const [preview, setPreview] = useState<number>();
+  const selected = views.findIndex(([view]) => state.view === view);
+  useEffect(() => {
+    let anchor = window.scrollY;
+    function track() {
+      const y = Math.max(
+        0,
+        Math.min(
+          window.scrollY,
+          document.documentElement.scrollHeight - window.innerHeight,
+        ),
+      );
+      if (y <= 32 || Math.abs(y - anchor) > 12) {
+        setCompact(y > 32 && y > anchor);
+        anchor = y;
+      }
+    }
+    window.addEventListener("scroll", track, { passive: true });
+    return () => window.removeEventListener("scroll", track);
+  }, []);
+  function activate(index: number) {
+    setCompact(false);
+    setPreview(undefined);
+    state.view = views[index][0];
+    state.showDetail = false;
+    window.scrollTo(0, 0);
+    notify();
+  }
+  return (
+    <nav className="bottom-nav" data-compact={compact} aria-label="Sections">
+      <span
+        aria-hidden="true"
+        className="tab-indicator"
+        style={{ transform: `translateX(${(preview ?? selected) * 100}%)` }}
+      />
+      {views.map(([view, label, icon], i) => (
+        <Action
+          variant="ghost"
+          key={view}
+          aria-current={state.view === view ? "page" : undefined}
+          aria-label={label}
+          className={(preview ?? selected) === i ? "active" : ""}
+          onPointerDown={(e) => {
+            if (!e.isPrimary || e.button !== 0) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            setPreview(i);
+          }}
+          onPointerMove={(e) => {
+            if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            const next = i + Math.floor((e.clientX - rect.left) / rect.width);
+            setPreview(Math.min(views.length - 1, Math.max(0, next)));
+          }}
+          onPointerCancel={() => setPreview(undefined)}
+          onClick={(e) => activate(e.detail === 0 ? i : (preview ?? i))}
+        >
+          <NavIcon kind={icon} />
+          <span>{label}</span>
+        </Action>
+      ))}
+    </nav>
+  );
+}
+
 export default function App() {
   useStoreVersion();
   const data = getData();
@@ -1224,13 +1298,6 @@ export default function App() {
     );
   }
   if (!data) return null;
-  const views: [string, string, keyof typeof navIcons][] = [
-    ["matches", "Matches", "M"],
-    ["slip", "Bet slip", "S"],
-    ["matchup", "Matchup", "U"],
-    ["history", "History", "H"],
-    ["settings", "Settings", "G"],
-  ];
   return (
     <div id="app">
       <header className="topbar">
@@ -1275,26 +1342,7 @@ export default function App() {
           <Settings />
         )}
       </main>
-      <nav className="bottom-nav" aria-label="Sections">
-        {views.map(([view, label, icon]) => (
-          <Action
-            variant="ghost"
-            key={view}
-            aria-current={state.view === view ? "page" : undefined}
-            className={state.view === view ? "active" : ""}
-            aria-label={label}
-            onClick={() => {
-              state.view = view as typeof state.view;
-              state.showDetail = false;
-              window.scrollTo(0, 0);
-              notify();
-            }}
-          >
-            <NavIcon kind={icon} />
-            <span>{label}</span>
-          </Action>
-        ))}
-      </nav>
+      <SectionBar />
     </div>
   );
 }
