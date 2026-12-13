@@ -7,7 +7,8 @@ import { type adjusted } from "@vision/model/context";
 import { analogues, simulate } from "@vision/model/specialists";
 import { DAY } from "@vision/model/fit";
 import { type Fixture } from "@vision/model";
-import { T, Note, Tap } from "./ui";
+import { Reveal } from "./motion";
+import { T, Note, Tap, Kit } from "./ui";
 import { pct, day } from "./data";
 type Report = ReturnType<typeof adjusted>;
 
@@ -286,32 +287,36 @@ export function Teams({
               </View>
             ))}
           </View>
-          <Note>
-            H home · A away · N neutral. Newest first · {form.played} matches in
-            this competition pool.
-          </Note>
+          <Note>Newest first · H home · A away · N neutral</Note>
           {form.recent.map(([d, x, y, q, against, real, known], k) => (
-            <View key={k} style={s.between}>
+            <Reveal
+              key={d + "-" + k}
+              delay={Math.min(k, 5) * 28}
+              kind="slide"
+              style={{ ...s.row, gap: 6 }}
+            >
+              <Kit name={form.opponents[k].name} size={23} />
               <View style={{ flex: 1 }}>
-                <T size={13}>
-                  {form.opponents[k].venue} · {form.opponents[k].name}
+                <T size={13} lines={1} w={7}>
+                  {form.opponents[k].name}
                 </T>
-                <T size={12} color={muted}>
+                <T size={11} color={muted}>
+                  {form.opponents[k].venue} ·{" "}
                   {day(new Date(d * DAY + 12 * 3600000).toISOString())}
                 </T>
               </View>
-              <T>
-                {x} – {y}
+              <T size={14} w={8} color={x > y ? mint : x < y ? danger : muted}>
+                {x}–{y}
               </T>
-              <T size={12} color={muted}>
+              <T size={11} color={muted}>
                 {known
                   ? (real ? "xG " : "Proxy ") +
                     q.toFixed(2) +
-                    " – " +
+                    "–" +
                     against.toFixed(2)
                   : "No chance data"}
               </T>
-            </View>
+            </Reveal>
           ))}
         </View>
       )}
@@ -643,22 +648,34 @@ export function Lab({ report: r, match }: { report: Report; match: Fixture }) {
           <T w={8} size={18}>
             Similar situations
           </T>
-          <Note>
-            Closest historical matchups by pre-match strength, form, recovery
-            and venue. Results are shown for context.
-          </Note>
+          <Note>Similar strength, form, recovery and venue.</Note>
           {similar.map((f, i) => (
-            <View key={i} style={s.between}>
-              <View style={{ flex: 1 }}>
-                <T>
-                  {f.home} v {f.away}
-                </T>
-                <T color={muted} size={12}>
-                  {new Date(f.day * DAY).toISOString().slice(0, 10)}
-                </T>
-              </View>
-              <T color={mint}>{f.score.join(" – ")}</T>
-            </View>
+            <Reveal
+              key={i}
+              delay={i * 28}
+              kind="slide"
+              style={{ ...s.row, gap: 5, minHeight: 28 }}
+            >
+              <T color={muted} size={10}>
+                {new Date(f.day * DAY).toLocaleDateString("en-GB", {
+                  day: "numeric",
+                  month: "short",
+                  year: "2-digit",
+                  timeZone: "UTC",
+                })}
+              </T>
+              <T size={12} lines={1} style={{ flex: 1, textAlign: "right" }}>
+                {f.home}
+              </T>
+              <Kit name={f.home} size={21} />
+              <T w={8} size={14}>
+                {f.score.join("–")}
+              </T>
+              <Kit name={f.away} size={21} />
+              <T size={12} lines={1} style={{ flex: 1 }}>
+                {f.away}
+              </T>
+            </Reveal>
           ))}
         </View>
       )}
