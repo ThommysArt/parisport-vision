@@ -151,6 +151,7 @@ function persist(data: Data) {
   });
 }
 type Prefs = {
+  courts?: import("@vision/model/courts").Library;
   mode?: "system" | "light" | "dark";
   material?: boolean;
   pinned?: Record<string, string>;

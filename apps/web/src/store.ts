@@ -1,3 +1,4 @@
+import { emptyLibrary, type Library } from "@vision/model/courts";
 import { useSyncExternalStore } from "react";
 import ids from "@vision/model/team-ids.json";
 import {
@@ -76,6 +77,7 @@ export const state = {
   marketHandicap: 1,
   appearance: "dark" as Appearance,
   material: true,
+  courts: emptyLibrary,
   favorites: new Set<string>(),
   changes: {} as Record<string, Absence[]>,
   pinned: {} as Record<string, string>,
@@ -139,6 +141,8 @@ const liveFetching = new Set<string>();
 
 export function loadPreferences() {
   try {
+    state.courts =
+      JSON.parse(localStorage.getItem("pv-courts") ?? "null") ?? emptyLibrary;
     state.favorites = new Set(
       JSON.parse(localStorage.getItem("pv-favorites") ?? "[]") as string[],
     );
@@ -159,6 +163,7 @@ export function loadPreferences() {
 }
 export function savePreferences() {
   try {
+    localStorage.setItem("pv-courts", JSON.stringify(state.courts));
     localStorage.setItem("pv-favorites", JSON.stringify([...state.favorites]));
     localStorage.setItem("pv-changes", JSON.stringify(state.changes));
     localStorage.setItem("pv-pinned", JSON.stringify(state.pinned));
@@ -518,6 +523,7 @@ export function toggleMaterial() {
 }
 export function clearBrowserData() {
   for (const key of [
+    "pv-courts",
     "pv-favorites",
     "pv-changes",
     "pv-pinned",
@@ -858,4 +864,10 @@ export function detailTarget(): DetailTarget | undefined {
   const game = d.context.games.find((g) => g.id === state.selected);
   const forecast = game ? safeForecast(game) : undefined;
   return game && forecast ? { kind: "game", game, forecast } : undefined;
+}
+
+export function saveCourts(next: Library) {
+  state.courts = next;
+  savePreferences();
+  notify();
 }

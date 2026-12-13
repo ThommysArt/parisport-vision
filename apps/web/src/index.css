@@ -2468,3 +2468,43 @@ body .about-grid .about-card {
   width: 24px;
   height: 24px;
 }
+
+.sport-switch {
+  padding: 8px clamp(16px, 4vw, 48px) 0;
+}
+.sport-switch .segmented,
+.court-board .segmented {
+  width: 100%;
+  max-width: 440px;
+  height: auto;
+  flex-wrap: nowrap;
+}
+.court-board {
+  max-width: 820px;
+  margin: 16px auto;
+  padding-inline: clamp(12px, 3vw, 32px);
+}
+.court-board .court-match {
+  width: 100%;
+  height: auto;
+  padding: 8px 0;
+  white-space: normal;
+  text-align: left;
+  font-size: 17px;
+  font-weight: 750;
+}
+.court-match strong {
+  margin-left: auto;
+  color: var(--mint);
+  font-size: 14px;
+  text-align: right;
+}
+.court-detail {
+  margin-top: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.court-detail .button {
+  white-space: normal;
+  height: auto;
+}

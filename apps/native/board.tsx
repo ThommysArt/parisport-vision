@@ -1,3 +1,4 @@
+import { Courts, SportSwitch } from "./courts";
 import { useTheme } from "./theme";
 import { Reveal, useReduced } from "./motion";
 import { useState, useEffect, useMemo } from "react";
@@ -183,6 +184,7 @@ function Game({
   );
 }
 export function Board() {
+  const [sport, select] = useState(0);
   const { bg, white, mint, muted, panel, line, s } = useTheme();
   const {
     data: { leagues, context, checked },
@@ -272,6 +274,14 @@ export function Board() {
       show(false);
     }
   };
+  if (sport)
+    return (
+      <Courts
+        key={sport}
+        sport={sport === 1 ? "Basketball" : "Tennis"}
+        select={select}
+      />
+    );
   return (
     <Page>
       <View style={s.between}>
@@ -293,6 +303,7 @@ export function Board() {
           <Ionicons name="calendar-outline" color={white} size={21} />
         </Tap>
       </View>
+      <SportSwitch index={sport} select={select} />
       <View style={{ ...s.between, alignItems: "flex-end" }}>
         <View>
           <T size={16} color={muted} w={4}>
