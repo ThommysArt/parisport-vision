@@ -6,7 +6,7 @@ import { Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ScrollView, View, Image } from "react-native";
 import type { ReactNode } from "react";
-import { T, Tap } from "./ui";
+import { T, Tap, Display } from "./ui";
 import { useVision } from "./data";
 export function Page({
   title,
@@ -40,11 +40,9 @@ export function Page({
         }}
       >
         {title && (
-          <View style={s.row}>
+          <View style={s.between}>
+            <Display size={44}>{title}</Display>
             <Mark />
-            <T w={8} size={29}>
-              {title}
-            </T>
           </View>
         )}
         {children}
@@ -56,7 +54,7 @@ export function Mark() {
   return (
     <Image
       source={require("./assets/icon.png")}
-      style={{ width: 38, height: 38, borderRadius: 12 }}
+      style={{ width: 40, height: 40, borderRadius: 20 }}
     />
   );
 }

@@ -36,7 +36,7 @@ const items = [
 export default function Layout() {
   const router = useRouter(),
     pathname = usePathname();
-  const { bg, white, muted, scheme } = useTheme();
+  const { bg, mint, muted, scheme } = useTheme();
   const compact = tabBarController.useCompact();
   const [hidden, hide] = useState(false);
   useEffect(() => {
@@ -65,7 +65,7 @@ export default function Layout() {
             0,
             routes.indexOf(pathname as (typeof routes)[number]),
           )}
-          tintColor={white}
+          tintColor={mint}
           inactiveTintColor={muted}
           expandedHeight={94}
           compactHeight={82}

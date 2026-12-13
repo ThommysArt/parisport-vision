@@ -15,7 +15,7 @@
       "versionCode": 4,
       "adaptiveIcon": {
         "foregroundImage": "./assets/foreground.png",
-        "backgroundColor": "#101620"
+        "backgroundColor": "#0B0B0B"
       }
     },
     "ios": {
