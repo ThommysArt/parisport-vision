@@ -160,7 +160,8 @@ export default function Settings() {
               {[
                 Object.values(data.results).reduce((a, r) => a + r.length, 0),
                 pack.summaries * 2,
-                prefs.favorites.length,
+                prefs.favorites.length +
+                  Object.keys(prefs.courts?.saved ?? {}).length,
                 Object.values(prefs.changes).flat().length,
                 data.audit.length,
               ][i].toLocaleString()}

@@ -141,8 +141,12 @@ const liveFetching = new Set<string>();
 
 export function loadPreferences() {
   try {
-    state.courts =
-      JSON.parse(localStorage.getItem("pv-courts") ?? "null") ?? emptyLibrary;
+    const library = JSON.parse(localStorage.getItem("pv-courts") ?? "null");
+    state.courts = library?.saved && library?.picks ? library : emptyLibrary;
+  } catch {
+    state.courts = emptyLibrary;
+  }
+  try {
     state.favorites = new Set(
       JSON.parse(localStorage.getItem("pv-favorites") ?? "[]") as string[],
     );
@@ -163,7 +167,6 @@ export function loadPreferences() {
 }
 export function savePreferences() {
   try {
-    localStorage.setItem("pv-courts", JSON.stringify(state.courts));
     localStorage.setItem("pv-favorites", JSON.stringify([...state.favorites]));
     localStorage.setItem("pv-changes", JSON.stringify(state.changes));
     localStorage.setItem("pv-pinned", JSON.stringify(state.pinned));
@@ -868,6 +871,10 @@ export function detailTarget(): DetailTarget | undefined {
 
 export function saveCourts(next: Library) {
   state.courts = next;
-  savePreferences();
+  try {
+    localStorage.setItem("pv-courts", JSON.stringify(next));
+  } catch {
+    // Keep selections available in memory when browser storage is disabled.
+  }
   notify();
 }
