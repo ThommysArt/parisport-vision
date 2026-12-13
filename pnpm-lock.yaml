@@ -163,7 +163,14 @@ importers:
         specifier: ^6.3.5
         version: 6.4.6(@types/node@26.6.12)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(yaml@2.9.1)
 
-  packages/model: {}
+  packages/model:
+    devDependencies:
+      '@types/react':
+        specifier: 19.2.18
+        version: 19.2.18
+      react:
+        specifier: 19.2.3
+        version: 19.2.3
 
 packages:
 

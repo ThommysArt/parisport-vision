@@ -1,3 +1,5 @@
+import { Courts, CourtPicks } from "./components/Courts";
+import { sports } from "@vision/model/courts";
 import {
   Table,
   TableHeader,
@@ -1031,6 +1033,7 @@ function storageEstimate() {
   let total = 0;
   const parts: [string, number][] = [];
   for (const key of [
+    "pv-courts",
     "pv-favorites",
     "pv-changes",
     "pv-pinned",
@@ -1132,8 +1135,15 @@ function Settings() {
               "Results since January 2016",
               Object.values(data.results).reduce((a, r) => a + r.length, 0),
             ],
-            ["Saved matches", state.favorites.size],
-            ["Pinned slip events", Object.keys(state.pinned).length],
+            [
+              "Saved matches",
+              state.favorites.size + Object.keys(state.courts.saved).length,
+            ],
+            [
+              "Pinned slip events",
+              Object.keys(state.pinned).length +
+                Object.keys(state.courts.picks).length,
+            ],
             ["Manual squad edits", Object.values(state.changes).flat().length],
           ] as [string, number][]
         ).map(([k, n]) => (
@@ -1235,6 +1245,9 @@ function SectionBar() {
 export default function App() {
   useStoreVersion();
   const data = getData();
+  const [sport, select] = useState(0);
+  const [refresh, reload] = useState(0);
+  const court = state.view === "matches" ? sports[sport] : "Football";
   const [ready, setReady] = useState(!!data);
   const [loadError, setLoadError] = useState("");
   useEffect(() => {
@@ -1310,13 +1323,15 @@ export default function App() {
           className="refresh"
           title="Refresh fixtures"
           aria-label="Refresh fixtures"
-          disabled={state.refreshing}
-          onClick={() => void refreshFixtures()}
+          disabled={court === "Football" && state.refreshing}
+          onClick={() =>
+            court === "Football" ? void refreshFixtures() : reload((n) => n + 1)
+          }
         >
           <RefreshCw size={18} />
         </Action>
       </header>
-      {state.status && (
+      {court === "Football" && state.status && (
         <div
           role="status"
           className={state.warning ? "status error" : "status"}
@@ -1331,9 +1346,21 @@ export default function App() {
           </h1>
         )}
         {state.view === "matches" ? (
-          <Matches />
+          <>
+            <div className="sport-switch">
+              <Segmented labels={[...sports]} value={sport} onChange={select} />
+            </div>
+            {court === "Football" ? (
+              <Matches />
+            ) : (
+              <Courts key={court} sport={court} refresh={refresh} />
+            )}
+          </>
         ) : state.view === "slip" ? (
-          <Slip />
+          <>
+            <CourtPicks />
+            <Slip />
+          </>
         ) : state.view === "matchup" ? (
           <Matchup />
         ) : state.view === "history" ? (

@@ -1,0 +1,407 @@
+// ESPN scoreboards use a flat NBA schedule and tournament draws for tennis.
+export const sports = ["Football", "Basketball", "Tennis"] as const;
+export type CourtSport = "Basketball" | "Tennis";
+type Tour = "NBA" | "ATP" | "WTA";
+type Side = {
+  id: string;
+  name: string;
+  record?: string;
+  split?: string;
+  seed?: number;
+  rank?: number;
+  winner?: boolean;
+  points?: number;
+  periods: number[];
+};
+export type Game = {
+  id: string;
+  sport: CourtSport;
+  tour: Tour;
+  title: string;
+  venue: string;
+  at: string;
+  timed: boolean;
+  state: "scheduled" | "live" | "final" | "other";
+  status: string;
+  sides: [Side, Side];
+};
+export type Library = {
+  saved: Record<string, Game>;
+  picks: Record<string, { game: Game; winner: string }>;
+};
+export const emptyLibrary: Library = { saved: {}, picks: {} };
+
+type Competitor = {
+  id: string;
+  team?: { displayName: string };
+  athlete?: { displayName: string };
+  homeAway?: string;
+  records?: { type: string; summary: string }[];
+  score?: string;
+  curatedRank?: { current: number };
+  winner?: boolean;
+  linescores?: { value: number }[];
+};
+type Competition = {
+  id: string;
+  date: string;
+  timeValid?: boolean;
+  venue?: { fullName?: string; court?: string };
+  round?: { displayName: string };
+  status?: {
+    type?: {
+      name: string;
+      state: string;
+      shortDetail: string;
+      description: string;
+      completed: boolean;
+    };
+  };
+  competitors?: Competitor[];
+};
+type Scoreboard = {
+  events: {
+    name: string;
+    competitions?: Competition[];
+    groupings?: { grouping: { slug: string }; competitions: Competition[] }[];
+  }[];
+};
+
+export function parseBoard(tour: Tour, data: Scoreboard): Game[] {
+  if (!Array.isArray(data?.events)) throw Error("Missing scoreboard");
+  const games: Game[] = [];
+  const nba = tour === "NBA";
+  for (const event of data.events) {
+    const matches = nba
+      ? event.competitions
+      : event.groupings?.find(
+          (g) =>
+            g.grouping.slug ===
+            (tour === "ATP" ? "mens-singles" : "womens-singles"),
+        )?.competitions;
+    for (const c of matches ?? []) {
+      const status = c.status?.type;
+      if (
+        !status ||
+        !c.id ||
+        !Number.isFinite(Date.parse(c.date)) ||
+        c.competitors?.length !== 2
+      )
+        continue;
+      const sides = c.competitors.map((p): Side => ({
+        id: p.id,
+        name: (nba ? p.team : p.athlete)?.displayName?.trim() ?? "",
+        winner: p.winner,
+        record: p.records?.find((r) => r.type === "total")?.summary,
+        split: p.records?.find(
+          (r) => r.type === (p.homeAway === "home" ? "home" : "road"),
+        )?.summary,
+        seed: p.curatedRank?.current,
+        points:
+          nba && p.score && /^\d+$/.test(p.score) ? Number(p.score) : undefined,
+        periods:
+          p.linescores?.map((l) => l.value).filter(Number.isFinite) ?? [],
+      }));
+      if (
+        sides.some(
+          (p) =>
+            !p.id ||
+            !p.name ||
+            /^(tbd|bye|qualifier|unknown|to be determined)$/i.test(p.name),
+        ) ||
+        sides[0].id === sides[1].id
+      )
+        continue;
+      if (nba && c.competitors[1].homeAway === "home") sides.reverse();
+      const state =
+        status.name === "STATUS_SCHEDULED"
+          ? "scheduled"
+          : status.state === "in"
+            ? "live"
+            : status.completed
+              ? "final"
+              : "other";
+      games.push({
+        id: tour + ":" + c.id,
+        sport: nba ? "Basketball" : "Tennis",
+        tour,
+        title: nba
+          ? "NBA"
+          : [tour, event.name, c.round?.displayName]
+              .filter(Boolean)
+              .join(" · "),
+        venue: [c.venue?.fullName, c.venue?.court].filter(Boolean).join(" · "),
+        at: c.date,
+        timed: c.timeValid !== false,
+        state,
+        status:
+          state === "scheduled"
+            ? "Scheduled"
+            : status.shortDetail || status.description || "Status unknown",
+        sides: [sides[0], sides[1]],
+      });
+    }
+  }
+  return games;
+}
+
+export function dateKey(date: Date) {
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 10);
+}
+export function gameDay(g: Game) {
+  return g.timed ? dateKey(new Date(g.at)) : g.at.slice(0, 10);
+}
+export function dayRange(today: string) {
+  return Array.from({ length: 15 }, (_, i) => {
+    const date = new Date(today + "T12:00:00");
+    date.setDate(date.getDate() + i - 7);
+    return dateKey(date);
+  });
+}
+export function when(g: Game) {
+  const day = new Date(gameDay(g) + "T12:00:00").toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+  return (
+    day +
+    " · " +
+    (g.timed
+      ? new Date(g.at).toLocaleTimeString("en-GB", {
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+      : "Time TBC")
+  );
+}
+export function upcoming(g: Game, now: number) {
+  return (
+    g.state === "scheduled" &&
+    (g.timed ? Date.parse(g.at) > now : gameDay(g) > dateKey(new Date(now)))
+  );
+}
+export function score(g: Game, now: number) {
+  if (g.state === "scheduled")
+    return !g.timed
+      ? "Time TBC"
+      : upcoming(g, now)
+        ? "Scheduled"
+        : "Awaiting update";
+  const [a, b] = g.sides;
+  const result =
+    g.tour === "NBA"
+      ? a.points != null && b.points != null
+        ? a.points + "–" + b.points
+        : ""
+      : a.periods
+          .slice(0, b.periods.length)
+          .map((v, i) => v + "–" + b.periods[i])
+          .join("  ");
+  return [g.status, result].filter(Boolean).join(" · ");
+}
+
+export function describe(g: Game, games: Game[], now: number) {
+  const nba = g.tour === "NBA";
+  const stats = g.sides.map((side, i) => {
+    const recent = games
+      .filter(
+        (m) =>
+          m.tour === g.tour &&
+          m.state === "final" &&
+          Date.parse(m.at) < Math.min(now, Date.parse(g.at)) &&
+          m.sides.some(
+            (p) => p.id === side.id && typeof p.winner === "boolean",
+          ),
+      )
+      .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+      .slice(0, 5);
+    const form = recent.map((m) =>
+      m.sides.find((p) => p.id === side.id)?.winner ? "W" : "L",
+    );
+    const results = recent.map((m, j) => {
+      const opponent = m.sides[m.sides[0].id === side.id ? 1 : 0];
+      return form[j] + " vs " + opponent.name;
+    });
+    const notes = nba
+      ? [
+          i ? "Away" : "Home",
+          side.record && "Overall " + side.record,
+          side.split && "Venue record " + side.split,
+        ]
+      : [
+          side.rank && g.state === "scheduled"
+            ? "Tour rank " + side.rank
+            : null,
+          side.seed && "Seed " + side.seed,
+        ];
+    if (side.periods.length)
+      notes.push(
+        (nba ? "Quarters / OT" : "Sets") + " · " + side.periods.join(" / "),
+      );
+    if (side.winner) notes.push("Winner");
+    notes.push(
+      form.length
+        ? "Recent · " + results.join(" · ")
+        : "No recent results in this window",
+    );
+    return { notes: notes.filter(Boolean).join(" · "), form };
+  });
+  let basis = "";
+  let strengths = g.sides.map((p) => {
+    if (!nba) return p.rank ? -Math.log(p.rank) * 0.22 : undefined;
+    if (!p.record?.match(/^\d+-\d+$/)) return;
+    const [w, l] = p.record.split("-").map(Number);
+    return w + l >= 3 ? Math.log((w + 5) / (l + 5)) * 0.6 : undefined;
+  });
+  if (strengths.every((x) => x != null))
+    basis = nba
+      ? "Season win records, shrunk toward even"
+      : "Current ATP/WTA rankings";
+  else if (stats.every((s) => s.form.length >= 2)) {
+    strengths = stats.map(
+      (s) => (s.form.filter((x) => x === "W").length - s.form.length / 2) * 0.2,
+    );
+    basis = "Recent wins and losses in this window";
+  }
+  const eligible = upcoming(g, now);
+  const first =
+    basis && eligible
+      ? Math.round(100 / (1 + Math.exp(strengths[1]! - strengths[0]!)))
+      : undefined;
+  const seeded = g.sides.filter((p) => p.seed);
+  const lean =
+    !nba && seeded.length === 1
+      ? "Tournament seeding favours " +
+        seeded[0].name +
+        ". High uncertainty. No comparable data for a percentage."
+      : "Insufficient comparable data for a forecast.";
+  const explanation = !eligible
+    ? "Pre-match estimates closed."
+    : !basis
+      ? lean
+      : basis + ". Experimental, uncalibrated estimate. High uncertainty.";
+  return {
+    stats,
+    percent: first == null ? undefined : [first, 100 - first],
+    explanation,
+  };
+}
+
+export function toggleSaved(lib: Library, g: Game): Library {
+  const saved = { ...lib.saved };
+  if (saved[g.id]) delete saved[g.id];
+  else saved[g.id] = g;
+  return { ...lib, saved };
+}
+export function pickWinner(
+  lib: Library,
+  g: Game,
+  winner?: string,
+  now = Date.now(),
+): Library {
+  const picks = { ...lib.picks };
+  if (!winner || picks[g.id]?.winner === winner) delete picks[g.id];
+  else if (upcoming(g, now) && g.sides.some((p) => p.name === winner))
+    picks[g.id] = { game: g, winner };
+  return { ...lib, picks };
+}
+
+const base = "https://site.api.espn.com/apis/site/v2/sports/";
+async function request(path: string, signal: AbortSignal) {
+  const ctrl = new AbortController();
+  const cancel = () => ctrl.abort();
+  if (signal.aborted) throw Error("Canceled");
+  signal.addEventListener("abort", cancel);
+  const timer = setTimeout(cancel, 12000);
+  try {
+    const response = await fetch(base + path, { signal: ctrl.signal });
+    if (!response.ok) throw Error("ESPN " + response.status);
+    return await response.json();
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", cancel);
+  }
+}
+type Rankings = {
+  rankings: {
+    type: string;
+    ranks: { athlete: { id: string }; current: number }[];
+  }[];
+};
+export async function schedule(
+  sport: CourtSport,
+  today: string,
+  signal: AbortSignal,
+) {
+  const days = dayRange(today);
+  const key = (d: string) => d.replaceAll("-", "");
+  const games = new Map<string, Game>();
+  const ranks = new Map<string, number>();
+  let errors = 0,
+    loaded = 0;
+  async function load(tour: Tour, dates: string) {
+    const path =
+      tour === "NBA" ? "basketball/nba" : "tennis/" + tour.toLowerCase();
+    try {
+      const data = await request(
+        path + "/scoreboard?dates=" + dates + "&limit=200",
+        signal,
+      );
+      for (const game of parseBoard(tour, data))
+        if (days.includes(gameDay(game))) games.set(game.id, game);
+      loaded++;
+    } catch {
+      errors++;
+    }
+  }
+  if (sport === "Basketball") {
+    // NBA dates are Eastern. Include the adjacent days for local time zones.
+    const queue = dayRange(days[0])
+      .slice(6, 7)
+      .concat(days, dayRange(days.at(-1)!)[8]);
+    await Promise.all(
+      Array.from({ length: 4 }, async () => {
+        while (queue.length && !signal.aborted)
+          await load("NBA", key(queue.shift()!));
+      }),
+    );
+  } else {
+    await Promise.all(
+      (["ATP", "WTA"] as const).flatMap((tour) => {
+        const slug = tour.toLowerCase();
+        return [
+          load(tour, key(days[0]) + "-" + key(days.at(-1)!)),
+          (async () => {
+            try {
+              const data: Rankings = await request(
+                "tennis/" + slug + "/rankings",
+                signal,
+              );
+              for (const row of data.rankings.find((r) => r.type === slug)
+                ?.ranks ?? [])
+                if (Number.isInteger(row.current) && row.current > 0)
+                  ranks.set(tour + row.athlete.id, row.current);
+            } catch {
+              errors++;
+            }
+          })(),
+        ];
+      }),
+    );
+    for (const g of games.values())
+      for (const p of g.sides) p.rank = ranks.get(g.tour + p.id);
+  }
+  return {
+    games: [...games.values()].sort(
+      (a, b) => Date.parse(a.at) - Date.parse(b.at),
+    ),
+    warning: !loaded
+      ? "ESPN schedule unavailable. Retry or open saved snapshots."
+      : errors
+        ? "Some ESPN data unavailable. Coverage may be incomplete."
+        : "",
+  };
+}

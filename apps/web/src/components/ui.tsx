@@ -146,12 +146,13 @@ export function CheckButton({
   return <Check checked={checked} onChange={onToggle} label={label} />;
 }
 export function Select({
+  "aria-label": label,
   children,
   ...props
-}: React.ComponentProps<typeof Root>) {
+}: React.ComponentProps<typeof Root> & { "aria-label"?: string }) {
   return (
     <Root {...props}>
-      <SelectTrigger className="w-full min-w-0">
+      <SelectTrigger aria-label={label} className="w-full min-w-0">
         <SelectValue />
       </SelectTrigger>
       <SelectContent position="popper">{children}</SelectContent>

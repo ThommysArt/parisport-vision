@@ -1,8 +1,18 @@
 # Parisport Vision 0.4.0
 
-Parisport Vision forecasts football on the device. A standalone browser version runs the same model locally. The app includes a release database, local retraining, scenario simulation, a specialist reviewer and before-kickoff evaluation. The packaged data works offline. Fresh fixtures, news, weather, prices, lineups and live events require a connection. No API key, account or paid service is required. The app does not place bets.
+Parisport Vision covers football, NBA basketball and ATP/WTA singles. The trained football model runs on the device. A standalone browser version runs the same model locally. The app includes a release database, local retraining, scenario simulation, a specialist reviewer and before-kickoff evaluation. The packaged data works offline. Fresh fixtures, news, weather, prices, lineups and live events require a connection. No API key, account or paid service is required. The app does not place bets.
 
-## Using the app
+## Basketball and tennis
+
+In **Matches**, choose Basketball or Tennis. Search by team, player or tournament, filter by local date, and switch between Schedule, Results and Saved. Expand a fixture for details. The other analysis sections (Matchup, History and the automatic slip builder) use football data.
+
+- Both clients fetch [NBA scoreboards](https://www.espn.com/nba/scoreboard) and [ATP and WTA singles draws](https://www.espn.com/tennis/scoreboard) from ESPN when opening the sport or refreshing. The window runs from seven days ago through seven days ahead. Source coverage varies and an empty draw is possible. Refresh to check scores and scheduling changes. Times marked TBC retain the provider date. Doubles, unknown pairings and other basketball leagues are excluded.
+- NBA details include home/away records and quarter scores when available. Tennis shows the tournament, round, court, seeds, sets and available current [tour rankings](https://www.espn.com/tennis/rankings). Recent form shows up to five earlier completed matches in the window, newest first. The ESPN endpoints are public and can change or become unavailable. Saved snapshots remain local and may be stale.
+- Pre-match win estimates are experimental and uncalibrated. A logistic comparison uses NBA win/loss ratios with five prior wins and losses and a 0.6 log weight, or inverse tennis ranks with a 0.22 log weight. If either input is missing, two or more recent results per side allow a weaker form comparison. A lone tennis seed can indicate a qualitative lean. Otherwise the app abstains. These estimates omit injuries, court surface and strength of schedule. They have no football backtest or accuracy claim.
+- Pin one winner per upcoming match. **Bet slip** stores these selections as local snapshots with no prices, separate from football totals and automatic rankings. Review changes manually. Started games and saved-only snapshots cannot receive new picks.
+- Run `pnpm check` for both type checks and model tests, `pnpm build:web && pnpm test:web` for the standalone production smoke test, and `pnpm --filter native exec expo export --platform web && pnpm test:app` for the Expo export. Sports smoke tests use deterministic ESPN-shaped fixtures.
+
+## Using football
 
 - **Matches** shows fixtures for each of the next 21 local dates. Search across the schedule by team or competition. **Leagues** includes the domestic competitions, national teams and international clubs. **Warnings** surfaces material concerns. **Shortlist** filters by an experimental estimate below 40% that the form specialist's favored side will fail to win. A shortlisted game can still have warnings.
 - Open a match for **Review**, **Teams**, **Simulate** and **Markets**. Review compares models, explains risks and shows available weather, club news and live pressure. Teams shows form, points scenarios, tactical statistics and estimated or confirmed starters. Tap a player to inspect appearances and frequent co-starters. Edit squad records personal scenarios separately.

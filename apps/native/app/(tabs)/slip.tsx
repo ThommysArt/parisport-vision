@@ -1,3 +1,4 @@
+import { CourtPicks } from "../../courts";
 import { useTheme } from "../../theme";
 import { useState, useEffect, useMemo } from "react";
 import {
@@ -473,6 +474,7 @@ function Slip() {
   );
   return (
     <Page title="Bet slip">
+      <CourtPicks now={now} />
       <View style={s.box}>
         <View style={s.between}>
           <T size={17} w={8}>

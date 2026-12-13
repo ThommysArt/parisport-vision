@@ -18,6 +18,8 @@ w.Date.now = () => clock + (Date.now() - started);
 const online = process.env.REPLAY_FEEDS === "1";
 const requested = [];
 async function fetchFeed(url) {
+  if (/sports\/(basketball|tennis)\//.test(url))
+    return require("./courts.cjs")(url, clock);
   requested.push(url);
   if (!online) throw Error("offline test");
   const source = new URL(url);
@@ -141,6 +143,32 @@ const report = () => console.log(w.location.pathname);
     await wait(650);
     report();
   };
+  await tap("Basketball");
+  await tap(
+    new Date(clock).toLocaleDateString("en-GB", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+    }),
+  );
+  assert.match(d.body.textContent, /No fixtures for this selection/);
+  await tap("All dates");
+  await tap("Save Team One vs Team Two");
+  await tap("Saved");
+  await tap("Open Team One vs Team Two");
+  assert.match(d.body.textContent, /Season win records/);
+  await tap("Pin winner · Team One");
+  await tap("Results");
+  assert.match(d.body.textContent, /90–88/);
+  await tap("Tennis");
+  await tap("Open Player One vs Player Two");
+  assert.match(d.body.textContent, /Current ATP/);
+  await tap("Pin winner · Player Two");
+  await tap("Bet slip");
+  await tap("Remove Player Two");
+  await tap("Remove Team One");
+  await tap("Matches");
+  await tap("Football");
   const first = snapshot.fixtures.find(
     (g) => Date.parse(g.at) >= Date.parse(snapshot.asOf),
   );

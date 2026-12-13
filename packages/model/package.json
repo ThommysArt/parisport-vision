@@ -2,5 +2,9 @@
   "name": "@vision/model",
   "private": true,
   "type": "module",
-  "main": "./index.ts"
+  "main": "./index.ts",
+  "devDependencies": {
+    "@types/react": "19.2.18",
+    "react": "19.2.3"
+  }
 }

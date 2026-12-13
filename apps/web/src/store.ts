@@ -1,3 +1,4 @@
+import { emptyLibrary, type Library } from "@vision/model/courts";
 import { useSyncExternalStore } from "react";
 import ids from "@vision/model/team-ids.json";
 import {
@@ -76,6 +77,7 @@ export const state = {
   marketHandicap: 1,
   appearance: "dark" as Appearance,
   material: true,
+  courts: emptyLibrary,
   favorites: new Set<string>(),
   changes: {} as Record<string, Absence[]>,
   pinned: {} as Record<string, string>,
@@ -138,6 +140,12 @@ const liveFeeds = new Map<
 const liveFetching = new Set<string>();
 
 export function loadPreferences() {
+  try {
+    const library = JSON.parse(localStorage.getItem("pv-courts") ?? "null");
+    state.courts = library?.saved && library?.picks ? library : emptyLibrary;
+  } catch {
+    state.courts = emptyLibrary;
+  }
   try {
     state.favorites = new Set(
       JSON.parse(localStorage.getItem("pv-favorites") ?? "[]") as string[],
@@ -518,6 +526,7 @@ export function toggleMaterial() {
 }
 export function clearBrowserData() {
   for (const key of [
+    "pv-courts",
     "pv-favorites",
     "pv-changes",
     "pv-pinned",
@@ -858,4 +867,14 @@ export function detailTarget(): DetailTarget | undefined {
   const game = d.context.games.find((g) => g.id === state.selected);
   const forecast = game ? safeForecast(game) : undefined;
   return game && forecast ? { kind: "game", game, forecast } : undefined;
+}
+
+export function saveCourts(next: Library) {
+  state.courts = next;
+  try {
+    localStorage.setItem("pv-courts", JSON.stringify(next));
+  } catch {
+    // Keep selections available in memory when browser storage is disabled.
+  }
+  notify();
 }
