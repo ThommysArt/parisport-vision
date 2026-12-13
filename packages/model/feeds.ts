@@ -1,3 +1,4 @@
+import { countries, globalCodes, tournaments } from "./international.ts";
 import { quotes, type Quote } from "./slip.ts";
 import type { Fixture } from "./index.ts";
 export const leagueIds: Record<string, string> = {
@@ -12,9 +13,7 @@ export const leagueIds: Record<string, string> = {
   "3946": "T1",
   "735": "SC0",
   "3914": "E1",
-  "775": "Champions League",
-  "776": "Europa League",
-  "20296": "Conference League",
+  ...globalCodes,
 };
 export const api = "https://site.api.espn.com/apis/site/v2/sports/soccer/all/";
 export type EventGame = Fixture & {
@@ -45,6 +44,7 @@ export type Play = {
   player: string;
 };
 export type Commentary = {
+  dismissals: number[];
   plays: Play[];
   minute: number;
   state: string;
@@ -60,7 +60,8 @@ export function scoreboard(
   if (!Array.isArray(payload?.events)) throw Error("Schedule unavailable");
   const games: EventGame[] = [];
   for (const event of payload.events) {
-    const league = leagueIds[event.uid?.split("~")[1]?.slice(2)];
+    const lid = event.uid?.split("~")[1]?.slice(2);
+    const league = leagueIds[lid];
     const c = event.competitions?.[0];
     if (
       !league ||
@@ -74,8 +75,12 @@ export function scoreboard(
     );
     if (sides.some((t) => !t?.team)) continue;
     const [homeId, awayId] = sides.map((t) => t.team.id);
-    if (!ids[homeId] && !ids[awayId]) continue;
-    const [home, away] = sides.map((t) => ids[t.team.id] || t.team.displayName);
+    if (!globalCodes[lid] && !ids[homeId] && !ids[awayId]) continue;
+    const [home, away] = sides.map(
+      (t) =>
+        (league === "INT" ? countries[t.team.displayName] : ids[t.team.id]) ||
+        t.team.displayName,
+    );
     const goals: EventGame["goals"] = [],
       reds: EventGame["reds"] = [];
     for (const d of c.details || []) {
@@ -102,6 +107,9 @@ export function scoreboard(
     });
     games.push({
       league,
+      venueId: c.venue?.id,
+      tournament: tournaments[lid],
+      neutral: !!c.neutralSite,
       home,
       away,
       homeId,
@@ -114,7 +122,9 @@ export function scoreboard(
       ...(event.status?.type?.state === "pre"
         ? { quotes: quotes(c.odds) }
         : {}),
-      ...(event.status?.type?.completed && scores.every(Number.isFinite)
+      ...(event.status?.type?.completed &&
+      (!globalCodes[lid] || event.status.type.name === "STATUS_FULL_TIME") &&
+      scores.every(Number.isFinite)
         ? { score: scores }
         : {}),
     });
@@ -221,9 +231,25 @@ export function commentary(data: any): Commentary {
       player: p.participants?.[0]?.athlete?.displayName || "",
     });
   }
+  const dismissals = [0, 0];
+  const cards = new Set<string>();
+  for (const event of data.keyEvents ?? []) {
+    if (
+      !["red-card", "second-yellow-card"].includes(event.type?.type) ||
+      cards.has(event.id) ||
+      event.period?.number > 2
+    )
+      continue;
+    const i = sides.findIndex((t) => t.team.id && t.team.id === event.team?.id);
+    if (i >= 0) {
+      cards.add(event.id);
+      dismissals[i]++;
+    }
+  }
   const state = c.status.type.state;
   return {
     plays,
+    dismissals,
     state,
     minute:
       state === "post"
@@ -243,6 +269,9 @@ export function commentary(data: any): Commentary {
 }
 export type Profile = { attack: number[]; against: number[]; games: number };
 export type Context = {
+  press?: import("./news.ts").Report[];
+  updates?: import("./recent.ts").Recent;
+  scouting?: import("./review.ts").Pack;
   samples: number;
   validation: {
     validated: number;
@@ -317,4 +346,29 @@ export function availability(
     });
   }
   return out;
+}
+
+// Only freeze a complete team sheet, before kickoff, from the matching event.
+export function teamSheet(data: any, g: EventGame, now: number) {
+  const c = data?.header?.competitions?.[0];
+  if (
+    data?.header?.id !== g.id ||
+    c?.status?.type?.state !== "pre" ||
+    now >= Date.parse(g.at) ||
+    Date.parse(c.date) !== Date.parse(g.at)
+  )
+    return;
+  const lineups = [g.homeId, g.awayId].map(
+    (id) =>
+      data.rosters
+        ?.find((t: any) => t.team?.id === id)
+        ?.roster?.filter((p: any) => p.starter === true)
+        .map((p: any) => p.athlete?.displayName) as string[] | undefined,
+  );
+  if (
+    lineups.every(
+      (x) => x?.length === 11 && x.every(Boolean) && new Set(x).size === 11,
+    )
+  )
+    return lineups as string[][];
 }

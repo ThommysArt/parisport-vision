@@ -7,6 +7,11 @@ export type League = {
   teams: Record<string, number[]>;
 };
 export type Fixture = {
+  venueId?: string;
+  weather?: { temp: number; rain: number; wind: number; at: number };
+  lineups?: string[][];
+  tournament?: string;
+  neutral?: boolean;
   home: string;
   away: string;
   league: string;

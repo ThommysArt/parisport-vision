@@ -1,3 +1,4 @@
+import { recentProfile } from "./recent.ts";
 import {
   forecast,
   markets,
@@ -6,6 +7,7 @@ import {
   type Player,
 } from "./index.ts";
 import type { Context, Play } from "./feeds.ts";
+import { review } from "./review.ts";
 import { DAY } from "./fit.ts";
 
 export type Absence = {
@@ -41,9 +43,14 @@ export function adjusted(
   players: Record<string, Player[]>,
   changes: Absence[] = [],
   now = Date.now(),
+  treeModel?: import("./tree.ts").Forest,
 ) {
   const { home, away, at } = match;
-  const base = forecast(model, home, away);
+  const raw = forecast(model, home, away);
+  const shift = (model.base[0] - model.base[1]) / 2;
+  const base = match.neutral
+    ? markets(raw.home * Math.exp(-shift), raw.away * Math.exp(shift))
+    : raw;
   const kick = at ? Date.parse(at) : now;
   const cutoff = Math.min(kick, now);
   const sides = [home, away].map((team) => {
@@ -88,6 +95,7 @@ export function adjusted(
     const overrides = changes.filter((c) => c.team === team);
     const unavailable: string[] = [];
     const age = (kick - Date.parse(context.newsDate)) / DAY;
+    const sheet = match.lineups?.[Number(team === away)];
     const squad = (context.squads[team] || []).filter((p, i, all) => {
       if (all.findIndex((x) => x.name === p.name) !== i) return false;
       const days = p.date ? (kick - Date.parse(p.date)) / DAY : age;
@@ -97,7 +105,12 @@ export function adjusted(
       );
     });
     for (const p of squad) {
-      if (!p.risk || overrides.some((c) => sameName(c.name, p.name))) continue;
+      if (
+        !p.risk ||
+        sheet?.some((n) => sameName(n, p.name)) ||
+        overrides.some((c) => sameName(c.name, p.name))
+      )
+        continue;
       if (p.risk === 1) unavailable.push(p.name);
       const move =
         Math.max(
@@ -127,6 +140,7 @@ export function adjusted(
       for (const [i, name] of last.reds) {
         if (
           i !== Number(last.away === team) ||
+          sheet?.some((n) => sameName(n, name)) ||
           overrides.some((c) => sameName(c.name, name)) ||
           squad.some((p) => sameName(p.name, name))
         )
@@ -157,7 +171,8 @@ export function adjusted(
         ([n, count]) =>
           (count >= 2 ||
             players[team]?.some((p) => sameName(p.name, n) && p.apps <= 25)) &&
-          !isOut(n),
+          !isOut(n) &&
+          (!sheet || sheet.some((v) => sameName(v, n))),
       )
       .sort((a, b) => b[1] - a[1]);
     for (const [name, count] of rising.slice(0, 2))
@@ -175,6 +190,7 @@ export function adjusted(
         (p) =>
           p.attack &&
           p.form > 2 &&
+          (!sheet || sheet.some((v) => sameName(v, p.name))) &&
           !isOut(p.name) &&
           !rising.some(([n]) => sameName(p.name, n)),
       )
@@ -186,15 +202,75 @@ export function adjusted(
         attack: star.form * 0.004,
         defence: 0,
       });
+    const pack = context.scouting;
+    const bundled =
+      pack &&
+      Date.parse(pack.asOf) <= cutoff &&
+      kick - Date.parse(pack.asOf) < 35 * DAY
+        ? pack.teams[team]
+        : undefined;
+    const prior =
+      bundled &&
+      Date.parse(bundled.last) < cutoff &&
+      kick - Date.parse(bundled.last) < 65 * DAY
+        ? bundled
+        : undefined;
+    const local = recentProfile(context.updates?.[team] ?? [], prior, cutoff);
+    const profile = local && (!prior || local.matches >= 3) ? local : prior;
+    const roster = profile?.roster ?? [];
+    if (sheet && roster.length) {
+      const regular = roster.filter(
+        (p) =>
+          p.chance > 0.65 &&
+          !sheet.some((n) => sameName(n, p.name)) &&
+          !isOut(p.name) &&
+          !overrides.some((c) => sameName(c.name, p.name)),
+      );
+      for (const p of regular) {
+        const defence = /^(G|CD|LB|RB|D|LWB|RWB)/.test(p.position);
+        const reserve = roster.find(
+          (x) =>
+            x.chance < 0.65 &&
+            sheet.includes(x.name) &&
+            x.position === p.position,
+        );
+        const production = (v: typeof p) =>
+          (v.goals + 0.6 * v.assists + 1) / (v.games + 8);
+        const penalty = defence
+          ? 0.025 * p.chance
+          : clamp(
+              (production(p) - (reserve ? production(reserve) : 0.1)) * 0.24,
+              0.09,
+            );
+        signals.push({
+          label: p.name,
+          detail:
+            "Regular starter outside the XI" +
+            (reserve ? " · " + reserve.name + " starts" : ""),
+          attack: defence ? 0 : -penalty,
+          defence: defence ? penalty : 0,
+        });
+      }
+    }
     const candidates = (players[team] || [])
-      .filter((p) => !isOut(p.name))
+      .filter(
+        (p) =>
+          !isOut(p.name) && (!sheet || sheet.some((n) => sameName(n, p.name))),
+      )
       .map((p) => ({
         ...p,
         share: p.share * (1 + Math.min(0.22, (scorers[p.name] || 0) * 0.05)),
       }));
     return {
       team,
+      profile,
       signals,
+      out: [
+        ...new Set([
+          ...unavailable,
+          ...roster.filter((p) => isOut(p.name)).map((p) => p.name),
+        ]),
+      ],
       candidates,
       recent,
       attack: clamp(
@@ -210,10 +286,7 @@ export function adjusted(
   return {
     sides,
     base,
-    m: markets(
-      base.home * Math.exp(sides[0].attack + sides[1].defence),
-      base.away * Math.exp(sides[1].attack + sides[0].defence),
-    ),
+    ...review(model, match, context, sides, base, now, treeModel),
   };
 }
 

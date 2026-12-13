@@ -28,6 +28,11 @@ async function fetchFeed(url) {
   ) {
     file = "days/" + source.searchParams.get("dates") + ".json";
   }
+  if (
+    source.hostname === "site.api.espn.com" &&
+    source.pathname.endsWith("/news")
+  )
+    file = "press/" + source.pathname.split("/").at(-2) + ".json";
   if (source.hostname === "fantasy.premierleague.com") file = "fpl.json";
   if (source.hostname === "www.football-data.co.uk")
     file = source.pathname.split("/").slice(-2).join("/");
@@ -72,7 +77,13 @@ const report = () => console.log(w.location.pathname);
 (async () => {
   for (const tag of d.querySelectorAll("script[src]"))
     w.eval(fs.readFileSync(root + tag.getAttribute("src"), "utf8"));
-  await wait(1800);
+  // Rendering can span several event-loop turns during concurrent native builds.
+  for (let i = 0; i < 160 && !d.querySelector('[aria-label="Warnings"]'); i++)
+    await wait(125);
+  assert.ok(
+    d.querySelector('[aria-label="Warnings"]'),
+    d.body.textContent.slice(0, 300),
+  );
   report();
   if (weekly) {
     for (
@@ -87,7 +98,7 @@ const report = () => console.log(w.location.pathname);
     const saved = JSON.parse(w.localStorage.getItem("model-v2"));
     assert.equal(saved.runs[0].mode, "Weekly");
     assert.equal(saved.runs.length, 2);
-    assert.ok(saved.runs[0].n > 0 && !saved.runs[0].failed);
+    assert.ok(saved.runs[0].n > 0 && !saved.runs[0].failed, saved.runs[0].note);
     assert.match(saved.runs[0].note, /cached results/);
     assert.equal(saved.last, Date.parse(snapshot.asOf));
     const days = requested
@@ -123,9 +134,8 @@ const report = () => console.log(w.location.pathname);
     (g) => Date.parse(g.at) >= Date.parse(snapshot.asOf),
   );
   assert.ok(first);
-  await tap("Basketball");
-  assert.match(d.body.textContent, /coming later/);
-  await tap("Football");
+  await tap("Warnings");
+  assert.match(d.body.textContent, /Match centre/);
   await tap("Leagues");
   assert.match(d.body.textContent, /Next 21 days/);
   await tap("Games");
@@ -157,8 +167,19 @@ const report = () => console.log(w.location.pathname);
   )
     await tap("Next day");
   await tap("Save " + first.home + " vs " + first.away);
-  await tap(first.home);
+  await tap("Open " + first.home + " vs " + first.away);
   assert.match(d.body.textContent, /Game momentum/);
+  assert.match(d.body.textContent, /Specialist review/);
+  assert.match(d.body.textContent, /Boosted trees/);
+  await tap("Teams");
+  assert.match(d.body.textContent, /Recent form/);
+  await tap("Simulate");
+  await tap("HT");
+  await tap("Add goal " + first.home);
+  assert.match(d.body.textContent, /Similar situations/);
+  await tap("Markets");
+  assert.match(d.body.textContent, /Most likely scores/);
+  await tap("Review");
   await tap("Edit squad");
   assert.match(d.body.textContent, /International duty/);
   await input("Player name", "Example Player");
@@ -171,6 +192,11 @@ const report = () => console.log(w.location.pathname);
   await tap("Go back");
   await tap("History");
   assert.match(d.body.textContent, /Before kickoff/);
+  await tap("Nations");
+  assert.match(d.body.textContent, /National teams use ratings/);
+  await tap("Intl. clubs");
+  assert.match(d.body.textContent, /Club forecasts use boosted trees/);
+  await tap("Domestic");
   await tap("Retrain now");
   for (
     let i = 0;
@@ -184,7 +210,7 @@ const report = () => console.log(w.location.pathname);
   const saved = JSON.parse(w.localStorage.getItem("model-v2"));
   assert.equal(saved.runs[0].mode, "Manual");
   assert.ok(saved.audit.every((x) => x.recorded < Date.parse(x.kickoff)));
-  assert.ok(saved.runs[0].n > 0 && !saved.runs[0].failed);
+  assert.ok(saved.runs[0].n > 0 && !saved.runs[0].failed, saved.runs[0].note);
   assert.equal(
     JSON.parse(w.localStorage.getItem("prefs-v2")).favorites[0],
     first.id,
@@ -255,6 +281,34 @@ const report = () => console.log(w.location.pathname);
   await tap("Matchup");
   await tap("Run forecast");
   assert.match(d.body.textContent, /Hypothetical/);
+  await tap("Go back");
+  await tap("Settings");
+  assert.match(d.body.textContent, /Offline database/);
+  await tap("Clear squad edits");
+  await tap("Cancel");
+  assert.ok(JSON.parse(w.localStorage.getItem("prefs-v2")).changes[first.id]);
+  await tap("Clear squad edits");
+  await tap("Confirm");
+  assert.deepEqual(JSON.parse(w.localStorage.getItem("prefs-v2")).changes, {});
+  assert.equal(
+    JSON.parse(w.localStorage.getItem("prefs-v2")).favorites[0],
+    first.id,
+  );
+  await tap("Clear history");
+  await tap("Confirm");
+  assert.equal(JSON.parse(w.localStorage.getItem("model-v2")).audit.length, 0);
+  await tap("Restore bundled data");
+  await tap("Confirm");
+  assert.equal(
+    JSON.parse(w.localStorage.getItem("model-v2")).last,
+    Date.parse(snapshot.asOf),
+  );
+  w.localStorage.setItem("other-app", "untouched");
+  await tap("Reset app");
+  await tap("Confirm");
+  assert.equal(w.localStorage.getItem("model-v2"), null);
+  assert.equal(w.localStorage.getItem("prefs-v2"), null);
+  assert.equal(w.localStorage.getItem("other-app"), "untouched");
   w.close();
 })().catch((err) => {
   console.error(err.stack?.slice(0, 1400));

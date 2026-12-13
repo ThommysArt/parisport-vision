@@ -1,3 +1,5 @@
+import { simulate } from "@vision/model/specialists";
+import { pct } from "./data";
 import { Reveal } from "./motion";
 import { useEffect, useState } from "react";
 import { AppState, View } from "react-native";
@@ -90,6 +92,18 @@ export function Attack({
           0.25 * (pulse - prior) * Number(played > 0) * 2 ** (-(i - played) / 5)
       : prior;
   });
+  const simulation =
+    feed?.state === "in"
+      ? simulate(
+          rates,
+          2000,
+          played,
+          feed.score,
+          [0, 0],
+          Math.tanh((observed[played - 1] ?? 0) / 6),
+          feed.dismissals,
+        )
+      : undefined;
   const peak = Math.max(6, ...observed.map(Math.abs));
   const goals = feed?.plays.filter((p) => p.goal) ?? [];
   const live = played > 0 && !!feed?.plays.length;
@@ -120,6 +134,20 @@ export function Attack({
           {match.away}
         </T>
       </View>
+      {feed?.dismissals.some(Boolean) && (
+        <T color="#FFAD93">Red cards · {feed.dismissals.join(" – ")}</T>
+      )}
+      {simulation && (
+        <View style={{ gap: 5 }}>
+          <T color={mint}>
+            Live 1X2 · {simulation.results.map(pct).join("  /  ")}
+          </T>
+          <Note>
+            2,000 scenarios from the current score, clock and pressure. Live
+            updates can lag.
+          </Note>
+        </View>
+      )}
       <Reveal kind="chart">
         <Svg
           width="100%"

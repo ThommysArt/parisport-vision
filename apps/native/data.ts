@@ -2,12 +2,15 @@ import { useSyncExternalStore } from "react";
 import { AppState, Platform } from "react-native";
 import * as Task from "expo-task-manager";
 import * as Background from "expo-background-task";
+import press from "@vision/model/press.json";
+import { news, newsSlugs } from "@vision/model/news";
 import snapshot from "@vision/model/snapshot.json";
 import ids from "@vision/model/team-ids.json";
 import { type Player, type League } from "@vision/model";
 import competitions from "@vision/model/competitions.json";
 import clubs from "@vision/model/club-ids.json";
 import {
+  teamSheet,
   availability,
   api,
   scoreboard,
@@ -24,10 +27,36 @@ import {
 } from "@vision/model/retrain";
 import { track, type RecordEntry } from "@vision/model/audit";
 import type { Absence } from "@vision/model/context";
-import { read, write } from "./storage";
+import { completedSheets, type Recent } from "@vision/model/recent";
+import { conditions, weatherURL } from "@vision/model/conditions";
+import { read, write, remove, usage } from "./storage";
+import scouting from "@vision/model/scouting.json";
+import { worldNames } from "@vision/model/international";
+import { fit, type Row } from "@vision/model/fit";
+import { attach } from "@vision/model/specialists";
+import type { Pack } from "@vision/model/review";
+export const pack: Pack = JSON.parse(scouting.pack);
 
 export const { metrics, asOf } = snapshot;
-export const players: Record<string, Player[]> = snapshot.players;
+export const players: Record<string, Player[]> = { ...snapshot.players };
+for (const [team, p] of Object.entries(pack.teams)) {
+  const pool = p.roster
+    .filter((x) => x.games >= 3 && x.position !== "G" && x.goals + x.shots > 0)
+    .map((x) => {
+      const prior = x.career
+        ? Math.min(0.7, (90 * x.career[1]) / Math.max(900, x.career[3]))
+        : 0.1;
+      return {
+        name: x.name,
+        apps: x.games,
+        goals: x.goals,
+        share: Math.min(0.6, (x.goals + prior * 8) / (x.games + 8) / 1.4),
+      };
+    })
+    .sort((a, b) => b.share - a.share)
+    .slice(0, 5);
+  if (pool.length >= 2) players[team] = pool;
+}
 export const time = (at: string) =>
   new Date(at).toLocaleTimeString("en-GB", {
     hour: "2-digit",
@@ -69,11 +98,24 @@ type Data = {
 const initial = Date.parse(asOf);
 const total = (models: Data["leagues"]) =>
   Object.values(models).reduce((n, m) => n + m.count, 0);
+const archive: Results = {
+  ...JSON.parse(snapshot.training),
+  ...JSON.parse(snapshot.world),
+};
+const models: Data["leagues"] = { ...snapshot.leagues };
+for (const [code, name] of Object.entries(worldNames))
+  models[code] = fit(archive[code], initial / DAY, name);
+function register(data: Data) {
+  data.context.scouting = pack;
+  for (const [code, model] of Object.entries(data.leagues))
+    attach(model, data.results[code], Math.floor(data.last / DAY));
+  return data;
+}
 const seed: Data = {
-  bundled: asOf,
-  leagues: snapshot.leagues,
-  context: JSON.parse(snapshot.context),
-  results: JSON.parse(snapshot.training),
+  bundled: "4-" + asOf,
+  leagues: models,
+  context: { ...JSON.parse(snapshot.context), press },
+  results: archive,
   last: initial,
   audit: [],
   checked: Object.fromEntries(
@@ -87,17 +129,30 @@ const seed: Data = {
     {
       time: initial,
       mode: "Bundled model",
-      count: total(snapshot.leagues),
+      count: total(models),
       n: metrics.all.n,
       accuracy: metrics.all.model.accuracy,
       loss: metrics.all.model.logLoss,
       brier: metrics.all.model.brier,
-      note: "Monthly backtest · Aug 2025 onward",
+      note: "Domestic ratings · monthly replay since Aug 2025",
     },
   ],
 };
+register(seed);
+// Persist deltas over the immutable release pack. No second copy of the archive on web.
+function persist(data: Data) {
+  const results: Results = {};
+  for (const [k, rows] of Object.entries(data.results))
+    results[k] = rows.filter((r) => r[0] >= initial / DAY - 180);
+  return write("model-v2", {
+    ...data,
+    results,
+    context: { ...data.context, scouting: undefined },
+  });
+}
 type Prefs = { favorites: string[]; changes: Record<string, Absence[]> };
 let state = {
+  revision: 0,
   data: seed,
   prefs: { favorites: [], changes: {} } as Prefs,
   status: "",
@@ -137,7 +192,7 @@ function hydrate() {
     read<Prefs>("prefs-v2"),
   ]).then(([saved, prefs]) => {
     const data =
-      saved?.bundled === asOf
+      saved?.bundled === seed.bundled
         ? { ...saved, audit: saved.audit ?? [] }
         : saved
           ? {
@@ -146,8 +201,17 @@ function hydrate() {
               runs: [...seed.runs, ...saved.runs].slice(0, 60),
             }
           : seed;
-    // 0.2.0 persisted this same snapshot without the embedded prices.
-    if (saved?.bundled === asOf) {
+    if (saved?.bundled === seed.bundled) {
+      for (const k in archive)
+        data.results[k] = mergeRows(
+          archive[k],
+          saved.results[k] ?? [],
+          Math.floor(Date.now() / DAY) + 1,
+        );
+      register(data);
+    }
+    // Restore embedded prices when the saved schedule still matches this release.
+    if (saved?.bundled === seed.bundled) {
       const byId = new Map(seed.context.games.map((g) => [g.id, g]));
       data.context = {
         ...data.context,
@@ -250,7 +314,18 @@ async function schedule(
       missed++;
     }
   });
-  const unique = new Map(games.map((g) => [g.id, g]));
+  const previous = new Map(data.context.games.map((g) => [g.id, g]));
+  const unique = new Map(
+    games.map((g) => {
+      const prior = previous.get(g.id);
+      return [
+        g.id,
+        prior?.at === g.at && prior.lineups
+          ? { ...g, lineups: prior.lineups }
+          : g,
+      ];
+    }),
+  );
   return {
     checked,
     missed,
@@ -280,7 +355,7 @@ async function training(mode: string) {
     const season = String(year).slice(-2) + String(year + 1).slice(-2);
     let cached = 0,
       newsMissing = false;
-    const codes = Object.keys(leagues);
+    const codes = Object.keys(snapshot.leagues);
     const download = now - old.lastDownload > 3600000;
     if (download)
       await batches(codes, async (code) => {
@@ -304,6 +379,30 @@ async function training(mode: string) {
     update({ status: "Updating fixtures and squads" });
     const { checked, context, missed } = await schedule(old, now, true);
     if (download) {
+      const reports = new Map(
+        (context.press ?? [])
+          .filter((r) => now - Date.parse(r.published) < 14 * DAY)
+          .map((r) => [r.id, r]),
+      );
+      await batches(Object.values(newsSlugs), async (slug) => {
+        try {
+          const articles = news(
+            JSON.parse(
+              await get(
+                "https://site.api.espn.com/apis/site/v2/sports/soccer/" +
+                  slug +
+                  "/news?limit=50",
+              ),
+            ),
+            now,
+          );
+          for (const r of articles)
+            if (!reports.has(r.id)) reports.set(r.id, r);
+        } catch {
+          /* Retain dated headlines until expiry. */
+        }
+      });
+      context.press = [...reports.values()];
       const squads = { ...context.squads };
       try {
         const fpl = squadNews(
@@ -362,12 +461,30 @@ async function training(mode: string) {
       hits = 0,
       loss = 0,
       brier = 0;
-    for (const code of codes) {
+    for (const code of Object.keys(leagues)) {
+      if (worldNames[code]) {
+        const rows: Row[] = context.games
+          .filter((g) => g.league === code && g.score)
+          .map((g) => [
+            Math.floor(Date.parse(g.at) / DAY),
+            g.home,
+            g.away,
+            g.score![0],
+            g.score![1],
+            -1,
+            -1,
+            -1,
+            -1,
+            Number(g.neutral),
+          ]);
+        results[code] = mergeRows(old.results[code], rows, cut);
+      }
       update({ status: "Fitting " + leagues[code].name });
       await new Promise((resolve) => setTimeout(resolve, 10));
       const result = retrain(results[code], cut, leagues[code].name);
       validate(result.league);
       leagues[code] = result.league;
+      attach(result.league, results[code], cut);
       n += result.n;
       hits += result.hits;
       loss += result.loss;
@@ -405,7 +522,7 @@ async function training(mode: string) {
       last: cached === codes.length ? old.last : now,
       lastDownload: download && cached < codes.length ? now : old.lastDownload,
     });
-    await write("model-v2", data);
+    await persist(data);
     update({ data, warning: cached || missed || newsMissing ? note : "" });
     return cached !== codes.length;
   } catch (error) {
@@ -419,8 +536,87 @@ async function training(mode: string) {
     };
     const data = { ...old, runs: [failed, ...old.runs].slice(0, 60) };
     update({ data, warning: "Training failed. Previous ratings retained." });
-    await write("model-v2", data);
+    await persist(data);
     return false;
+  }
+}
+export async function refreshScouting(id: string) {
+  const revision = state.revision;
+  const { games, updates } = state.data.context;
+  const match = games.find((g) => g.id === id);
+  if (!match || Date.parse(match.at) <= Date.now()) return;
+  const requests = games
+    .filter(
+      (g) =>
+        g.score &&
+        g.at.slice(0, 10) >= asOf &&
+        Date.parse(g.at) < Date.now() &&
+        [match.home, match.away].some(
+          (team) =>
+            [g.home, g.away].includes(team) &&
+            !updates?.[team]?.some((s) => s.at === g.at),
+        ),
+    )
+    .slice(-6);
+  if (!requests.length) return;
+  const fresh: Recent = {};
+  await batches(requests, async (g) => {
+    try {
+      const data = completedSheets(
+        JSON.parse(await get(api + "summary?event=" + g.id)),
+        g,
+      );
+      for (const [team, sheet] of Object.entries(data))
+        (fresh[team] ??= []).push(sheet);
+    } catch {
+      /* Keep earlier samples when the provider is unavailable. */
+    }
+  });
+  if (!Object.keys(fresh).length || job || revision !== state.revision) return;
+  await lock(async () => {
+    const old = state.data;
+    const merged: Recent = { ...old.context.updates };
+    for (const [team, rows] of Object.entries(fresh)) {
+      const byTime = new Map(
+        [...(merged[team] ?? []), ...rows].map((s) => [s.at, s]),
+      );
+      merged[team] = [...byTime.values()]
+        .sort((a, b) => a.at.localeCompare(b.at))
+        .slice(-8);
+    }
+    for (const team in merged)
+      if (Date.now() - Date.parse(merged[team].at(-1)!.at) > 42 * DAY)
+        delete merged[team];
+    const data = { ...old, context: { ...old.context, updates: merged } };
+    await persist(data);
+    update({ data });
+    return true;
+  });
+}
+export async function fetchWeather(id: string) {
+  const revision = state.revision;
+  const g = state.data.context.games.find((f) => f.id === id);
+  if (
+    !g ||
+    Date.parse(g.at) < Date.now() ||
+    Date.parse(g.at) - Date.now() > 6 * DAY ||
+    (g.weather && Date.now() - g.weather.at < 3 * 3600000)
+  )
+    return;
+  const url = weatherURL(g);
+  if (!url) return;
+  try {
+    const weather = conditions(JSON.parse(await get(url)), g);
+    if (!weather || revision !== state.revision || job) return;
+    const data = state.data;
+    const games = data.context.games.map((f) =>
+      f.id === id && g.at === f.at
+        ? { ...f, weather: { ...weather, at: Date.now() } }
+        : f,
+    );
+    update({ data: { ...data, context: { ...data.context, games } } });
+  } catch {
+    /* Weather is optional. No imputed conditions. */
   }
 }
 export function refreshPrices() {
@@ -434,7 +630,7 @@ export function refreshPrices() {
       true,
     );
     const data = withForecasts({ ...old, context, checked });
-    await write("model-v2", data);
+    await persist(data);
     update({
       data,
       warning: missed
@@ -463,7 +659,7 @@ async function automatic(background = false) {
       update({ status: "Updating fixtures" });
       const { context, checked, missed } = await schedule(old, now, false);
       const data = withForecasts({ ...old, context, checked });
-      await write("model-v2", data);
+      await persist(data);
       update({
         data,
         warning: missed ? "Some dates could not be refreshed." : "",
@@ -473,7 +669,7 @@ async function automatic(background = false) {
   const data = withForecasts(old);
   if (data !== old)
     return lock(async () => {
-      await write("model-v2", data);
+      await persist(data);
       update({ data });
       return true;
     });
@@ -485,9 +681,57 @@ if (Platform.OS !== "web")
       ? Background.BackgroundTaskResult.Success
       : Background.BackgroundTaskResult.Failed,
   );
+const sheetChecks = new Map<string, number>();
 export function start() {
+  const checkSheets = async () => {
+    if (!state.ready || job || AppState.currentState === "background") return;
+    const now = Date.now();
+    const due = state.data.context.games.filter(
+      (g) =>
+        !g.score &&
+        !g.lineups &&
+        Date.parse(g.at) > now &&
+        Date.parse(g.at) - now <= 90 * 60000 &&
+        now - (sheetChecks.get(g.id) ?? 0) > 5 * 60000,
+    );
+    if (!due.length) return;
+    const revision = state.revision;
+    const sheets = new Map<string, string[][]>();
+    await batches(due, async (g) => {
+      sheetChecks.set(g.id, now);
+      try {
+        const sheet = teamSheet(
+          JSON.parse(await get(api + "summary?event=" + g.id)),
+          g,
+          Date.now(),
+        );
+        if (sheet) sheets.set(g.id, sheet);
+      } catch {
+        /* Missing sheets leave the projected lineup in place. */
+      }
+    });
+    if (!sheets.size || revision !== state.revision || job) return;
+    await lock(async () => {
+      const data = state.data;
+      const games = data.context.games.map((g) =>
+        sheets.has(g.id) && due.some((d) => d.id === g.id && d.at === g.at)
+          ? { ...g, lineups: sheets.get(g.id) }
+          : g,
+      );
+      const next = withForecasts({
+        ...data,
+        context: { ...data.context, games },
+      });
+      await persist(next);
+      update({ data: next });
+      return true;
+    });
+  };
+  const sheetTimer = setInterval(() => void checkSheets(), 60000);
   const resume = () => {
-    automatic().catch(() => update({ warning: "Could not refresh data." }));
+    automatic()
+      .then(checkSheets)
+      .catch(() => update({ warning: "Could not refresh data." }));
   };
   resume();
   if (Platform.OS !== "web")
@@ -510,5 +754,47 @@ export function start() {
   return () => {
     sub.remove();
     clearInterval(interval);
+    clearInterval(sheetTimer);
   };
+}
+
+export async function storageUsage() {
+  return Promise.all(["model-v2", "prefs-v2"].map(usage));
+}
+export type Cleanup = "cache" | "history" | "scenarios" | "all";
+export async function clean(kind: Cleanup) {
+  if (job || !state.ready) return false;
+  return lock(async () => {
+    update({ status: "Cleaning local data", warning: "" });
+    const old = state.data;
+    const prefs =
+      kind === "all"
+        ? { favorites: [], changes: {} }
+        : kind === "scenarios"
+          ? { ...state.prefs, changes: {} }
+          : state.prefs;
+    const data =
+      kind === "all"
+        ? seed
+        : kind === "cache"
+          ? { ...seed, runs: old.runs, audit: old.audit }
+          : kind === "history"
+            ? { ...old, audit: [], runs: seed.runs }
+            : old;
+    if (kind === "all" || kind === "cache" || kind === "history") {
+      if (kind === "all") await remove("model-v2");
+      else {
+        await persist(data);
+        if (Platform.OS !== "web") await persist(data);
+      }
+    }
+    if (kind === "all") await remove("prefs-v2");
+    if (kind === "scenarios") {
+      await write("prefs-v2", prefs);
+      if (Platform.OS !== "web") await write("prefs-v2", prefs);
+    }
+    sheetChecks.clear();
+    update({ data, prefs, revision: state.revision + 1 });
+    return true;
+  });
 }

@@ -20,12 +20,12 @@ import Svg, { Path, Circle, G, Rect } from "react-native-svg";
 import { LinearGradient } from "expo-linear-gradient";
 import { type forecast, type Fixture } from "@vision/model";
 import { useVision, pct, time, day } from "./data";
-export const mint = "#BBF866",
-  white = "#F5F7FA",
-  muted = "#A0ABC0",
-  bg = "#0B0F16",
-  panel = "#171E2A",
-  line = "#2A3444";
+export const mint = "#62E9C0",
+  white = "#F3F6FB",
+  muted = "#9BAFC0",
+  bg = "#091217",
+  panel = "#132129",
+  line = "#263942";
 const fonts = {
   4: "DMSans_400Regular",
   6: "DMSans_600SemiBold",
@@ -131,7 +131,14 @@ export const s = StyleSheet.create({
     justifyContent: "space-between",
     gap: 8,
   },
-  box: { backgroundColor: panel, borderRadius: 20, padding: 16, gap: 12 },
+  box: {
+    borderWidth: 1,
+    borderColor: line,
+    backgroundColor: panel,
+    borderRadius: 16,
+    padding: 16,
+    gap: 12,
+  },
   pad: { padding: 18, gap: 18 },
   circle: {
     width: 42,
@@ -223,7 +230,7 @@ export function Hero({
 
   return (
     <LinearGradient
-      colors={["#243A41", "#15212F"]}
+      colors={["#14463F", "#10262D"]}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={{
@@ -257,7 +264,7 @@ export function Hero({
       </Svg>
       <View style={s.between}>
         <T color={mint} size={12} w={7}>
-          {leagues[league].name}
+          {match.tournament || leagues[league].name}
         </T>
         <T color="#daeee6" size={12}>
           {at ? day(at) : "Hypothetical"}
@@ -303,7 +310,7 @@ export function Hero({
           >
             <T
               size={12}
-              color={p === Math.max(...m.result) ? "#284219" : "#b8d2c8"}
+              color={p === Math.max(...m.result) ? "#0A4232" : "#b8d2c8"}
             >
               {["Home", "Draw", "Away"][i]}
             </T>

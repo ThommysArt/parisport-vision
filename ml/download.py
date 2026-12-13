@@ -18,7 +18,7 @@ LEAGUES = dict(
     SC0="Scottish Premiership",
     E1="Championship",
 )
-SEASONS = ("2122", "2223", "2324", "2425", "2526", "2627")
+SEASONS = tuple(f"{y}{y + 1}" for y in range(15, 27))
 CLUBS = {
     "city": ("Man City", "Manchester_City_F.C."),
     "liverpool": ("Liverpool", "Liverpool_F.C."),

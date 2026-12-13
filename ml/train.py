@@ -16,11 +16,17 @@ from download import RAW, LEAGUES, SEASONS, CLUBS, sources
 
 
 def rows(path):
-    with (RAW / path).open(encoding="utf-8-sig") as file:
+    with (RAW / path).open(encoding="utf-8-sig", errors="replace") as file:
         for r in csv.DictReader(file):
             if r["Date"] and r["Div"] in LEAGUES:
-                day = datetime.strptime(r["Date"], "%d/%m/%Y").date()
-                yield day, r["HomeTeam"], r["AwayTeam"], r
+                day = datetime.strptime(
+                    r["Date"].strip(),
+                    "%d/%m/%Y"
+                    if len(r["Date"].strip().split("/")[-1]) == 4
+                    else "%d/%m/%y",
+                ).date()
+                if day >= date(2016, 1, 1):
+                    yield day, r["HomeTeam"].strip(), r["AwayTeam"].strip(), r
 
 
 def history(code):
@@ -95,12 +101,15 @@ def consensus():
 
 def paired_intervals(dates, actual, model, previous):
     """Resample whole ISO weeks, keeping forecasts paired on the same fixtures."""
+
     def scores(p):
-        return np.column_stack((
-            p[:, :3].argmax(axis=1) == actual[:, :3].argmax(axis=1),
-            -np.log(np.clip(p[:, :3][actual[:, :3]], 1e-15, 1)),
-            (p[:, 3] - actual[:, 3]) ** 2,
-        ))
+        return np.column_stack(
+            (
+                p[:, :3].argmax(axis=1) == actual[:, :3].argmax(axis=1),
+                -np.log(np.clip(p[:, :3][actual[:, :3]], 1e-15, 1)),
+                (p[:, 3] - actual[:, 3]) ** 2,
+            )
+        )
 
     _, weeks = np.unique([(d.toordinal() - 1) // 7 for d in dates], return_inverse=True)
     count = np.bincount(weeks)
@@ -184,8 +193,10 @@ def evaluate(games, end, folds=None, intervals=False):
     actual = np.array([r[3] for r in records])
     baseline = np.array([r[4] for r in records])
     if intervals:
-        print("Paired weekly 95% intervals (model minus previous)",
-              paired_intervals([r[10] for r in records], actual, pred, old))
+        print(
+            "Paired weekly 95% intervals (model minus previous)",
+            paired_intervals([r[10] for r in records], actual, pred, old),
+        )
 
     def metrics(p, mask):
         q, truth = p[mask], actual[mask]
@@ -313,6 +324,8 @@ def scorers(games):
 
 
 def build(today, intervals=False):
+    from world import worldwide
+
     games = {k: [m for m in history(k) if m[0] < today] for k in LEAGUES}
     if any((today - m[-1][0]).days > 75 for m in games.values()):
         raise ValueError("Stale results. Update the source seasons.")
@@ -356,12 +369,20 @@ def build(today, intervals=False):
         players=scorers(games),
         metrics=evaluate(games, today, output["models"], intervals=intervals),
         training=json.dumps(output["history"], separators=(",", ":")),
+        world=json.dumps(worldwide(today), separators=(",", ":"), ensure_ascii=False),
     )
     return bundle
 
 
 def main():
-    bundle = build(datetime.now(timezone.utc).date(), intervals=True)
+    import os
+
+    bundle = build(
+        date.fromisoformat(
+            os.environ.get("RELEASE_DAY", str(datetime.now(timezone.utc).date()))
+        ),
+        intervals=True,
+    )
     print(sum(m["count"] for m in bundle["leagues"].values()), "training matches")
     print(len(bundle["fixtures"]), "fixtures")
     print("Backtest", bundle["metrics"]["all"]["model"])

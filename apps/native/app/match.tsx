@@ -1,5 +1,6 @@
+import { Review, Teams, Lab, Segments } from "../intelligence";
 import { useTween } from "../motion";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { View, ScrollView, Animated } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
@@ -7,7 +8,13 @@ import { scorer } from "@vision/model";
 import { Attack } from "../attack";
 import { TeamNews } from "../team-news";
 import { adjusted } from "@vision/model/context";
-import { useVision, players, pct } from "../data";
+import {
+  refreshScouting,
+  fetchWeather,
+  useVision,
+  players,
+  pct,
+} from "../data";
 import {
   Back,
   Hero,
@@ -85,6 +92,13 @@ export default function Match() {
     home?: string;
     away?: string;
   }>();
+  useEffect(() => {
+    if (params.id) {
+      void fetchWeather(params.id);
+      void refreshScouting(params.id);
+    }
+  }, [params.id]);
+  const [tab, select] = useState(0);
   const [total, setTotal] = useState(2),
     [handicap, setHandicap] = useState(1);
   const {
@@ -122,13 +136,14 @@ export default function Match() {
     );
   const { home, away, league } = f;
   const matchKey = params.id || [league, home, away].join("|");
-  const { m, sides } = adjusted(
+  const report = adjusted(
     leagues[league],
     f,
     context,
     players,
     prefs.changes[matchKey],
   );
+  const { m, sides } = report;
   const spread = handicap - 2.5;
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: bg }}>
@@ -147,93 +162,108 @@ export default function Match() {
           Results through {leagues[league].last} · Projected goals{" "}
           {m.home.toFixed(2)} – {m.away.toFixed(2)}
         </Note>
-        <Attack id={params.id} match={f} rates={[m.home, m.away]} />
-        <TeamNews sides={sides} matchKey={matchKey} />
-        <View style={s.box}>
-          <T size={19} w={8}>
-            Total goals
-          </T>
-          <Selector value={total} set={setTotal} offset={0.5} />
-          <Chance label={"Over " + (total + 0.5)} p={m.goals[total]} />
-          <Chance label={"Under " + (total + 0.5)} p={1 - m.goals[total]} />
-        </View>
-        {sides
-          .filter((s) => s.candidates.length)
-          .map(({ team: t, candidates }) => (
-            <View key={t} style={s.box}>
+        <Segments
+          labels={["Review", "Teams", "Simulate", "Markets"]}
+          value={tab}
+          select={select}
+        />
+        {tab === 0 && (
+          <>
+            <Review report={report} />
+            <Attack id={params.id} match={f} rates={[m.home, m.away]} />
+          </>
+        )}
+        {tab === 1 && <Teams report={report} match={f} />}
+        {tab === 2 && <Lab report={report} match={f} />}
+        {tab <= 1 && <TeamNews sides={sides} matchKey={matchKey} />}
+        {tab === 3 && (
+          <>
+            <View style={s.box}>
               <T size={19} w={8}>
-                Anytime scorer · {t}
+                Total goals
               </T>
-              {candidates.map((p) => (
-                <Chance
-                  key={p.name}
-                  label={p.name}
-                  p={scorer(p, t === home ? m.home : m.away)}
-                />
+              <Selector value={total} set={setTotal} offset={0.5} />
+              <Chance label={"Over " + (total + 0.5)} p={m.goals[total]} />
+              <Chance label={"Under " + (total + 0.5)} p={1 - m.goals[total]} />
+            </View>
+            {sides
+              .filter((s) => s.candidates.length)
+              .map(({ team: t, candidates }) => (
+                <View key={t} style={s.box}>
+                  <T size={19} w={8}>
+                    Anytime scorer · {t}
+                  </T>
+                  {candidates.map((p) => (
+                    <Chance
+                      key={p.name}
+                      label={p.name}
+                      p={scorer(p, t === home ? m.home : m.away)}
+                    />
+                  ))}
+                  <Note>
+                    Experimental estimates assume the player appears. Based on
+                    shrunken goals per appearance. Playing time is uncertain.
+                  </Note>
+                </View>
+              ))}
+            <View style={s.box}>
+              <T size={19} w={8}>
+                Both teams to score
+              </T>
+              <Chance label="Yes" p={m.both} />
+              <Chance label="No" p={1 - m.both} />
+            </View>
+            <View style={s.box}>
+              <T size={19} w={8}>
+                Asian handicap
+              </T>
+              <Note>Select the home team's handicap.</Note>
+              <Selector value={handicap} set={setHandicap} offset={-2.5} />
+              <Chance
+                label={home + " " + (spread > 0 ? "+" : "") + spread}
+                p={m.margin[handicap]}
+              />
+              <Chance
+                label={away + " " + (spread < 0 ? "+" : "") + -spread}
+                p={1 - m.margin[handicap]}
+              />
+            </View>
+            <View style={s.box}>
+              <T size={19} w={8}>
+                2UP · Early payout
+              </T>
+              <Note>
+                Win at full time or lead by two goals at any point. Each side is
+                evaluated independently.
+              </Note>
+              {[home, away].map((t, i) => (
+                <View key={t} style={{ gap: 6 }}>
+                  <Chance label={t} p={m.early[i]} />
+                  <T size={12} color={muted}>
+                    Chance of a two-goal lead alone · {pct(m.lead[i])}
+                  </T>
+                </View>
               ))}
               <Note>
-                Experimental estimates assume the player appears. Based on
-                league goals per appearance, without confirmed lineups or
-                minutes.
+                Experimental. Assumes constant scoring rates throughout the
+                match. Actual settlement rules vary.
               </Note>
             </View>
-          ))}
-        <View style={s.box}>
-          <T size={19} w={8}>
-            Both teams to score
-          </T>
-          <Chance label="Yes" p={m.both} />
-          <Chance label="No" p={1 - m.both} />
-        </View>
-        <View style={s.box}>
-          <T size={19} w={8}>
-            Asian handicap
-          </T>
-          <Note>Select the home team's handicap.</Note>
-          <Selector value={handicap} set={setHandicap} offset={-2.5} />
-          <Chance
-            label={home + " " + (spread > 0 ? "+" : "") + spread}
-            p={m.margin[handicap]}
-          />
-          <Chance
-            label={away + " " + (spread < 0 ? "+" : "") + -spread}
-            p={1 - m.margin[handicap]}
-          />
-        </View>
-        <View style={s.box}>
-          <T size={19} w={8}>
-            2UP · Early payout
-          </T>
-          <Note>
-            Win at full time or lead by two goals at any point. Each side is
-            evaluated independently.
-          </Note>
-          {[home, away].map((t, i) => (
-            <View key={t} style={{ gap: 6 }}>
-              <Chance label={t} p={m.early[i]} />
-              <T size={12} color={muted}>
-                Chance of a two-goal lead alone · {pct(m.lead[i])}
+            <View style={s.box}>
+              <T size={19} w={8}>
+                Most likely scores
               </T>
+              {m.scores.map(({ x, y, p }) => (
+                <View style={s.between} key={x + "-" + y}>
+                  <T>
+                    {x} – {y}
+                  </T>
+                  <T color={mint}>{pct(p)}</T>
+                </View>
+              ))}
             </View>
-          ))}
-          <Note>
-            Experimental. Assumes constant scoring rates throughout the match.
-            Actual settlement rules vary.
-          </Note>
-        </View>
-        <View style={s.box}>
-          <T size={19} w={8}>
-            Most likely scores
-          </T>
-          {m.scores.map(({ x, y, p }) => (
-            <View style={s.between} key={x + "-" + y}>
-              <T>
-                {x} – {y}
-              </T>
-              <T color={mint}>{pct(p)}</T>
-            </View>
-          ))}
-        </View>
+          </>
+        )}
         <Note>
           Regulation time including stoppage time. Probabilities are rounded
           independently. No outcome is guaranteed.

@@ -1,6 +1,6 @@
 import { Reveal } from "./motion";
 import { useState } from "react";
-import { View } from "react-native";
+import { View, TextInput } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useVision } from "./data";
@@ -14,6 +14,11 @@ export function Picker({ code }: { code: string }) {
   const names = Object.keys(leagues[code].teams).sort();
   const [home, setHome] = useState(names[0]);
   const [away, setAway] = useState(names[1]);
+  const [query, search] = useState("");
+  const [limit, more] = useState(40);
+  const matching = names.filter((n) =>
+    n.toLowerCase().includes(query.toLowerCase().trim()),
+  );
   const [side, setSide] = useState(0);
   const swap = () => {
     setHome(away);
@@ -81,8 +86,20 @@ export function Picker({ code }: { code: string }) {
       <T size={19} w={8}>
         Choose {side ? "away" : "home"} team
       </T>
+      <TextInput
+        value={query}
+        onChangeText={search}
+        placeholder="Find a team"
+        placeholderTextColor={muted}
+        style={{
+          backgroundColor: "#132129",
+          padding: 14,
+          borderRadius: 12,
+          color: "#fff",
+        }}
+      />
       <Reveal style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {names.map((name) => (
+        {matching.slice(0, limit).map((name) => (
           <Tap
             key={name}
             style={{
@@ -96,6 +113,7 @@ export function Picker({ code }: { code: string }) {
               if (name === (side ? home : away)) swap();
               else if (side) setAway(name);
               else setHome(name);
+              search("");
               setSide(1 - side);
             }}
           >
@@ -104,6 +122,11 @@ export function Picker({ code }: { code: string }) {
           </Tap>
         ))}
       </Reveal>
+      {limit < matching.length && (
+        <Tap onPress={() => more(limit + 40)}>
+          <T color={mint}>Show more teams</T>
+        </Tap>
+      )}
     </>
   );
 }

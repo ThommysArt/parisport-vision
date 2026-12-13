@@ -12,6 +12,7 @@ const tabs = [
   ["slip", "Bet slip", "ticket"],
   ["matchup", "Matchup", "swap-horizontal"],
   ["history", "History", "stats-chart"],
+  ["settings", "Settings", "settings"],
 ] as const;
 
 function TabIcon({
