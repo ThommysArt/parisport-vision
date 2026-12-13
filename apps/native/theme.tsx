@@ -17,17 +17,17 @@ import { getMaterial3Theme } from "@pchmn/expo-material3-theme";
 import { useVision } from "./data";
 function palette(scheme: "light" | "dark", material: boolean) {
   const dark = scheme === "dark";
-  const m = material ? getMaterial3Theme("#006B56")[scheme] : undefined;
-  const bg = m?.background ?? (dark ? "#091217" : "#F3F7F6"),
-    white = m?.onSurface ?? (dark ? "#F3F6FB" : "#102329"),
-    mint = m?.primary ?? (dark ? "#62E9C0" : "#00674F"),
-    muted = m?.onSurfaceVariant ?? (dark ? "#9BAFC0" : "#50646A"),
-    panel = m?.surfaceContainer ?? (dark ? "#132129" : "#FFFFFF"),
-    line = m?.surfaceContainerHighest ?? (dark ? "#263942" : "#DCE8E6"),
+  const m = material ? getMaterial3Theme("#8FBD12")[scheme] : undefined;
+  const bg = m?.background ?? (dark ? "#0B0B0B" : "#F1F1EC"),
+    white = m?.onSurface ?? (dark ? "#FAFAF7" : "#121310"),
+    mint = m?.primary ?? (dark ? "#BCFF00" : "#446300"),
+    muted = m?.onSurfaceVariant ?? (dark ? "#B4B4AE" : "#575950"),
+    panel = m?.surfaceContainer ?? (dark ? "#191919" : "#FFFFFF"),
+    line = m?.surfaceContainerHighest ?? (dark ? "#292929" : "#E1E3D9"),
     danger = m?.error ?? (dark ? "#FFB6A9" : "#A32C23"),
     amber = dark ? "#FFC77A" : "#894500",
-    other = m?.tertiary ?? (dark ? "#A8B5FF" : "#494CA4"),
-    selectedSurface = m?.secondaryContainer ?? (dark ? "#253E36" : "#CDEEE3");
+    other = m?.tertiary ?? (dark ? "#CFC6FF" : "#494CA4"),
+    selectedSurface = m?.secondaryContainer ?? (dark ? "#293314" : "#E2F7AC");
   const s = StyleSheet.create({
     row: { flexDirection: "row", alignItems: "center", gap: 9 },
     between: {
@@ -40,7 +40,7 @@ function palette(scheme: "light" | "dark", material: boolean) {
       borderWidth: 1,
       borderColor: line,
       backgroundColor: panel,
-      borderRadius: material ? 26 : 16,
+      borderRadius: material ? 28 : 23,
       padding: 16,
       gap: 12,
     },
@@ -58,6 +58,8 @@ function palette(scheme: "light" | "dark", material: boolean) {
   });
   return {
     scheme,
+    lime: m?.primaryContainer ?? "#BCFF00",
+    ink: m?.onPrimaryContainer ?? "#0B0B0B",
     bg,
     white,
     mint,
@@ -84,8 +86,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
           : "unspecified",
       );
   }, [prefs.mode]);
-  const scheme =
-    prefs.mode && prefs.mode !== "system"
+  const scheme = !prefs.mode
+    ? "dark"
+    : prefs.mode && prefs.mode !== "system"
       ? prefs.mode
       : system === "light"
         ? "light"

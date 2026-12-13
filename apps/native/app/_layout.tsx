@@ -1,3 +1,4 @@
+import { useFonts } from "expo-font";
 import { MotionProvider, useReduced } from "../motion";
 import { useEffect } from "react";
 import { start } from "../data";
@@ -6,6 +7,7 @@ import { StatusBar } from "expo-status-bar";
 import { ThemeProvider, useTheme } from "../theme";
 export default function Layout() {
   useEffect(start, []);
+  useFonts({ Anton: require("../../../packages/design/Anton.ttf") });
   return (
     <ThemeProvider>
       <MotionProvider>

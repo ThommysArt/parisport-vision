@@ -1,3 +1,4 @@
+import { Pitch } from "./pitch";
 import { useTheme } from "./theme";
 import { useState, useMemo, useEffect } from "react";
 import { View, Linking } from "react-native";
@@ -26,7 +27,7 @@ export function Segments({
         ...s.row,
         gap: 3,
         backgroundColor: line,
-        borderRadius: 14,
+        borderRadius: 30,
         padding: 4,
       }}
     >
@@ -37,7 +38,7 @@ export function Segments({
           style={{
             flex: 1,
             paddingVertical: 11,
-            borderRadius: 10,
+            borderRadius: 24,
             alignItems: "center",
             backgroundColor: i === value ? mint : line,
           }}
@@ -260,6 +261,7 @@ export function Teams({
           expand("");
         }}
       />
+      <Pitch key={i} xi={xi} confirmed={!!match.lineups} />
       {form && (
         <View style={s.box}>
           <T w={8} size={18}>

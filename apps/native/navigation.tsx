@@ -22,7 +22,7 @@ function TabIcon({
   icon: (typeof tabs)[number][2];
   active: boolean;
 }) {
-  const { mint, muted } = useTheme();
+  const { bg, muted } = useTheme();
   const v = useTween(active ? 1 : 0);
   return (
     <Animated.View
@@ -38,7 +38,7 @@ function TabIcon({
       <Ionicons
         name={active ? icon : `${icon}-outline`}
         size={23}
-        color={active ? mint : muted}
+        color={active ? bg : muted}
       />
     </Animated.View>
   );
@@ -50,7 +50,7 @@ function NavigationBar({
   insets,
   descriptors,
 }: BottomTabBarProps) {
-  const { bg, mint, muted, line } = useTheme();
+  const { bg, mint, muted, panel } = useTheme();
   const [width, measure] = useState(0);
   const [hidden, hide] = useState(Keyboard.isVisible?.() ?? false);
   useEffect(() => {
@@ -74,8 +74,7 @@ function NavigationBar({
     <View
       style={{
         backgroundColor: bg,
-        borderTopWidth: 1,
-        borderTopColor: line,
+        paddingTop: 6,
         paddingBottom: Math.max(insets.bottom, 7),
         paddingLeft: insets.left,
         paddingRight: insets.right,
@@ -85,7 +84,9 @@ function NavigationBar({
         accessibilityRole="tablist"
         onLayout={(e) => measure(e.nativeEvent.layout.width)}
         style={{
-          width: "100%",
+          width: "95%",
+          backgroundColor: panel,
+          borderRadius: 40,
           maxWidth: 680,
           alignSelf: "center",
           flexDirection: "row",
@@ -96,11 +97,11 @@ function NavigationBar({
             pointerEvents="none"
             style={{
               position: "absolute",
-              top: 0,
-              left: slot / 2 - 17,
-              height: 3,
-              width: 34,
-              borderRadius: 2,
+              top: 4,
+              left: 3,
+              bottom: 4,
+              width: slot - 6,
+              borderRadius: 32,
               backgroundColor: mint,
               transform: [{ translateX: Animated.multiply(progress, slot) }],
             }}
@@ -120,7 +121,7 @@ function NavigationBar({
               style={{
                 flex: 1,
                 minHeight: 63,
-                paddingTop: 10,
+                paddingTop: 6,
                 paddingBottom: 5,
                 alignItems: "center",
                 justifyContent: "center",
@@ -144,7 +145,7 @@ function NavigationBar({
                 size={width > 0 && width < 360 ? 10 : 11}
                 lines={1}
                 w={active ? 8 : 6}
-                color={active ? mint : muted}
+                color={active ? bg : muted}
               >
                 {title}
               </T>

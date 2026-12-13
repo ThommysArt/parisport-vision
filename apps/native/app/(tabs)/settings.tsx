@@ -70,7 +70,7 @@ export default function Settings() {
         </T>
         <View style={s.row}>
           {(["system", "light", "dark"] as const).map((mode) => {
-            const active = mode === (prefs.mode ?? "system");
+            const active = mode === (prefs.mode ?? "dark");
             return (
               <Tap
                 key={mode}
@@ -105,7 +105,7 @@ export default function Settings() {
         </Tap>
         <Note>
           Use Android 12+ system colors and rounder cards. Other devices use a
-          teal Material palette.
+          Material palette.
         </Note>
       </View>
       <View style={s.box}>
