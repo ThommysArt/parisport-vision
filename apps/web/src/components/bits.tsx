@@ -1,19 +1,19 @@
 import { initials, pct } from "../util";
 
-import ids from "@vision/model/team-ids.json";
+import { crestUrl } from "@vision/model/crests";
 import { useState } from "react";
-const logos = new Map(Object.entries(ids).map(([id, name]) => [name, id]));
+
 export function TeamMark({ name }: { name: string }) {
-  const id = logos.get(name);
+  const src = crestUrl(name);
   const [failed, setFailed] = useState<string>();
-  if (id && failed !== id)
+  if (src && failed !== src)
     return (
       <img
         loading="lazy"
         alt=""
         className="crest"
-        onError={() => setFailed(id)}
-        src={`https://a.espncdn.com/i/teamlogos/soccer/500/${id}.png`}
+        onError={() => setFailed(src)}
+        src={src}
       />
     );
   return (

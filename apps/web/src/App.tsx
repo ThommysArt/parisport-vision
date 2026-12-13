@@ -1,3 +1,14 @@
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from "@/components/ui/table";
+import { CalendarDays, Plus, X } from "lucide-react";
+import { Button as Action } from "@/components/ui/button";
+import { SelectItem } from "@/components/ui/select";
 import { useEffect, useState } from "react";
 import benchmark from "@vision/model/benchmark.json";
 import { assess, type Criteria, type Pick } from "@vision/model/slip";
@@ -96,15 +107,17 @@ function GameCard({
   const p = forecast?.m.result;
   return (
     <article className={selected ? "ticket chosen" : "ticket"}>
-      <button
+      <Action
+        variant="ghost"
         className="save"
         aria-pressed={fav}
         aria-label={`${fav ? "Unsave" : "Save"} ${game.home} vs ${game.away}`}
         onClick={() => toggleFavorite(game.id)}
       >
         <Star size={17} fill={fav ? "currentColor" : "none"} />
-      </button>
-      <button
+      </Action>
+      <Action
+        variant="ghost"
         className="ticket-open"
         onClick={() => selectGame(game.id)}
         aria-current={selected}
@@ -142,7 +155,7 @@ function GameCard({
             )}
           </span>
         </span>
-      </button>
+      </Action>
     </article>
   );
 }
@@ -217,32 +230,32 @@ function Matches() {
               <Field label="Date">
                 <Select
                   value={state.day}
-                  onChange={(event) => {
-                    state.day = event.target.value;
+                  onValueChange={(v) => {
+                    state.day = v;
                     notify();
                   }}
                 >
                   {days.map((d) => (
-                    <option key={d} value={d}>
+                    <SelectItem key={d} value={d}>
                       {shortDay(d)}
-                    </option>
+                    </SelectItem>
                   ))}
-                  <option value="all">All 21 days</option>
+                  <SelectItem value="all">All 21 days</SelectItem>
                 </Select>
               </Field>
               <Field label="Competition">
                 <Select
-                  value={state.league}
-                  onChange={(event) => {
-                    state.league = event.target.value;
+                  value={state.league || "all"}
+                  onValueChange={(v) => {
+                    state.league = v === "all" ? "" : v;
                     notify();
                   }}
                 >
-                  <option value="">All competitions</option>
+                  <SelectItem value="all">All competitions</SelectItem>
                   {leagues.map(([code, league]) => (
-                    <option key={code} value={code}>
+                    <SelectItem key={code} value={code}>
                       {league.name}
-                    </option>
+                    </SelectItem>
                   ))}
                 </Select>
               </Field>
@@ -256,7 +269,8 @@ function Matches() {
                 const rows = games.filter((g) => g.league === code);
                 if (!rows.length) return null;
                 return (
-                  <button
+                  <Action
+                    variant="ghost"
                     key={code}
                     className="league-card"
                     onClick={() => openLeague(code)}
@@ -276,7 +290,7 @@ function Matches() {
                       ].join(" · ")}
                     </span>
                     <strong>{rows.length}</strong>
-                  </button>
+                  </Action>
                 );
               })
             ) : games.length ? (
@@ -315,7 +329,8 @@ function Matches() {
         </Panel>
       </div>
       <aside className="detail">
-        <button
+        <Action
+          variant="ghost"
           className="return"
           onClick={() => {
             state.showDetail = false;
@@ -328,7 +343,7 @@ function Matches() {
           }}
         >
           <ArrowLeft size={17} /> Matches
-        </button>
+        </Action>
         {target ? (
           <MatchDetail target={target} />
         ) : (
@@ -347,7 +362,8 @@ function slipRow(pick: Pick, index: number, selected: boolean, swaps: Pick[]) {
   const g = pick.game;
   return (
     <section className={`slip-row ${selected ? "selected" : ""}`} key={g.id}>
-      <button
+      <Action
+        variant="ghost"
         className="slip-game"
         onClick={() => {
           Object.assign(state, {
@@ -373,9 +389,16 @@ function slipRow(pick: Pick, index: number, selected: boolean, swaps: Pick[]) {
             {dayLabel(g.at)} · {timeLabel(g.at)}
           </em>
         </span>
-      </button>
-      <button className="slip-pick" onClick={() => slipToggle(g.id)}>
-        <span className="pick-check">{selected ? "✓" : "+"}</span>
+      </Action>
+      <Action
+        variant="ghost"
+        className="slip-pick"
+        aria-label={pick.pinned ? "Remove " + pick.label : undefined}
+        onClick={() => (pick.pinned ? pinEvent(g.id) : slipToggle(g.id))}
+      >
+        <span className="pick-check">
+          {pick.pinned ? <X /> : selected ? "✓" : "+"}
+        </span>
         <span className="slip-label">
           <strong>{pick.label}</strong>
           <em>
@@ -386,12 +409,13 @@ function slipRow(pick: Pick, index: number, selected: boolean, swaps: Pick[]) {
           </em>
         </span>
         <strong>{pick.price ? pick.price.toFixed(2) : "—"}</strong>
-      </button>
+      </Action>
       {swaps.length ? (
         <div className="swap-list">
           <p className="subtle">Which pick should this replace?</p>
           {swaps.map((s) => (
-            <button
+            <Action
+              variant="ghost"
               className="swap-row"
               key={s.game.id}
               onClick={() => slipSwap(g.id, s.game.id)}
@@ -405,7 +429,7 @@ function slipRow(pick: Pick, index: number, selected: boolean, swaps: Pick[]) {
                 </em>
               </span>
               ⇄
-            </button>
+            </Action>
           ))}
         </div>
       ) : null}
@@ -449,14 +473,15 @@ function slipResults(ranked: Ranked, filter: Criteria) {
     <>
       {missing.length
         ? missing.map(([id, label]) => (
-            <button
+            <Action
+              variant="ghost"
               className="slip-row missing"
               key={id}
               onClick={() => pinEvent(id)}
             >
               <strong>{label} · Unavailable, excluded</strong>
               <span className="subtle">Tap to remove this event</span>
-            </button>
+            </Action>
           ))
         : null}
       {!eligible ? (
@@ -602,15 +627,10 @@ function Slip() {
   const s = state.slip;
   return (
     <div className="layout" style={{ gridTemplateColumns: "minmax(0,1fr)" }}>
-      <Panel>
-        <div className="between">
-          <div>
-            <h2 style={{ margin: 0 }}>Decimal odds per pick</h2>
-          </div>
-          <Badge tone="publish">Local</Badge>
-        </div>
+      <Panel className="builder">
+        <h2>Build your slip</h2>
         <div className="price-grid">
-          <Field label="Minimum">
+          <Field label="Min odds">
             <Input
               type="text"
               inputMode="decimal"
@@ -622,7 +642,7 @@ function Slip() {
               }}
             />
           </Field>
-          <Field label="Maximum">
+          <Field label="Max odds">
             <Input
               type="text"
               inputMode="decimal"
@@ -634,7 +654,7 @@ function Slip() {
               }}
             />
           </Field>
-          <Field label="Automatic matches">
+          <Field label="Auto picks">
             <Input
               type="number"
               min={1}
@@ -657,11 +677,14 @@ function Slip() {
         ) : null}
         <Button
           wide
+          aria-expanded={s.rangeOpen}
+          aria-controls="slip-days"
           onClick={() => {
             s.rangeOpen = !s.rangeOpen;
             notify();
           }}
         >
+          <CalendarDays />{" "}
           {s.range.length
             ? shortDay(from) +
               (through !== from ? " – " + shortDay(through) : "")
@@ -670,15 +693,23 @@ function Slip() {
         </Button>
         {s.rangeOpen ? (
           <>
-            <div className="day-chips">
+            <div className="day-chips" id="slip-days">
               {days.map((d) => (
-                <button
+                <Action
+                  variant="ghost"
                   key={d}
+                  aria-label={shortDay(d)}
+                  aria-pressed={d >= from && d <= through}
                   className={d >= from && d <= through ? "active" : ""}
                   onClick={() => slipPickDay(d)}
                 >
-                  {shortDay(d)}
-                </button>
+                  <small>
+                    {new Date(d + "T12:00:00").toLocaleDateString(undefined, {
+                      weekday: "short",
+                    })}
+                  </small>
+                  {Number(d.slice(-2))}
+                </Action>
               ))}
             </div>
             <div className="between">
@@ -702,19 +733,36 @@ function Slip() {
             Abstain are excluded.
           </p>
         ) : null}
-        <Button variant="primary" wide onClick={buildSlip}>
-          {built ? "Rebuild slip" : "Build slip"}
-        </Button>
-        <div className="between">
-          <div>
-            <p className="subtle">DraftKings via ESPN</p>
-            <p className="note">
-              {Number.isFinite(stamp)
-                ? "As of " + new Date(stamp).toLocaleString()
-                : "No cached prices"}
-            </p>
-          </div>
+        <div className="builder-actions">
+          <Button variant="primary" onClick={buildSlip}>
+            {built ? "Rebuild slip" : "Build slip"}
+          </Button>
           <Button
+            onClick={() => {
+              state.view = "matches";
+              state.showDetail = false;
+              window.scrollTo(0, 0);
+              notify();
+            }}
+          >
+            <Plus />
+            Add match
+          </Button>
+        </div>
+        <div className="price-source">
+          <span>
+            DraftKings via ESPN
+            <small>
+              {Number.isFinite(stamp)
+                ? new Date(stamp).toLocaleString(undefined, {
+                    dateStyle: "short",
+                    timeStyle: "short",
+                  })
+                : "No cached prices"}
+            </small>
+          </span>
+          <Button
+            disabled={state.refreshing}
             onClick={() => {
               state.slip.built = undefined;
               state.slip.chosen = undefined;
@@ -722,26 +770,49 @@ function Slip() {
               notify();
             }}
           >
+            <RefreshCw />
             Refresh prices
           </Button>
         </div>
         {state.warning ? <p className="note warn">{state.warning}</p> : null}
       </Panel>
-      <Button
-        onClick={() => {
-          state.view = "matches";
-          state.showDetail = false;
-          window.scrollTo(0, 0);
-          notify();
-        }}
-      >
-        + Find a match to add
-      </Button>
-      <p className="note">
-        Pin a specific event from Matches → Markets. Pinned events stay in your
-        slip outside the automatic filters and replace any pick for the same
-        game.
-      </p>
+      {!ranked && Object.keys(state.pinned).length ? (
+        <Panel>
+          <h2>Pinned picks</h2>
+          {Object.entries(state.pinned).map(([id, label]) => {
+            const match = data.context.games.find((g) => g.id === id);
+            return (
+              <div key={id} className="draft-pick">
+                {match && (
+                  <span className="pair">
+                    <TeamMark name={match.home} />
+                    <TeamMark name={match.away} />
+                  </span>
+                )}
+                <div>
+                  <strong>{label}</strong>
+                  <p className="subtle">
+                    {match ? match.home + " v " + match.away : "Unavailable"}
+                  </p>
+                </div>
+                <Button
+                  variant="icon"
+                  aria-label={"Remove " + label}
+                  onClick={() => pinEvent(id)}
+                >
+                  <X />
+                </Button>
+              </div>
+            );
+          })}
+        </Panel>
+      ) : null}
+      {!ranked && (
+        <p className="note">
+          Choose a market to pin it here. Pinned picks replace automatic picks
+          for that match.
+        </p>
+      )}
       {ranked && filter ? slipResults(ranked, filter) : null}
     </div>
   );
@@ -806,8 +877,8 @@ function Matchup() {
           <Field label="Competition">
             <Select
               value={state.custom.league}
-              onChange={(event) => {
-                state.custom.league = event.target.value;
+              onValueChange={(v) => {
+                state.custom.league = v;
                 state.custom.home = "";
                 state.custom.away = "";
                 state.matchup = undefined;
@@ -816,41 +887,41 @@ function Matchup() {
               }}
             >
               {leagues.map(([code, league]) => (
-                <option key={code} value={code}>
+                <SelectItem key={code} value={code}>
                   {league.name}
-                </option>
+                </SelectItem>
               ))}
             </Select>
           </Field>
           <Field label="Home team">
             <Select
               value={home}
-              onChange={(event) => {
-                state.custom.home = event.target.value;
+              onValueChange={(v) => {
+                state.custom.home = v;
                 state.matchup = undefined;
                 notify();
               }}
             >
               {teams.map((t) => (
-                <option key={t} value={t}>
+                <SelectItem key={t} value={t}>
                   {t}
-                </option>
+                </SelectItem>
               ))}
             </Select>
           </Field>
           <Field label="Away team">
             <Select
               value={away}
-              onChange={(event) => {
-                state.custom.away = event.target.value;
+              onValueChange={(v) => {
+                state.custom.away = v;
                 state.matchup = undefined;
                 notify();
               }}
             >
               {teams.map((t) => (
-                <option key={t} value={t}>
+                <SelectItem key={t} value={t}>
                   {t}
-                </option>
+                </SelectItem>
               ))}
             </Select>
           </Field>
@@ -924,28 +995,28 @@ function History() {
           }}
         />
         <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Model</th>
-                <th>Matches</th>
-                <th>1X2</th>
-                <th>Log loss</th>
-                <th>Brier</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Model</TableHead>
+                <TableHead>Matches</TableHead>
+                <TableHead>1X2</TableHead>
+                <TableHead>Log loss</TableHead>
+                <TableHead>Brier</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {Object.entries(stats).map(([key, v]) => (
-                <tr key={key}>
-                  <td>{labels[key] ?? key}</td>
-                  <td>{v.n.toLocaleString()}</td>
-                  <td>{(v.accuracy * 100).toFixed(1)}%</td>
-                  <td>{v.logLoss.toFixed(4)}</td>
-                  <td>{v.brier.toFixed(4)}</td>
-                </tr>
+                <TableRow key={key}>
+                  <TableCell>{labels[key] ?? key}</TableCell>
+                  <TableCell>{v.n.toLocaleString()}</TableCell>
+                  <TableCell>{(v.accuracy * 100).toFixed(1)}%</TableCell>
+                  <TableCell>{v.logLoss.toFixed(4)}</TableCell>
+                  <TableCell>{v.brier.toFixed(4)}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
         <p className="note">
           Release {data.asOf} · v0.4.0 · {data.trainingRows.toLocaleString()}{" "}
@@ -1003,20 +1074,22 @@ function Settings() {
           label="Material 3 Expressive"
         />
         <p className="note">
-          Use system colors and rounder cards where supported. Other browsers
-          use a teal Material fallback. The interface uses the system font.
+          Rounder controls and cards. Choose System to follow your device
+          appearance.
         </p>
       </Panel>
       <Panel>
-        <p className="eyebrow">Local storage</p>
-        <h2>
-          {total > 1048576
-            ? (total / 1048576).toFixed(2) + " MB"
-            : Math.ceil(total / 1024) + " KB"}
-        </h2>
+        <div className="between">
+          <h2>Local storage</h2>
+          <Badge>
+            {total > 1048576
+              ? (total / 1048576).toFixed(2) + " MB"
+              : Math.ceil(total / 1024) + " KB"}
+          </Badge>
+        </div>
         {parts.map(([k, n]) => (
-          <div className="between" key={k}>
-            <span className="subtle">{k}</span>
+          <div className="storage-row" key={k}>
+            <span>{k.replace(/^pv-/, "").replaceAll("-", " ")}</span>
             <span>{n.toLocaleString()} B</span>
           </div>
         ))}
@@ -1026,34 +1099,7 @@ function Settings() {
         </p>
       </Panel>
       <Panel>
-        <h2>Offline database</h2>
-        {(
-          [
-            [
-              "Results since January 2016",
-              Object.values(data.results).reduce((a, r) => a + r.length, 0),
-            ],
-            ["Saved matches", state.favorites.size],
-            ["Pinned slip events", Object.keys(state.pinned).length],
-            ["Manual squad edits", Object.values(state.changes).flat().length],
-          ] as [string, number][]
-        ).map(([k, n]) => (
-          <div className="between" key={k}>
-            <span className="subtle">{k}</span>
-            <strong>{Number(n).toLocaleString()}</strong>
-          </div>
-        ))}
-        <p className="note">Release {data.asOf} · v0.4.0</p>
-      </Panel>
-      <Panel>
-        <h2>Manage data</h2>
-        <Button wide onClick={clearBrowserData}>
-          Clear browser preferences
-        </Button>
-        <p className="note">
-          Remove saved matches, pinned slip events, squad edits, checked-price
-          timestamps and appearance settings. The bundled model is unchanged.
-        </p>
+        <h2>Offline database</h2>{" "}
         <div className="about-grid">
           <div className="about-card">
             <strong>{Object.keys(data.leagues).length}</strong>
@@ -1080,6 +1126,33 @@ function Settings() {
             <span className="subtle">release date</span>
           </div>
         </div>
+        {(
+          [
+            [
+              "Results since January 2016",
+              Object.values(data.results).reduce((a, r) => a + r.length, 0),
+            ],
+            ["Saved matches", state.favorites.size],
+            ["Pinned slip events", Object.keys(state.pinned).length],
+            ["Manual squad edits", Object.values(state.changes).flat().length],
+          ] as [string, number][]
+        ).map(([k, n]) => (
+          <div className="storage-row" key={k}>
+            <span>{k.replace(/^pv-/, "").replaceAll("-", " ")}</span>
+            <strong>{Number(n).toLocaleString()}</strong>
+          </div>
+        ))}
+        <p className="note">Release {data.asOf} · v0.4.0</p>
+      </Panel>
+      <Panel>
+        <h2>Manage data</h2>
+        <Button wide onClick={clearBrowserData}>
+          Clear browser preferences
+        </Button>
+        <p className="note">
+          Remove saved matches, pinned slip events, squad edits, checked-price
+          timestamps and appearance settings. The bundled model is unchanged.
+        </p>
       </Panel>
     </div>
   );
@@ -1165,7 +1238,8 @@ export default function App() {
           <img src={mark} alt="" width="42" height="42" />
           Parisport Vision
         </div>
-        <button
+        <Action
+          variant="ghost"
           className="refresh"
           title="Refresh fixtures"
           aria-label="Refresh fixtures"
@@ -1173,7 +1247,7 @@ export default function App() {
           onClick={() => void refreshFixtures()}
         >
           <RefreshCw size={18} />
-        </button>
+        </Action>
       </header>
       {state.status && (
         <div
@@ -1183,7 +1257,7 @@ export default function App() {
           {state.status}
         </div>
       )}
-      <main id="view">
+      <main id="view" key={state.view}>
         {state.view !== "matches" && (
           <h1 className="page-title">
             {views.find(([k]) => k === state.view)?.[1]}
@@ -1203,7 +1277,8 @@ export default function App() {
       </main>
       <nav className="bottom-nav" aria-label="Sections">
         {views.map(([view, label, icon]) => (
-          <button
+          <Action
+            variant="ghost"
             key={view}
             aria-current={state.view === view ? "page" : undefined}
             className={state.view === view ? "active" : ""}
@@ -1217,7 +1292,7 @@ export default function App() {
           >
             <NavIcon kind={icon} />
             <span>{label}</span>
-          </button>
+          </Action>
         ))}
       </nav>
     </div>

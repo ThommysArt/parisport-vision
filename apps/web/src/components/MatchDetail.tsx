@@ -1,3 +1,6 @@
+import { Checkbox } from "@/components/ui/checkbox";
+import { Button as Action } from "@/components/ui/button";
+import { SelectItem } from "@/components/ui/select";
 import { Star, Shirt } from "lucide-react";
 import { formationRows } from "@vision/model/formation";
 import { useEffect } from "react";
@@ -448,9 +451,9 @@ function TeamNews({
         <Field label="Team">
           <Select name="team" defaultValue={sides[0]?.team}>
             {sides.map((s) => (
-              <option key={s.team} value={s.team}>
+              <SelectItem key={s.team} value={s.team}>
                 {s.team}
-              </option>
+              </SelectItem>
             ))}
           </Select>
         </Field>
@@ -460,12 +463,14 @@ function TeamNews({
         <Field label="Reason">
           <Select name="reason" defaultValue={absenceReasons[0]}>
             {absenceReasons.map((reason) => (
-              <option key={reason}>{reason}</option>
+              <SelectItem key={reason} value={reason}>
+                {reason}
+              </SelectItem>
             ))}
           </Select>
         </Field>
         <label className="check wide">
-          <input name="defender" type="checkbox" /> Defender or goalkeeper
+          <Checkbox name="defender" value="on" /> Defender or goalkeeper
         </label>
         <Button type="submit" variant="primary" wide>
           Apply to forecast
@@ -476,13 +481,14 @@ function TeamNews({
           {changes.map((c, i) => (
             <span className="chip" key={i}>
               {c.name} · {c.team} · {c.available ? "available" : "out"}
-              <button
+              <Action
+                variant="ghost"
                 type="button"
                 aria-label={`Remove ${c.name}`}
                 onClick={() => removeAbsence(changesKey, i)}
               >
                 ×
-              </button>
+              </Action>
             </span>
           ))}
         </div>
@@ -505,10 +511,11 @@ function Teams({ target }: { target: DetailTarget }) {
         const opp = form.opponents[k];
         return (
           <div className="form-row" key={k}>
+            <TeamMark name={opp?.name ?? "Unknown"} />
             <span
               className={`form-score ${x > y ? "win" : x < y ? "loss" : ""}`}
             >
-              {x} – {y}
+              {x}–{y}
             </span>
             <span className="form-op">
               <strong>{opp?.name ?? ""}</strong>
@@ -590,7 +597,8 @@ function Teams({ target }: { target: DetailTarget }) {
     const open = state.openPlayer === p.name;
     return (
       <div className="xi" key={p.name}>
-        <button
+        <Action
+          variant="ghost"
           className="xi-row"
           onClick={() => {
             state.openPlayer = open ? "" : p.name;
@@ -603,7 +611,7 @@ function Teams({ target }: { target: DetailTarget }) {
             {targetFixture(target).lineups ? "XI" : pct(p.chance)}
           </span>
           <span>{open ? "▾" : "▸"}</span>
-        </button>
+        </Action>
         {open ? (
           <div className="xi-detail">
             <p className="note">
@@ -652,7 +660,8 @@ function Teams({ target }: { target: DetailTarget }) {
             {rows.map((row, j) => (
               <div key={j}>
                 {row.map((p) => (
-                  <button
+                  <Action
+                    variant="ghost"
                     key={p.name}
                     aria-pressed={state.openPlayer === p.name}
                     onClick={() => {
@@ -663,7 +672,7 @@ function Teams({ target }: { target: DetailTarget }) {
                   >
                     <Shirt fill="currentColor" />
                     {p.name.split(" ").at(-1)}
-                  </button>
+                  </Action>
                 ))}
               </div>
             ))}
@@ -679,21 +688,20 @@ function Teams({ target }: { target: DetailTarget }) {
       )}
       {form ? (
         <Panel>
-          <h2>Recent form</h2>
-          <div className="form-chips">
-            {form.recent.slice(0, 5).map(([, x, y], k) => (
-              <span
-                key={k}
-                className={`form-chip ${x > y ? "win" : x < y ? "loss" : ""}`}
-              >
-                {x > y ? "W" : x < y ? "L" : "D"}
-              </span>
-            ))}
+          <div className="between form-title">
+            <h2>Recent form</h2>
+            <div className="form-chips">
+              {form.recent.slice(0, 5).map(([, x, y], k) => (
+                <span
+                  key={k}
+                  className={`form-chip ${x > y ? "win" : x < y ? "loss" : ""}`}
+                >
+                  {x > y ? "W" : x < y ? "L" : "D"}
+                </span>
+              ))}
+            </div>
           </div>
-          <p className="note">
-            H home · A away · N neutral. Newest first · {form.played} matches in
-            this competition pool.
-          </p>
+          <p className="note">Newest first · H home · A away · N neutral</p>
           {recentRows}
         </Panel>
       ) : null}
@@ -867,24 +875,22 @@ function Lab({ target }: { target: DetailTarget }) {
       {similar.length ? (
         <Panel>
           <h2>Similar situations</h2>
-          <p className="note">
-            Closest historical matchups by pre-match strength, form, recovery
-            and venue. Results are shown for context.
-          </p>
+          <p className="note">Similar strength, form, recovery and venue.</p>
           {similar.map((s, i) => (
-            <div className="between" key={i}>
-              <span>
-                <strong>
-                  {s.home} v {s.away}
-                </strong>
-                <br />
-                <span className="subtle">
-                  {s.day * DAY
-                    ? new Date(s.day * DAY).toISOString().slice(0, 10)
-                    : ""}
-                </span>
-              </span>
-              <strong className="mint">{s.score.join(" – ")}</strong>
+            <div className="past-game" key={i}>
+              <time dateTime={new Date(s.day * DAY).toISOString().slice(0, 10)}>
+                {new Date(s.day * DAY).toLocaleDateString("en-GB", {
+                  day: "numeric",
+                  month: "short",
+                  year: "2-digit",
+                  timeZone: "UTC",
+                })}
+              </time>
+              <span title={s.home}>{s.home}</span>
+              <TeamMark name={s.home} />
+              <strong>{s.score.join("–")}</strong>
+              <TeamMark name={s.away} />
+              <span title={s.away}>{s.away}</span>
             </div>
           ))}
         </Panel>
@@ -906,7 +912,8 @@ function PinButton({
 }) {
   if (!pick) return null;
   return (
-    <button
+    <Action
+      variant="ghost"
       className={`pin ${active ? "active" : ""}`}
       onClick={() =>
         pinEvent(game.id, state.pinned[game.id] === label ? undefined : label)
@@ -918,7 +925,7 @@ function PinButton({
           ? "Replace pick"
           : "+ Add to slip"}
       <span>{pick.price ? pick.price.toFixed(2) : "Unpriced"}</span>
-    </button>
+    </Action>
   );
 }
 
@@ -1121,14 +1128,15 @@ export function MatchDetail({ target }: { target: DetailTarget }) {
           {f.tournament || league?.name || "Match forecast"}
         </div>
         {game && (
-          <button
+          <Action
+            variant="ghost"
             className="save"
             aria-label={fav ? "Unsave match" : "Save match"}
             aria-pressed={fav}
             onClick={() => toggleFavorite(game.id)}
           >
             <Star size={19} fill={fav ? "currentColor" : "none"} />
-          </button>
+          </Action>
         )}
         <div className="scoreboard">
           <div>
