@@ -1,6 +1,21 @@
 import { initials, pct } from "../util";
 
+import ids from "@vision/model/team-ids.json";
+import { useState } from "react";
+const logos = new Map(Object.entries(ids).map(([id, name]) => [name, id]));
 export function TeamMark({ name }: { name: string }) {
+  const id = logos.get(name);
+  const [failed, setFailed] = useState<string>();
+  if (id && failed !== id)
+    return (
+      <img
+        loading="lazy"
+        alt=""
+        className="crest"
+        onError={() => setFailed(id)}
+        src={`https://a.espncdn.com/i/teamlogos/soccer/500/${id}.png`}
+      />
+    );
   return (
     <span className="team-mark" aria-hidden="true">
       {initials(name)}
@@ -24,46 +39,6 @@ export function DecisionBadge({
     <span className={`badge ${decision.toLowerCase()} ${level}`}>
       {decision}
     </span>
-  );
-}
-
-export function ProbabilityStack({ result }: { result: number[] }) {
-  return (
-    <div
-      className="probability-stack"
-      aria-label="Result probabilities"
-    >
-      {result.map((p, i) => (
-        <span
-          key={i}
-          className={`prob-${["home", "draw", "away"][i]}`}
-          style={{ width: (p * 100).toFixed(2) + "%" }}
-        />
-      ))}
-    </div>
-  );
-}
-
-export function ScorelineBar({
-  label,
-  value,
-  cls,
-}: {
-  label: string;
-  value: number;
-  cls: string;
-}) {
-  return (
-    <div className="scoreline-row">
-      <span className="label">{label}</span>
-      <span className="bar">
-        <i
-          className={cls}
-          style={{ width: Math.max(1.5, value * 100).toFixed(2) + "%" }}
-        />
-      </span>
-      <strong className="mono">{pct(value)}</strong>
-    </div>
   );
 }
 

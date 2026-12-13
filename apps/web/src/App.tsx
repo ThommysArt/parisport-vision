@@ -43,7 +43,7 @@ import {
   clearBrowserData,
   type Mode,
 } from "./store";
-import { pct, number, dayLabel, shortDay, timeLabel, flags } from "./util";
+import { pct, dayLabel, shortDay, timeLabel, flags } from "./util";
 import {
   Button,
   Panel,
@@ -56,29 +56,31 @@ import {
   Select,
   Progress,
 } from "./components/ui";
-import { TeamMark, DecisionBadge, ProbabilityStack } from "./components/bits";
+import { TeamMark } from "./components/bits";
 import { MatchDetail } from "./components/MatchDetail";
 
-const navIcons: Record<string, string> = {
-  M: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5l3 2.2-1.2 3.8H10.2l-1.2-3.8z"/>',
-  S: '<path d="M4 8h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4z"/>',
-  U: '<path d="M7 4 3.5 7.5 7 11M3.5 7.5H17m0 0 3.5-3.5M17 7.5 20.5 11M17 20l3.5-3.5M17 20H7m0 0L3.5 16.5M7 20l-3.5-3.5"/>',
-  H: '<path d="M5 20v-8m7 8V5m7 15v-5"/>',
-  G: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3m0 13v3M2.5 12h3m13 0h3M5 5l2 2m10 10 2 2m0-14-2 2M7 17l-2 2"/>',
+import mark from "../../native/assets/vision.svg";
+import {
+  Star,
+  Search,
+  ArrowLeft,
+  RefreshCw,
+  House,
+  Ticket,
+  Swords,
+  ChartColumn,
+  Settings2,
+} from "lucide-react";
+const navIcons = {
+  M: House,
+  S: Ticket,
+  U: Swords,
+  H: ChartColumn,
+  G: Settings2,
 };
-function NavIcon({ kind }: { kind: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      dangerouslySetInnerHTML={{ __html: navIcons[kind] ?? "" }}
-    />
-  );
+function NavIcon({ kind }: { kind: keyof typeof navIcons }) {
+  const Icon = navIcons[kind];
+  return <Icon aria-hidden="true" />;
 }
 
 function GameCard({
@@ -90,75 +92,58 @@ function GameCard({
 }) {
   const selected = game.id === state.selected;
   const started = Date.parse(game.at) <= state.now;
-  const alert = forecast?.warnings.find((w) => w.level !== "Info");
   const fav = state.favorites.has(game.id);
   const p = forecast?.m.result;
   return (
-    <div className={`game ${selected ? "selected" : ""}`}>
+    <article className={selected ? "ticket chosen" : "ticket"}>
       <button
-        className="fav"
-        onClick={(event) => {
-          event.stopPropagation();
-          toggleFavorite(game.id);
-        }}
+        className="save"
+        aria-pressed={fav}
         aria-label={`${fav ? "Unsave" : "Save"} ${game.home} vs ${game.away}`}
+        onClick={() => toggleFavorite(game.id)}
       >
-        {fav ? "★" : "☆"}
+        <Star size={17} fill={fav ? "currentColor" : "none"} />
       </button>
-      <button className="game-open" onClick={() => selectGame(game.id)}>
-        <span className="game-top">
+      <button
+        className="ticket-open"
+        onClick={() => selectGame(game.id)}
+        aria-current={selected}
+      >
+        <span className="duel">
           <span>
-            {dayLabel(game.at)} · {timeLabel(game.at)}
-          </span>
-          {started ? (
-            <span className="badge watch">
-              {game.score ? "FT " + game.score.join("–") : "Started"}
-            </span>
-          ) : forecast ? (
-            <DecisionBadge
-              decision={forecast.decision}
-              warnings={forecast.warnings}
-            />
-          ) : (
-            <span className="badge">{competitionLabel(game)}</span>
-          )}
-        </span>
-        <span className="teams">
-          <span className="team-line">
             <TeamMark name={game.home} />
-            <span className="team-name">{game.home}</span>
+            {game.home}
           </span>
-          <span className="team-line">
+          <b>VS</b>
+          <span>
             <TeamMark name={game.away} />
-            <span className="team-name">{game.away}</span>
+            {game.away}
           </span>
         </span>
-        {p ? (
-          <>
-            <ProbabilityStack result={p} />
-            <span className="between subtle" style={{ fontSize: 12 }}>
-              <span>1X2</span>
-              <span className="mono">
-                {pct(p[0])} · {pct(p[1])} · {pct(p[2])}
-              </span>
-            </span>
-            <span className="subtle" style={{ fontSize: 12 }}>
-              {alert?.title ??
-                `${number(forecast!.m.home)} – ${number(forecast!.m.away)} expected goals`}
-            </span>
-          </>
-        ) : (
-          <span className="subtle" style={{ fontSize: 12 }}>
-            {competitionLabel(game)}
+        <span className="stub">
+          <span>
+            {started
+              ? game.score
+                ? "Full time"
+                : "Started"
+              : (forecast?.decision ?? competitionLabel(game))}
           </span>
-        )}
-        {game.quotes?.length ? (
-          <span className="subtle mono" style={{ fontSize: 11 }}>
-            Market {game.quotes.map((q) => q.price.toFixed(2)).join(" / ")}
+          <span>
+            <strong>{game.score?.join(" : ") ?? timeLabel(game.at)}</strong>
+            <small>{dayLabel(game.at)}</small>
           </span>
-        ) : null}
+          <span>
+            {p ? (
+              <>
+                1 · X · 2<small>{p.map((x) => pct(x)).join(" ")}</small>
+              </>
+            ) : (
+              "Forecast"
+            )}
+          </span>
+        </span>
       </button>
-    </div>
+    </article>
   );
 }
 
@@ -169,7 +154,8 @@ function Matches() {
   const games = directory ? eligibleGames() : filteredGames();
   const forecasts = directory ? new Map() : forecastsFor(games);
   const detailGames = filteredGames();
-  const selectedGame = detailGames.find((g) => g.id === state.selected) ?? detailGames[0];
+  const selectedGame =
+    detailGames.find((g) => g.id === state.selected) ?? detailGames[0];
   useEffect(() => {
     if (selectedGame && state.selected !== selectedGame.id) {
       state.selected = selectedGame.id;
@@ -188,17 +174,31 @@ function Matches() {
     ["shortlist", "Shortlist"],
     ["saved", "Saved"],
   ];
-  const target = detailTarget();
+  const target = selectedGame ? detailTarget() : undefined;
   return (
-    <div className="layout">
+    <div
+      className={
+        "layout fixtures" + (state.showDetail ? " showing-detail" : "")
+      }
+    >
       <div className="stack">
         <Panel>
+          <div className="board-heading">
+            <div>
+              Explore<h1>{directory ? "Leagues" : "Matches"}</h1>
+            </div>
+            <span>
+              {directory
+                ? new Set(games.map((g) => g.league)).size + " leagues"
+                : games.length + " fixtures"}
+            </span>
+          </div>
           <div className="controls">
             <label className="search">
-              <span aria-hidden="true">⌕</span>
+              <Search size={18} />
               <Input
                 type="text"
-                placeholder="Search teams, leagues or tournaments"
+                placeholder="Find a team or competition"
                 value={state.query}
                 onChange={(event) => {
                   state.query = event.target.value;
@@ -207,7 +207,9 @@ function Matches() {
               />
             </label>
             <ModeTabs
-              tabs={modes.map(([key, label]) => [key, label] as [string, string])}
+              tabs={modes.map(
+                ([key, label]) => [key, label] as [string, string],
+              )}
               value={state.mode}
               onChange={(value) => setMode(value as Mode)}
             />
@@ -248,14 +250,6 @@ function Matches() {
           </div>
         </Panel>
         <Panel>
-          <div className="between" style={{ marginBottom: 12 }}>
-            <h2 style={{ margin: 0 }}>Fixtures</h2>
-            <span className="subtle">
-              {directory
-                ? Object.keys(data.leagues).length + " competitions"
-                : games.length + " matches"}
-            </span>
-          </div>
           <div className="list">
             {directory ? (
               leagues.map(([code, league]) => {
@@ -286,26 +280,24 @@ function Matches() {
                 );
               })
             ) : games.length ? (
-              [...new Set(games.map((g) => g.league))]
-                .sort((a, b) => leagueName(a).localeCompare(leagueName(b)))
-                .map((code) => {
-                  const rows = games.filter((g) => g.league === code);
-                  return (
-                    <section className="league-group" key={code}>
-                      <header>
-                        <strong>{leagueName(code)}</strong>
-                        <span className="subtle">{rows.length}</span>
-                      </header>
-                      {rows.map((g) => (
-                        <GameCard
-                          key={g.id + g.at}
-                          game={g}
-                          forecast={forecasts.get(g.id)}
-                        />
-                      ))}
-                    </section>
-                  );
-                })
+              [...new Set(games.map((g) => g.league))].map((code) => {
+                const rows = games.filter((g) => g.league === code);
+                return (
+                  <section className="league-group" key={code}>
+                    <header>
+                      <strong>{leagueName(code)}</strong>
+                      <span className="subtle">{rows.length}</span>
+                    </header>
+                    {rows.map((g) => (
+                      <GameCard
+                        key={g.id + g.at}
+                        game={g}
+                        forecast={forecasts.get(g.id)}
+                      />
+                    ))}
+                  </section>
+                );
+              })
             ) : (
               <div className="empty">
                 {state.mode === "saved"
@@ -323,6 +315,20 @@ function Matches() {
         </Panel>
       </div>
       <aside className="detail">
+        <button
+          className="return"
+          onClick={() => {
+            state.showDetail = false;
+            notify();
+            requestAnimationFrame(() =>
+              document
+                .querySelector(".chosen")
+                ?.scrollIntoView({ block: "center" }),
+            );
+          }}
+        >
+          <ArrowLeft size={17} /> Matches
+        </button>
         {target ? (
           <MatchDetail target={target} />
         ) : (
@@ -335,20 +341,25 @@ function Matches() {
   );
 }
 
-type Ranked = NonNullable<
-  NonNullable<ReturnType<typeof slipModel>>["ranked"]
->;
+type Ranked = NonNullable<NonNullable<ReturnType<typeof slipModel>>["ranked"]>;
 
-function slipRow(
-  pick: Pick,
-  index: number,
-  selected: boolean,
-  swaps: Pick[],
-) {
+function slipRow(pick: Pick, index: number, selected: boolean, swaps: Pick[]) {
   const g = pick.game;
   return (
     <section className={`slip-row ${selected ? "selected" : ""}`} key={g.id}>
-      <button className="slip-game" onClick={() => selectGame(g.id)}>
+      <button
+        className="slip-game"
+        onClick={() => {
+          Object.assign(state, {
+            view: "matches",
+            mode: "games",
+            league: "",
+            query: "",
+            day: "all",
+          });
+          selectGame(g.id);
+        }}
+      >
         <span className="subtle">#{index + 1}</span>
         <span>
           <TeamMark name={g.home} />
@@ -472,7 +483,8 @@ function slipResults(ranked: Ranked, filter: Criteria) {
               <p className="eyebrow">Your slip</p>
               <h2 style={{ margin: 0 }}>
                 {filter.count
-                  ? picks.length + (pins.length ? " + " + pins.length + " pinned" : "")
+                  ? picks.length +
+                    (pins.length ? " + " + pins.length + " pinned" : "")
                   : "Manual picks"}
               </h2>
             </div>
@@ -508,8 +520,8 @@ function slipResults(ranked: Ranked, filter: Criteria) {
           ) : null}
           {assessment.disputed.map((p, i) => (
             <p className="note" key={i}>
-              {p.label} · {pct(p.probability)} forecast vs{" "}
-              {pct(p.alternative!)} form model
+              {p.label} · {pct(p.probability)} forecast vs {pct(p.alternative!)}{" "}
+              form model
             </p>
           ))}
           {assessment.risky.length ? (
@@ -517,8 +529,7 @@ function slipResults(ranked: Ranked, filter: Criteria) {
               Check{" "}
               {assessment.risky
                 .map(
-                  (p) =>
-                    p.game.home + " v " + p.game.away + " · " + p.decision,
+                  (p) => p.game.home + " v " + p.game.away + " · " + p.decision,
                 )
                 .join(", ")}{" "}
               before relying on the estimate.
@@ -590,11 +601,10 @@ function Slip() {
   );
   const s = state.slip;
   return (
-    <div className="layout" style={{ gridTemplateColumns: "1fr" }}>
+    <div className="layout" style={{ gridTemplateColumns: "minmax(0,1fr)" }}>
       <Panel>
         <div className="between">
           <div>
-            <p className="eyebrow">Bet slip</p>
             <h2 style={{ margin: 0 }}>Decimal odds per pick</h2>
           </div>
           <Badge tone="publish">Local</Badge>
@@ -630,7 +640,10 @@ function Slip() {
               min={1}
               value={s.count}
               onChange={(event) => {
-                s.count = Math.max(1, Math.floor(Number(event.target.value) || 1));
+                s.count = Math.max(
+                  1,
+                  Math.floor(Number(event.target.value) || 1),
+                );
                 slipFilterChanged();
               }}
             />
@@ -650,7 +663,8 @@ function Slip() {
           }}
         >
           {s.range.length
-            ? shortDay(from) + (through !== from ? " – " + shortDay(through) : "")
+            ? shortDay(from) +
+              (through !== from ? " – " + shortDay(through) : "")
             : "Today"}{" "}
           · Date range
         </Button>
@@ -713,7 +727,14 @@ function Slip() {
         </div>
         {state.warning ? <p className="note warn">{state.warning}</p> : null}
       </Panel>
-      <Button onClick={() => (state.view = "matches", notify())}>
+      <Button
+        onClick={() => {
+          state.view = "matches";
+          state.showDetail = false;
+          window.scrollTo(0, 0);
+          notify();
+        }}
+      >
         + Find a match to add
       </Button>
       <p className="note">
@@ -729,9 +750,9 @@ function Slip() {
 function Matchup() {
   useStoreVersion();
   const data = getData();
-  const teams = Object.keys(data?.leagues[state.custom.league]?.teams ?? {}).sort(
-    (a, b) => a.localeCompare(b),
-  );
+  const teams = Object.keys(
+    data?.leagues[state.custom.league]?.teams ?? {},
+  ).sort((a, b) => a.localeCompare(b));
   useEffect(() => {
     if (!teams.length) return;
     let changed = false;
@@ -739,8 +760,12 @@ function Matchup() {
       state.custom.home = teams[0];
       changed = true;
     }
-    if (!teams.includes(state.custom.away) || state.custom.away === state.custom.home) {
-      state.custom.away = teams.find((t) => t !== state.custom.home) ?? teams[1];
+    if (
+      !teams.includes(state.custom.away) ||
+      state.custom.away === state.custom.home
+    ) {
+      state.custom.away =
+        teams.find((t) => t !== state.custom.home) ?? teams[1];
       changed = true;
     }
     if (changed) notify();
@@ -769,7 +794,7 @@ function Matchup() {
         }
       : undefined;
   return (
-    <div className="layout" style={{ gridTemplateColumns: "1fr" }}>
+    <div className="layout" style={{ gridTemplateColumns: "minmax(0,1fr)" }}>
       <Panel>
         <p className="eyebrow">Matchup lab</p>
         <h2>Forecast any covered matchup</h2>
@@ -876,9 +901,8 @@ function History() {
     selected: "Shortlist selection",
   };
   return (
-    <div className="layout" style={{ gridTemplateColumns: "1fr" }}>
+    <div className="layout" style={{ gridTemplateColumns: "minmax(0,1fr)" }}>
       <Panel>
-        <p className="eyebrow">History</p>
         <h2>Model benchmarks</h2>
         <p className="subtle">
           Monthly walk-forward evaluation from August 2025. The table excludes
@@ -925,8 +949,7 @@ function History() {
         </div>
         <p className="note">
           Release {data.asOf} · v0.4.0 · {data.trainingRows.toLocaleString()}{" "}
-          training results bundled. Probabilities are estimates, not
-          guarantees.
+          training results bundled. Probabilities are estimates, not guarantees.
         </p>
       </Panel>
     </div>
@@ -962,14 +985,16 @@ function Settings() {
   );
   const metrics = data.metrics.all;
   return (
-    <div className="layout" style={{ gridTemplateColumns: "1fr" }}>
+    <div className="layout" style={{ gridTemplateColumns: "minmax(0,1fr)" }}>
       <Panel>
         <h2>Appearance</h2>
         <Segmented
           labels={["System", "Light", "Dark"]}
           value={["system", "light", "dark"].indexOf(state.appearance)}
           onChange={(i) =>
-            setAppearance(["system", "light", "dark"][i] as "system" | "light" | "dark")
+            setAppearance(
+              ["system", "light", "dark"][i] as "system" | "light" | "dark",
+            )
           }
         />
         <CheckButton
@@ -1010,10 +1035,7 @@ function Settings() {
             ],
             ["Saved matches", state.favorites.size],
             ["Pinned slip events", Object.keys(state.pinned).length],
-            [
-              "Manual squad edits",
-              Object.values(state.changes).flat().length,
-            ],
+            ["Manual squad edits", Object.values(state.changes).flat().length],
           ] as [string, number][]
         ).map(([k, n]) => (
           <div className="between" key={k}>
@@ -1021,9 +1043,7 @@ function Settings() {
             <strong>{Number(n).toLocaleString()}</strong>
           </div>
         ))}
-        <p className="note">
-          Release {data.asOf} · v0.4.0
-        </p>
+        <p className="note">Release {data.asOf} · v0.4.0</p>
       </Panel>
       <Panel>
         <h2>Manage data</h2>
@@ -1088,9 +1108,7 @@ export default function App() {
         setReady(true);
       })
       .catch((error) => {
-        setLoadError(
-          error instanceof Error ? error.message : String(error),
-        );
+        setLoadError(error instanceof Error ? error.message : String(error));
         state.warning = String(error);
         notify();
       });
@@ -1119,9 +1137,7 @@ export default function App() {
     return (
       <main className="loading">
         <div className="loading-card">
-          <div className="mark" style={{ margin: "0 auto 18px" }}>
-            PV
-          </div>
+          <img className="mark" src={mark} alt="" />
           <p className="eyebrow">Parisport Vision</p>
           <h1>Loading the local model</h1>
           <p className="subtle">
@@ -1135,7 +1151,7 @@ export default function App() {
     );
   }
   if (!data) return null;
-  const views: [string, string, string][] = [
+  const views: [string, string, keyof typeof navIcons][] = [
     ["matches", "Matches", "M"],
     ["slip", "Bet slip", "S"],
     ["matchup", "Matchup", "U"],
@@ -1146,27 +1162,33 @@ export default function App() {
     <div id="app">
       <header className="topbar">
         <div className="brand">
-          <div className="mark">PV</div>
-          <div>
-            <p className="eyebrow">Parisport Vision</p>
-            <h1>Browser forecast model</h1>
-          </div>
+          <img src={mark} alt="" width="42" height="42" />
+          Parisport Vision
         </div>
-        <div className="row">
-          <Badge tone="publish">Local inference</Badge>
-          <Button
-            disabled={state.refreshing}
-            onClick={() => void refreshFixtures()}
-          >
-            {state.refreshing ? "Refreshing…" : "Refresh fixtures"}
-          </Button>
-        </div>
+        <button
+          className="refresh"
+          title="Refresh fixtures"
+          aria-label="Refresh fixtures"
+          disabled={state.refreshing}
+          onClick={() => void refreshFixtures()}
+        >
+          <RefreshCw size={18} />
+        </button>
       </header>
-      <div className={state.warning ? "status error" : "status"}>
-        {state.status ||
-          `Release data ${data.asOf} · ${Object.keys(data.leagues).length} pools ready`}
-      </div>
+      {state.status && (
+        <div
+          role="status"
+          className={state.warning ? "status error" : "status"}
+        >
+          {state.status}
+        </div>
+      )}
       <main id="view">
+        {state.view !== "matches" && (
+          <h1 className="page-title">
+            {views.find(([k]) => k === state.view)?.[1]}
+          </h1>
+        )}
         {state.view === "matches" ? (
           <Matches />
         ) : state.view === "slip" ? (
@@ -1183,10 +1205,13 @@ export default function App() {
         {views.map(([view, label, icon]) => (
           <button
             key={view}
+            aria-current={state.view === view ? "page" : undefined}
             className={state.view === view ? "active" : ""}
             aria-label={label}
             onClick={() => {
               state.view = view as typeof state.view;
+              state.showDetail = false;
+              window.scrollTo(0, 0);
               notify();
             }}
           >

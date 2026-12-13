@@ -1,3 +1,5 @@
+import { Star, Shirt } from "lucide-react";
+import { formationRows } from "@vision/model/formation";
 import { useEffect } from "react";
 import type { Fixture } from "@vision/model";
 import { scorer } from "@vision/model";
@@ -26,22 +28,8 @@ import {
   type LabParams,
 } from "../store";
 import { pct, number, signed, dayLabel, timeLabel } from "../util";
-import {
-  Button,
-  Panel,
-  Segmented,
-  Field,
-  Input,
-  Select,
-} from "./ui";
-import {
-  TeamMark,
-  DecisionBadge,
-  ProbabilityStack,
-  ScorelineBar,
-  ResultRow,
-  Stat,
-} from "./bits";
+import { Button, Panel, Segmented, Field, Input, Select } from "./ui";
+import { TeamMark, DecisionBadge, ResultRow, Stat } from "./bits";
 
 function targetFixture(target: DetailTarget): Fixture {
   return target.kind === "game"
@@ -66,8 +54,7 @@ const descriptions: Record<string, string> = {
   Qualify: "Read the caveats before using this forecast.",
   Wait: "Check again when starting lineups arrive. Excluded from automatic picks.",
   Reconsider: "Material risk detected. Compare alternative scenarios.",
-  Abstain:
-    "Conflicting or incomplete evidence. Excluded from automatic picks.",
+  Abstain: "Conflicting or incomplete evidence. Excluded from automatic picks.",
 };
 
 function Review({ target }: { target: DetailTarget }) {
@@ -96,8 +83,7 @@ function Review({ target }: { target: DetailTarget }) {
       <Panel>
         <div className="between" style={{ marginBottom: 14 }}>
           <div>
-            <p className="eyebrow">Specialist review</p>
-            <h2 style={{ margin: 0 }}>{r.decision}</h2>
+            <h2 style={{ margin: 0 }}>Assessment</h2>
           </div>
           <DecisionBadge decision={r.decision} warnings={r.warnings} />
         </div>
@@ -106,6 +92,12 @@ function Review({ target }: { target: DetailTarget }) {
       </Panel>
       <Panel>
         <h2>Forecasts</h2>
+        <div className="result-row subtle">
+          <span>Model</span>
+          <span>Home</span>
+          <span>Draw</span>
+          <span>Away</span>
+        </div>
         {rows
           .filter(([, p]) => p)
           .map(([label, p]) => (
@@ -253,7 +245,9 @@ function Attack({ target }: { target: DetailTarget }) {
                 <i
                   style={{
                     width: (v * 100).toFixed(1) + "%",
-                    background: ["var(--mint)", "var(--muted)", "var(--other)"][j],
+                    background: ["var(--mint)", "var(--muted)", "var(--other)"][
+                      j
+                    ],
                   }}
                 />
               </span>
@@ -283,7 +277,11 @@ function Attack({ target }: { target: DetailTarget }) {
           <div>
             <p className="eyebrow">Game momentum</p>
             <h2 style={{ margin: 0 }}>
-              {live ? (feed?.state === "post" ? "Full time" : feed?.clock || played + "′") : "Projection"}
+              {live
+                ? feed?.state === "post"
+                  ? "Full time"
+                  : feed?.clock || played + "′"
+                : "Projection"}
             </h2>
           </div>
           {feed && feed.state !== "pre" ? (
@@ -295,7 +293,9 @@ function Attack({ target }: { target: DetailTarget }) {
           <strong className="other">{fixture.away}</strong>
         </div>
         {feed?.dismissals.some(Boolean) ? (
-          <p className="note danger">Red cards · {feed.dismissals.join(" – ")}</p>
+          <p className="note danger">
+            Red cards · {feed.dismissals.join(" – ")}
+          </p>
         ) : null}
         {simulation && feed?.state === "in" ? (
           <p className="note mint">
@@ -315,7 +315,9 @@ function Attack({ target }: { target: DetailTarget }) {
             <i
               key={i}
               className={`momentum-goal ${p.side ? "away" : "home"}`}
-              style={{ left: Math.min(98, (p.minute / 90) * 100).toFixed(2) + "%" }}
+              style={{
+                left: Math.min(98, (p.minute / 90) * 100).toFixed(2) + "%",
+              }}
               title={`${p.player} ${p.minute}′`}
             />
           ))}
@@ -346,7 +348,9 @@ function Attack({ target }: { target: DetailTarget }) {
           </p>
         ) : null}
         {played > 0 && !live ? (
-          <p className="note">Event coverage unavailable for elapsed minutes.</p>
+          <p className="note">
+            Event coverage unavailable for elapsed minutes.
+          </p>
         ) : null}
         {played < 90 ? (
           <p className="note">
@@ -405,7 +409,13 @@ const absenceReasons = [
   "Available",
 ];
 
-function TeamNews({ sides, changesKey }: { sides: DetailTarget["forecast"]["sides"]; changesKey: string }) {
+function TeamNews({
+  sides,
+  changesKey,
+}: {
+  sides: DetailTarget["forecast"]["sides"];
+  changesKey: string;
+}) {
   const changes = state.changes[changesKey] ?? [];
   return (
     <Panel>
@@ -488,6 +498,7 @@ function Teams({ target }: { target: DetailTarget }) {
   const form = r.expert?.teams[i];
   const profile = r.profiles[i];
   const xi = r.xi[i];
+  const rows = formationRows(xi);
   const standings = r.standings?.[i];
   const recentRows = form
     ? form.recent.map(([d, x, y, q, against, real, known], k) => {
@@ -503,9 +514,7 @@ function Teams({ target }: { target: DetailTarget }) {
               <strong>{opp?.name ?? ""}</strong>
               <em>
                 {opp?.venue ?? ""} ·{" "}
-                {dayLabel(
-                  new Date(d * DAY + 12 * 3600000).toISOString(),
-                )}
+                {dayLabel(new Date(d * DAY + 12 * 3600000).toISOString())}
               </em>
             </span>
             <span className="subtle">
@@ -542,9 +551,7 @@ function Teams({ target }: { target: DetailTarget }) {
           key={label}
           label={label}
           value={
-            v == null
-              ? "—"
-              : v.toFixed(1) + (label === "Possession" ? "%" : "")
+            v == null ? "—" : v.toFixed(1) + (label === "Possession" ? "%" : "")
           }
         />
       ))}
@@ -600,9 +607,8 @@ function Teams({ target }: { target: DetailTarget }) {
         {open ? (
           <div className="xi-detail">
             <p className="note">
-              {p.games} appearances · {p.starts} starts · {p.minutes}{" "}
-              estimated minutes · {p.goals} goals · {p.assists} assists ·{" "}
-              {p.shots} shots
+              {p.games} appearances · {p.starts} starts · {p.minutes} estimated
+              minutes · {p.goals} goals · {p.assists} assists · {p.shots} shots
             </p>
             {p.links?.length ? (
               <p className="note">
@@ -633,6 +639,44 @@ function Teams({ target }: { target: DetailTarget }) {
           notify();
         }}
       />
+      {!!rows.length && (
+        <Panel>
+          <div className="between">
+            <h2>Tactics</h2>
+            <small>
+              {targetFixture(target).lineups ? "Confirmed" : "Projected"} XI ·
+              by role
+            </small>
+          </div>
+          <div className="pitch">
+            {rows.map((row, j) => (
+              <div key={j}>
+                {row.map((p) => (
+                  <button
+                    key={p.name}
+                    aria-pressed={state.openPlayer === p.name}
+                    onClick={() => {
+                      state.openPlayer =
+                        state.openPlayer === p.name ? "" : p.name;
+                      notify();
+                    }}
+                  >
+                    <Shirt fill="currentColor" />
+                    {p.name.split(" ").at(-1)}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+          {xi
+            .filter((p) => p.name === state.openPlayer)
+            .map((p) => (
+              <p key={p.name}>
+                {p.name} · {p.position}
+              </p>
+            ))}
+        </Panel>
+      )}
       {form ? (
         <Panel>
           <h2>Recent form</h2>
@@ -967,7 +1011,7 @@ function Markets({ target }: { target: DetailTarget }) {
             Unpriced picks are forecast only. Review · {r.decision}
           </p>
           {active ? (
-            <Button onClick={() => (state.view = "slip", notify())}>
+            <Button onClick={() => ((state.view = "slip"), notify())}>
               View bet slip →
             </Button>
           ) : null}
@@ -990,10 +1034,7 @@ function Markets({ target }: { target: DetailTarget }) {
           }}
         />
         {option("Over " + totalLine.toFixed(1) + " goals", m.goals[total])}
-        {option(
-          "Under " + totalLine.toFixed(1) + " goals",
-          1 - m.goals[total],
-        )}
+        {option("Under " + totalLine.toFixed(1) + " goals", 1 - m.goals[total])}
       </Panel>
       <Panel>
         <h2>Both teams to score</h2>
@@ -1012,19 +1053,11 @@ function Markets({ target }: { target: DetailTarget }) {
           }}
         />
         {option(
-          f.home +
-            " " +
-            (spread > 0 ? "+" : "") +
-            spread +
-            " handicap",
+          f.home + " " + (spread > 0 ? "+" : "") + spread + " handicap",
           m.margin[handicap],
         )}
         {option(
-          f.away +
-            " " +
-            (spread < 0 ? "+" : "") +
-            -spread +
-            " handicap",
+          f.away + " " + (spread < 0 ? "+" : "") + -spread + " handicap",
           1 - m.margin[handicap],
         )}
       </Panel>
@@ -1083,99 +1116,52 @@ export function MatchDetail({ target }: { target: DetailTarget }) {
   const started = f.at ? Date.parse(f.at) <= state.now : false;
   return (
     <>
-      <Panel className="hero">
-        <div className="between">
+      <section className="match-photo">
+        <div className="photo-caption">
+          {f.tournament || league?.name || "Match forecast"}
+        </div>
+        {game && (
+          <button
+            className="save"
+            aria-label={fav ? "Unsave match" : "Save match"}
+            aria-pressed={fav}
+            onClick={() => toggleFavorite(game.id)}
+          >
+            <Star size={19} fill={fav ? "currentColor" : "none"} />
+          </button>
+        )}
+        <div className="scoreboard">
           <div>
-            <p className="eyebrow">
-              {f.tournament || league?.name || "Match forecast"}
-            </p>
-            <h2 style={{ margin: 0 }}>
-              {f.home} <span className="subtle">vs</span> {f.away}
-            </h2>
-            <p className="subtle" style={{ margin: "6px 0 0" }}>
-              {[f.tournament, league?.name].filter(Boolean).join(" · ") ||
-                "Match forecast"}
-              {f.at
-                ? " · " + dayLabel(f.at) + " " + timeLabel(f.at)
-                : ""}
-            </p>
+            <TeamMark name={f.home} />
+            {f.home}
+            <small>{number(r.m.home)} xG</small>
           </div>
-          {game ? (
-            <Button
-              variant="icon"
-              onClick={() => toggleFavorite(game.id)}
-            >
-              {fav ? "★ Saved" : "☆ Save"}
-            </Button>
-          ) : null}
-        </div>
-        <div className="detail-hero">
-          <div className="detail-teams">
-            <div className="detail-team">
-              <TeamMark name={f.home} />
-              <span className="detail-team-name team-name">{f.home}</span>
-            </div>
-            <div className="detail-team">
-              <TeamMark name={f.away} />
-              <span className="detail-team-name team-name">{f.away}</span>
-            </div>
-          </div>
-          <div className="scoreline">
-            <ScorelineBar
-              label={"1 · " + f.home}
-              value={r.m.result[0]}
-              cls="prob-home"
-            />
-            <ScorelineBar label="X · Draw" value={r.m.result[1]} cls="prob-draw" />
-            <ScorelineBar
-              label={"2 · " + f.away}
-              value={r.m.result[2]}
-              cls="prob-away"
-            />
-          </div>
-        </div>
-        <div className="result-grid" style={{ marginTop: 18 }}>
-          <div className="metric">
-            <strong className="mono">{pct(r.m.result[0])}</strong>
-            <span className="subtle">{f.home} win</span>
-          </div>
-          <div className="metric">
-            <strong className="mono">{pct(r.m.result[1])}</strong>
-            <span className="subtle">Draw</span>
-          </div>
-          <div className="metric">
-            <strong className="mono">{pct(r.m.result[2])}</strong>
-            <span className="subtle">{f.away} win</span>
-          </div>
-        </div>
-        <div className="grid-3" style={{ marginTop: 12 }}>
-          <div className="metric">
-            <strong className="mono">{number(r.m.home)}</strong>
-            <span className="subtle">{f.home} xG</span>
-          </div>
-          <div className="metric">
-            <strong className="mono">{number(r.m.away)}</strong>
-            <span className="subtle">{f.away} xG</span>
-          </div>
-          <div className="metric">
-            <strong className="mono">
-              {r.risk === undefined ? "—" : pct(r.risk)}
+          <div>
+            <strong>
+              {game?.score?.join(" : ") ?? (f.at ? timeLabel(f.at) : "VS")}
             </strong>
-            <span className="subtle">Specialist risk</span>
+            <small>{f.at ? dayLabel(f.at) : "Hypothetical"}</small>
+          </div>
+          <div>
+            <TeamMark name={f.away} />
+            {f.away}
+            <small>{number(r.m.away)} xG</small>
           </div>
         </div>
-        <div className="between" style={{ marginTop: 16 }}>
-          <DecisionBadge decision={r.decision} warnings={r.warnings} />
-          <span className="subtle" style={{ fontSize: 12 }}>
-            {f.at
-              ? started
-                ? "Past kickoff · estimates use current ratings"
-                : ""
-              : "Hypothetical"}
-            {" · calculated in this browser"}
-          </span>
+        <div className="outcomes">
+          {r.m.result.map((p, i) => (
+            <div
+              key={i}
+              style={{ minHeight: 50 + 65 * p }}
+              className={p === Math.max(...r.m.result) ? "best" : ""}
+            >
+              <strong>{pct(p)}</strong>
+              {["Home", "Draw", "Away"][i]}
+            </div>
+          ))}
         </div>
-      </Panel>
+      </section>
+      {started && <small>Past kickoff · estimates use current ratings</small>}
       <Segmented
         labels={["Review", "Teams", "Simulate", "Markets"]}
         value={state.matchTab}
@@ -1187,7 +1173,9 @@ export function MatchDetail({ target }: { target: DetailTarget }) {
       />
       {state.matchTab === 0 ? (
         <>
-          <Review target={target} />
+          <div className="review-grid">
+            <Review target={target} />
+          </div>
           <Attack target={target} />
         </>
       ) : state.matchTab === 1 ? (

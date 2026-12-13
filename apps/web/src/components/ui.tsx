@@ -140,7 +140,12 @@ export function CheckButton({
   label: React.ReactNode;
 }) {
   return (
-    <button type="button" className="check" onClick={onToggle}>
+    <button
+      type="button"
+      className="check"
+      aria-pressed={checked}
+      onClick={onToggle}
+    >
       <span className="box">{checked ? "☑" : "☐"}</span>
       {label}
     </button>

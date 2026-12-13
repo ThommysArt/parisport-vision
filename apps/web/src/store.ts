@@ -69,11 +69,12 @@ export const state = {
   league: "",
   day: "",
   selected: "",
+  showDetail: false,
   teamSide: 0,
   openPlayer: "",
   marketTotal: 2,
   marketHandicap: 1,
-  appearance: "system" as Appearance,
+  appearance: "dark" as Appearance,
   material: true,
   favorites: new Set<string>(),
   changes: {} as Record<string, Absence[]>,
@@ -148,7 +149,7 @@ export function loadPreferences() {
       localStorage.getItem("pv-pinned") ?? "{}",
     ) as Record<string, string>;
     state.appearance =
-      (localStorage.getItem("pv-appearance") as Appearance) || "system";
+      (localStorage.getItem("pv-appearance") as Appearance) || "dark";
     state.material = localStorage.getItem("pv-material") !== "0";
   } catch {
     state.favorites = new Set();
@@ -356,7 +357,10 @@ export function slipModel() {
     : undefined;
   return { days, from, through, settings, built, filter, ranked };
 }
-export function slipSelection(ranked: ReturnType<typeof rank>, filter: Criteria) {
+export function slipSelection(
+  ranked: ReturnType<typeof rank>,
+  filter: Criteria,
+) {
   const { pins, top } = ranked;
   const limit = Math.min(filter.count, top.length);
   const automatic = top.slice(0, limit).map((p) => p.game.id);
@@ -478,6 +482,8 @@ export function slipSwap(id: string, replace: string) {
 }
 export function selectGame(id: string) {
   state.selected = id;
+  state.showDetail = true;
+  window.scrollTo(0, 0);
   state.matchTab = 0;
   state.teamSide = 0;
   state.openPlayer = "";
@@ -632,7 +638,10 @@ export async function refreshFixtures() {
         try {
           const games = scoreboard(
             await getJson(
-              api + "scoreboard?dates=" + day.replaceAll("-", "") + "&limit=1000",
+              api +
+                "scoreboard?dates=" +
+                day.replaceAll("-", "") +
+                "&limit=1000",
             ),
             ids,
           );
@@ -777,7 +786,10 @@ export async function runLab(target: DetailTarget) {
   ];
   const fatigue =
     p.load === 1 ? r.fatigue : p.load === 0 ? [0, 0] : [0.22, 0.22];
-  const dismissals: [number, number] = [Number(p.red === 1), Number(p.red === 2)];
+  const dismissals: [number, number] = [
+    Number(p.red === 1),
+    Number(p.red === 2),
+  ];
   const pulse = 1 - p.pulse;
   let total: ReturnType<typeof simulate> | undefined;
   for (let i = 0; i < n / 2000; i++) {
