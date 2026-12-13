@@ -37,7 +37,7 @@ function TabIcon({
     >
       <Ionicons
         name={active ? icon : `${icon}-outline`}
-        size={23}
+        size={17}
         color={active ? bg : muted}
       />
     </Animated.View>
@@ -87,7 +87,7 @@ function NavigationBar({
           width: "95%",
           backgroundColor: panel,
           borderRadius: 40,
-          maxWidth: 680,
+          maxWidth: 480,
           alignSelf: "center",
           flexDirection: "row",
         }}
@@ -97,10 +97,10 @@ function NavigationBar({
             pointerEvents="none"
             style={{
               position: "absolute",
-              top: 4,
-              left: 3,
-              bottom: 4,
-              width: slot - 6,
+              top: 2,
+              left: 2,
+              bottom: 2,
+              width: slot - 4,
               borderRadius: 32,
               backgroundColor: mint,
               transform: [{ translateX: Animated.multiply(progress, slot) }],
@@ -120,12 +120,10 @@ function NavigationBar({
               label={title}
               style={{
                 flex: 1,
-                minHeight: 63,
-                paddingTop: 6,
-                paddingBottom: 5,
+                height: slot / 2 + 2,
                 alignItems: "center",
                 justifyContent: "center",
-                gap: 4,
+                gap: 1,
               }}
               onLongPress={() =>
                 navigation.emit({ type: "tabLongPress", target: route.key })
@@ -142,7 +140,7 @@ function NavigationBar({
             >
               <TabIcon icon={icon} active={active} />
               <T
-                size={width > 0 && width < 360 ? 10 : 11}
+                size={width > 0 && width < 360 ? 9 : 10}
                 lines={1}
                 w={active ? 8 : 6}
                 color={active ? bg : muted}

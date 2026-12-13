@@ -1,10 +1,7 @@
 import { useTheme } from "./theme";
 import { nativeDriver, useReduced, Reveal } from "./motion";
 import { useState, useRef } from "react";
-import ids from "@vision/model/team-ids.json";
-const badges: Record<string, string> = Object.fromEntries(
-  Object.entries(ids).map(([id, name]) => [name, id]),
-);
+import { crestUrl } from "@vision/model/crests";
 import {
   Image,
   ImageBackground,
@@ -169,15 +166,15 @@ const kits: Record<string, string[]> = {
   Inter: ["#285ab1", "#181818"],
 };
 export function Kit({ name, size = 26 }: { name: string; size?: number }) {
-  const [error, setError] = useState(false);
-  const id = badges[name];
-  if (!error && id)
+  const [failed, setFailed] = useState<string>();
+  const uri = crestUrl(name);
+  if (uri && failed !== uri)
     return (
       <Image
         accessibilityLabel={name}
-        onError={() => setError(true)}
+        onError={() => setFailed(uri)}
         source={{
-          uri: "https://a.espncdn.com/i/teamlogos/soccer/500/" + id + ".png",
+          uri,
           cache: "force-cache",
         }}
         style={{ width: size, height: size, resizeMode: "contain" }}

@@ -71,9 +71,7 @@ function Game({
           style={{
             ...s.between,
             backgroundColor: featured ? lime : "#DEDEDA",
-            borderBottomLeftRadius: 23,
-            borderBottomRightRadius: 23,
-            paddingVertical: 14,
+            paddingVertical: 11,
             paddingHorizontal: 12,
           }}
         >
@@ -114,10 +112,25 @@ function Game({
           style={{
             ...s.row,
             justifyContent: "space-between",
-            paddingHorizontal: 18,
-            paddingVertical: 12,
+            paddingHorizontal: 15,
+            paddingVertical: 9,
           }}
         >
+          {["left", "right"].map((edge) => (
+            <View
+              key={edge}
+              style={{
+                position: "absolute",
+                top: -7,
+                [edge]: -7,
+                width: 14,
+                height: 14,
+                borderRadius: 7,
+                backgroundColor: bg,
+              }}
+            />
+          ))}
+
           <View style={{ flex: 1, gap: 3 }}>
             <Display size={15} color="#121212">
               {start ? (f.score ? "Full time" : "Started") : result.decision}
@@ -148,20 +161,6 @@ function Game({
             </T>
           </View>
         </View>
-        {["left", "right"].map((edge) => (
-          <View
-            key={edge}
-            style={{
-              position: "absolute",
-              bottom: 59,
-              [edge]: -7,
-              width: 14,
-              height: 14,
-              borderRadius: 7,
-              backgroundColor: bg,
-            }}
-          />
-        ))}
       </Tap>
       <Tap
         label={(fav ? "Unsave " : "Save ") + f.home + " vs " + f.away}

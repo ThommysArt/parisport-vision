@@ -10,36 +10,112 @@ index 7214f9a513cf0ee5c502c8ae03f7598c0c45f540..bb822f225b3dba40231a979081d2ed0e
    implementation 'androidx.dynamicanimation:dynamicanimation:1.1.0'
  }
 diff --git a/android/src/main/java/expo/modules/nativecompacttabs/ExpoNativeCompactTabsView.kt b/android/src/main/java/expo/modules/nativecompacttabs/ExpoNativeCompactTabsView.kt
-index 3b373349a86ada5b14dbf001d81c9043fa10c684..82e2ebbd7da3a55c039bc8ee7b8e6efe5bace283 100644
 --- a/android/src/main/java/expo/modules/nativecompacttabs/ExpoNativeCompactTabsView.kt
 +++ b/android/src/main/java/expo/modules/nativecompacttabs/ExpoNativeCompactTabsView.kt
-@@ -576,7 +576,7 @@ class ExpoNativeCompactTabsView(
+@@ -317,6 +317,6 @@
+     val localWidth = surfaceView.width
+     val localHeight = surfaceView.height
+-    val capsuleInset = dp(4f).roundToInt()
++    val capsuleInset = dp(2f).roundToInt()
+     val capsuleLeft = (capsuleLeading * localWidth).roundToInt() + capsuleInset
+     val capsuleRight = (capsuleTrailing * localWidth).roundToInt() - capsuleInset
+     selectionView.layout(
+@@ -574,9 +574,10 @@
+     } else {
+       expandedTargetWidth
      }
-     val opticalInset = dp(if (isCompact) 21f else 18f)
-     val resolvedWidth = max(targetWidth - min(opticalInset, targetWidth / 2f) * 2f, 0f)
+-    val opticalInset = dp(if (isCompact) 21f else 18f)
+-    val resolvedWidth = max(targetWidth - min(opticalInset, targetWidth / 2f) * 2f, 0f)
 -    val resolvedHeight = dp(if (isCompact) 44f else 58f)
-+    val resolvedHeight = dp(if (isCompact) 48f else 64f)
++    val count = itemDefinitions.size.coerceAtLeast(1)
++    val resolvedWidth = min(targetWidth, dp(100f) * count)
++    // A 2dp inset on all sides leaves a 2:1 selection at rest.
++    val resolvedHeight = resolvedWidth / count / 2f + dp(2f)
      @Suppress("DEPRECATION")
      val navigationBottom = rootWindowInsets?.stableInsetBottom?.toFloat() ?: 0f
      val compactLift = if (isCompact) dp(6f) else 0f
-@@ -839,17 +839,17 @@ class ExpoNativeCompactTabsView(
+@@ -839,17 +840,18 @@
  
        iconView.scaleType = ImageView.ScaleType.CENTER_INSIDE
        iconView.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
 -      addView(iconView, LayoutParams(dp(28f).roundToInt(), dp(28f).roundToInt()))
-+      addView(iconView, LayoutParams(dp(24f).roundToInt(), dp(24f).roundToInt()))
++      addView(iconView, LayoutParams(dp(18f).roundToInt(), dp(18f).roundToInt()))
  
        labelView.includeFontPadding = false
        labelView.gravity = android.view.Gravity.CENTER
-       labelView.textSize = 12f
+-      labelView.textSize = 12f
 -      labelView.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
++      labelView.textSize = 10f
++      labelView.isSingleLine = true
 +      labelView.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
        labelView.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
        addView(
          labelView,
          LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
 -          topMargin = dp(2f).roundToInt()
-+          topMargin = dp(4f).roundToInt()
++          topMargin = dp(1f).roundToInt()
          }
        )
      }
+diff --git a/ios/ExpoNativeCompactTabsView.swift b/ios/ExpoNativeCompactTabsView.swift
+--- a/ios/ExpoNativeCompactTabsView.swift
++++ b/ios/ExpoNativeCompactTabsView.swift
+@@ -323,6 +323,6 @@
+     let itemWidth = legacyBackgroundView.bounds.width / CGFloat(items.count)
+-    let baseWidth = max(itemWidth - 8, 0)
+-    let horizontalInset: CGFloat = 4
++    let baseWidth = max(itemWidth - 4, 0)
++    let horizontalInset: CGFloat = 2
+     let stretch = min(abs(velocityX) * 0.006, itemWidth * 0.14)
+     let directionalShift = min(abs(velocityX) * 0.003, itemWidth * 0.08)
+     let direction: CGFloat = velocityX == 0 ? 0 : (velocityX > 0 ? 1 : -1)
+@@ -331,7 +331,7 @@
+     let maximumCenter = legacyBackgroundView.bounds.width - horizontalInset - halfWidth
+     let proposedCenter = location.x - legacyDragGrabOffsetX + direction * directionalShift
+     let centerX = min(max(proposedCenter, minimumCenter), maximumCenter)
+-    let verticalInset: CGFloat = 4
++    let verticalInset: CGFloat = 2
+     let frame = CGRect(
+       x: centerX - halfWidth,
+       y: verticalInset,
+@@ -820,12 +820,12 @@
+     let surfaceFrame = legacySurfaceFrame(compact: compact)
+     let itemWidth = surfaceFrame.width / CGFloat(items.count)
+     let clampedIndex = min(max(index, 0), items.count - 1)
+-    let verticalInset: CGFloat = 4
++    let verticalInset: CGFloat = 2
+     // In the PILL's coordinates, so it inherits the pill's position for free.
+     return CGRect(
+-      x: itemWidth * CGFloat(clampedIndex) + 4,
++      x: itemWidth * CGFloat(clampedIndex) + 2,
+       y: verticalInset,
+-      width: max(itemWidth - 8, 0),
++      width: max(itemWidth - 4, 0),
+       height: max(surfaceFrame.height - verticalInset * 2, 0)
+     )
+   }
+@@ -850,21 +850,6 @@
+-    // iOS 26's UITabBar draws its visible glass inside the view's raw frame.
+-    // Reproduce that optical inset for the solid legacy surface and its items.
+-    let opticalInset: CGFloat = compact ? 21 : 18
+-    let inset = frame.insetBy(dx: min(opticalInset, frame.width / 2), dy: 0)
+-
+-    // And give legacy its OWN height, rather than inheriting iOS 26's 78/70.
+-    //
+-    // A UITabBar lays its items into roughly the top 49pt of its frame and
+-    // clamps the label to the bottom of that area. Inheriting a 78pt frame
+-    // therefore parks the whole stack near the top with dead space beneath it,
+-    // and the label physically cannot descend to meet a pill drawn lower —
+-    // which is what made the text look wrong at every item inset we tried.
+-    // Sizing the frame to the pill puts the item area and the surface in the
+-    // same box, so UIKit's own centring does the work.
+-    // Sized to the item area, not chosen for looks. UIKit anchors the ~49pt
+-    // item area to the TOP of the bar, so any surplus height becomes dead
+-    // space along the bottom that the clamped label can never reach into.
+-    let legacyHeight: CGFloat = compact ? 44 : 58
++    let count = CGFloat(max(tabBar.items?.count ?? 0, 1))
++    let inset = frame.insetBy(dx: max(0, (frame.width - count * 100) / 2), dy: 0)
++    let legacyHeight = inset.width / count / 2 + 2
+     // The compact pill has no label stack, so leaving its lower edge on the
+     // expanded baseline makes the smaller surface crowd the home indicator.
+     // Lift only the legacy compact surface; iOS 26 owns its own optical

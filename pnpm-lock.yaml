@@ -6,7 +6,7 @@ settings:
 
 patchedDependencies:
   expo-native-compact-tabs@0.2.1:
-    hash: 2b22691aa9d8dda955df5b171edcbe68e32e09ba880031d5b0b0de80a637cfcf
+    hash: 953b5335f50e8053bc0e8f33c8c14eb272ec1357c1727e8326a53df3fccd07b5
     path: patches/expo-native-compact-tabs@0.2.1.patch
 
 importers:
@@ -60,7 +60,7 @@ importers:
         version: 57.0.14(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.17)(@react-native/metro-config@0.86.3(@babel/core@7.29.17))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
       expo-native-compact-tabs:
         specifier: 0.2.1
-        version: 0.2.1(patch_hash=2b22691aa9d8dda955df5b171edcbe68e32e09ba880031d5b0b0de80a637cfcf)(expo@57.0.34)(react-native-reanimated@4.5.1(react-native-worklets@0.10.1(@babel/core@7.29.17)(@react-native/metro-config@0.86.3(@babel/core@7.29.17))(react-native@0.86.3(@babel/core@7.29.17)(@react-native/metro-config@0.86.3(@babel/core@7.29.17))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.17)(@react-native/metro-config@0.86.3(@babel/core@7.29.17))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.17)(@react-native/metro-config@0.86.3(@babel/core@7.29.17))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
+        version: 0.2.1(patch_hash=953b5335f50e8053bc0e8f33c8c14eb272ec1357c1727e8326a53df3fccd07b5)(expo@57.0.34)(react-native-reanimated@4.5.1(react-native-worklets@0.10.1(@babel/core@7.29.17)(@react-native/metro-config@0.86.3(@babel/core@7.29.17))(react-native@0.86.3(@babel/core@7.29.17)(@react-native/metro-config@0.86.3(@babel/core@7.29.17))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.17)(@react-native/metro-config@0.86.3(@babel/core@7.29.17))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.17)(@react-native/metro-config@0.86.3(@babel/core@7.29.17))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
       expo-router:
         specifier: ~57.0.32
         version: 57.0.32(c6ddd26d8246932d0c86bfaa8eb7e175)
@@ -7107,7 +7107,7 @@ snapshots:
     dependencies:
       react-native: 0.86.3(@babel/core@7.29.17)(@react-native/metro-config@0.86.3(@babel/core@7.29.17))(@types/react@19.2.18)(react@19.2.3)
 
-  expo-native-compact-tabs@0.2.1(patch_hash=2b22691aa9d8dda955df5b171edcbe68e32e09ba880031d5b0b0de80a637cfcf)(expo@57.0.34)(react-native-reanimated@4.5.1(react-native-worklets@0.10.1(@babel/core@7.29.17)(@react-native/metro-config@0.86.3(@babel/core@7.29.17))(react-native@0.86.3(@babel/core@7.29.17)(@react-native/metro-config@0.86.3(@babel/core@7.29.17))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.17)(@react-native/metro-config@0.86.3(@babel/core@7.29.17))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.17)(@react-native/metro-config@0.86.3(@babel/core@7.29.17))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3):
+  expo-native-compact-tabs@0.2.1(patch_hash=953b5335f50e8053bc0e8f33c8c14eb272ec1357c1727e8326a53df3fccd07b5)(expo@57.0.34)(react-native-reanimated@4.5.1(react-native-worklets@0.10.1(@babel/core@7.29.17)(@react-native/metro-config@0.86.3(@babel/core@7.29.17))(react-native@0.86.3(@babel/core@7.29.17)(@react-native/metro-config@0.86.3(@babel/core@7.29.17))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.17)(@react-native/metro-config@0.86.3(@babel/core@7.29.17))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.17)(@react-native/metro-config@0.86.3(@babel/core@7.29.17))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3):
     dependencies:
       expo: 57.0.34(@babel/core@7.29.17)(@expo/dom-webview@57.0.1)(@expo/metro-runtime@57.0.19)(expo-router@57.0.32)(react-dom@19.2.3(react@19.2.3))(react-native-web@0.21.4(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-native-worklets@0.10.1(@babel/core@7.29.17)(@react-native/metro-config@0.86.3(@babel/core@7.29.17))(react-native@0.86.3(@babel/core@7.29.17)(@react-native/metro-config@0.86.3(@babel/core@7.29.17))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.17)(@react-native/metro-config@0.86.3(@babel/core@7.29.17))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)(typescript@6.0.3)
       react: 19.2.3

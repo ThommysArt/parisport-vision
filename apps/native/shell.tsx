@@ -33,10 +33,10 @@ export function Page({
           width: "100%",
           maxWidth: 680,
           alignSelf: "center",
-          paddingHorizontal: 15,
+          paddingHorizontal: 10,
           paddingTop: 12,
-          paddingBottom: Platform.OS === "web" ? 24 : insets.bottom + 106,
-          gap: 16,
+          paddingBottom: Platform.OS === "web" ? 24 : insets.bottom + 82,
+          gap: 12,
         }}
       >
         {title && (
@@ -90,7 +90,7 @@ export function Leagues({
             backgroundColor: k === code ? mint : panel,
             borderRadius: 24,
             paddingVertical: 11,
-            paddingHorizontal: 15,
+            paddingHorizontal: 10,
           }}
         >
           <T size={13} color={code === k ? bg : white}>
