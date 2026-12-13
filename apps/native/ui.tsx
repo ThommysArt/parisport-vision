@@ -230,6 +230,8 @@ export function Hero({
   return (
     <ImageBackground
       source={require("../../packages/design/duel.jpg")}
+      resizeMode="cover"
+      imageStyle={{ width: "100%", height: "88%" }}
       style={{
         borderRadius: 28,
         overflow: "hidden",
