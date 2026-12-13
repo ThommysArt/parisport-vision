@@ -101,12 +101,15 @@ test("form uses only earlier finals, newest first, and excludes other tours", ()
   });
   const older = previous("a", false, "2026-12-10T12:00Z");
   const latest = previous("b", true, "2026-12-12T12:00Z");
+  latest.sides[1].name = "Latest opponent";
+  older.sides[1].name = "Earlier opponent";
   const info = describe(
     tennis,
     [older, latest, { ...older, tour: "WTA" }, previous("c", true, tennis.at)],
     now,
   );
   assert.deepEqual(info.stats[0].form, ["W", "L"]);
+  assert.match(info.stats[0].notes, /W vs Latest opponent · L vs Earlier opponent/);
   assert.match(info.explanation, /High uncertainty/);
 });
 test("saved and unpriced manual picks are independent, one per game", () => {

@@ -221,6 +221,10 @@ export function describe(g: Game, games: Game[], now: number) {
     const form = recent.map((m) =>
       m.sides.find((p) => p.id === side.id)?.winner ? "W" : "L",
     );
+    const results = recent.map((m, j) => {
+      const opponent = m.sides[m.sides[0].id === side.id ? 1 : 0];
+      return form[j] + " vs " + opponent.name;
+    });
     const notes = nba
       ? [
           i ? "Away" : "Home",
@@ -240,7 +244,7 @@ export function describe(g: Game, games: Game[], now: number) {
     if (side.winner) notes.push("Winner");
     notes.push(
       form.length
-        ? "Recent · " + form.join(" ")
+        ? "Recent · " + results.join(" · ")
         : "No recent results in this window",
     );
     return { notes: notes.filter(Boolean).join(" · "), form };
