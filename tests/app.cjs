@@ -1,0 +1,262 @@
+const fs = require("fs"),
+  { JSDOM } = require("jsdom");
+const assert = require("node:assert/strict");
+const snapshot = require("../packages/model/snapshot.json");
+const root = "apps/native/dist";
+const dom = new JSDOM(fs.readFileSync(root + "/index.html", "utf8"), {
+  url: "https://test.local/",
+  runScripts: "outside-only",
+  pretendToBeVisual: true,
+});
+const w = dom.window,
+  d = w.document;
+const weekly = process.env.WEEKLY === "1";
+const day = 86400000;
+const clock = Date.parse(snapshot.asOf + "T08:00:00Z") + (weekly ? 7 * day : 0);
+const started = Date.now();
+w.Date.now = () => clock + (Date.now() - started);
+const online = process.env.REPLAY_FEEDS === "1";
+const requested = [];
+async function fetchFeed(url) {
+  requested.push(url);
+  if (!online) throw Error("offline test");
+  const source = new URL(url);
+  let file;
+  if (
+    source.hostname === "site.api.espn.com" &&
+    source.pathname.endsWith("/scoreboard")
+  ) {
+    file = "days/" + source.searchParams.get("dates") + ".json";
+  }
+  if (source.hostname === "fantasy.premierleague.com") file = "fpl.json";
+  if (source.hostname === "www.football-data.co.uk")
+    file = source.pathname.split("/").slice(-2).join("/");
+  if (source.hostname === "www.transfermarkt.com") {
+    const parts = source.pathname.split("/");
+    const code = Object.entries(
+      require("../packages/model/competitions.json"),
+    ).find(([k, [slug]]) => slug === parts[1])[0];
+    file = "news/" + code + "-" + parts[2] + ".html";
+  }
+  if (!file) throw Error("Unexpected request " + url);
+  return new Response(fs.readFileSync("data/raw/" + file));
+}
+Object.assign(w, {
+  TextDecoder,
+  TextEncoder,
+  Request,
+  Response,
+  Headers,
+  fetch: fetchFeed,
+  structuredClone,
+  matchMedia: () => ({
+    addListener() {},
+    removeListener() {},
+    addEventListener() {},
+    removeEventListener() {},
+    matches: false,
+  }),
+  ResizeObserver: class {
+    observe() {}
+    disconnect() {}
+    unobserve() {}
+  },
+  CSSFontFaceRule: w.CSSFontFaceRule || class {},
+  scrollTo() {},
+  innerWidth: 390,
+  innerHeight: 840,
+});
+d.fonts = { load: async () => [{}], check: () => true, addEventListener() {} };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const report = () => console.log(w.location.pathname);
+(async () => {
+  for (const tag of d.querySelectorAll("script[src]"))
+    w.eval(fs.readFileSync(root + tag.getAttribute("src"), "utf8"));
+  await wait(1800);
+  report();
+  if (weekly) {
+    for (
+      let i = 0;
+      i < 120 &&
+      !JSON.parse(w.localStorage.getItem("model-v2"))?.runs.some(
+        (r) => r.mode === (weekly ? "Weekly" : "Manual"),
+      );
+      i++
+    )
+      await wait(250);
+    const saved = JSON.parse(w.localStorage.getItem("model-v2"));
+    assert.equal(saved.runs[0].mode, "Weekly");
+    assert.equal(saved.runs.length, 2);
+    assert.ok(saved.runs[0].n > 0 && !saved.runs[0].failed);
+    assert.match(saved.runs[0].note, /cached results/);
+    assert.equal(saved.last, Date.parse(snapshot.asOf));
+    const days = requested
+      .filter((u) => u.includes("scoreboard?"))
+      .map((u) => new URL(u).searchParams.get("dates"));
+    const target = (i) =>
+      new Date(clock + i * day).toISOString().slice(0, 10).replaceAll("-", "");
+    assert.ok(days.includes(target(20)));
+    assert.ok(days.every((d) => d >= target(-14) && d <= target(20)));
+    assert.equal(days.length, new Set(days).size);
+    console.log(
+      "Weekly run checked",
+      saved.runs[0],
+      days.length,
+      "unique fixture days",
+    );
+    w.close();
+    return;
+  }
+  const tap = async (text) => {
+    let t =
+      [...d.querySelectorAll("[aria-label]")].find(
+        (x) => x.getAttribute("aria-label") === text,
+      ) || [...d.querySelectorAll("*")].find((x) => x.textContent === text);
+    if (!t) throw Error("Missing " + text);
+    t.dispatchEvent(
+      new w.MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
+    );
+    await wait(650);
+    report();
+  };
+  const first = snapshot.fixtures.find(
+    (g) => Date.parse(g.at) >= Date.parse(snapshot.asOf),
+  );
+  assert.ok(first);
+  await tap("Basketball");
+  assert.match(d.body.textContent, /coming later/);
+  await tap("Football");
+  await tap("Leagues");
+  assert.match(d.body.textContent, /Next 21 days/);
+  await tap("Games");
+  const input = async (placeholder, value) => {
+    const el = d.querySelector('input[placeholder="' + placeholder + '"]');
+    assert.ok(el, placeholder);
+    Object.getOwnPropertyDescriptor(
+      w.HTMLInputElement.prototype,
+      "value",
+    ).set.call(el, value);
+    el.dispatchEvent(new w.Event("input", { bubbles: true }));
+    await wait(600);
+  };
+  const later = snapshot.fixtures.find(
+    (g) => Date.parse(g.at) >= Date.parse(snapshot.asOf) + 7 * day,
+  );
+  if (later) {
+    await input("Search teams or leagues", later.home);
+    assert.match(d.body.textContent, /Search results/);
+    assert.ok(d.body.textContent.includes(later.away));
+    await tap("Clear search");
+  }
+  await tap("Next day");
+  await tap("Previous day");
+  for (
+    let i = 0;
+    i < Math.floor((Date.parse(first.at) - Date.parse(snapshot.asOf)) / day);
+    i++
+  )
+    await tap("Next day");
+  await tap("Save " + first.home + " vs " + first.away);
+  await tap(first.home);
+  assert.match(d.body.textContent, /Game momentum/);
+  await tap("Edit squad");
+  assert.match(d.body.textContent, /International duty/);
+  await input("Player name", "Example Player");
+  await tap("International duty");
+  await tap("Apply to forecast");
+  assert.equal(
+    JSON.parse(w.localStorage.getItem("prefs-v2")).changes[first.id][0].reason,
+    "International duty",
+  );
+  await tap("Go back");
+  await tap("History");
+  assert.match(d.body.textContent, /Before kickoff/);
+  await tap("Retrain now");
+  for (
+    let i = 0;
+    i < 80 &&
+    !JSON.parse(w.localStorage.getItem("model-v2"))?.runs.some(
+      (r) => r.mode === (weekly ? "Weekly" : "Manual"),
+    );
+    i++
+  )
+    await wait(250);
+  const saved = JSON.parse(w.localStorage.getItem("model-v2"));
+  assert.equal(saved.runs[0].mode, "Manual");
+  assert.ok(saved.audit.every((x) => x.recorded < Date.parse(x.kickoff)));
+  assert.ok(saved.runs[0].n > 0 && !saved.runs[0].failed);
+  assert.equal(
+    JSON.parse(w.localStorage.getItem("prefs-v2")).favorites[0],
+    first.id,
+  );
+  if (online)
+    assert.match(saved.runs[0].note, /Results refreshed · 28-day holdout/);
+  else assert.match(saved.runs[0].note, /cached results/);
+  assert.ok(
+    !requested.some((u) => u.includes("scoreboard?")),
+    "Cached fixtures should not be downloaded again",
+  );
+  console.log(saved.runs[0]);
+  await tap("Release backtest");
+  assert.match(d.body.textContent, /Attack timing/);
+  await tap("Bet slip");
+  if (online) {
+    await tap("Refresh prices");
+    const requests = () => requested.filter((u) => u.includes("scoreboard?"));
+    const days = requests().length;
+    assert.ok(days > 0 && days <= 21);
+    await tap("Refresh prices");
+    assert.equal(requests().length, days);
+  }
+  await input("1.50", "2.20");
+  await tap("Build slip");
+  assert.match(d.body.textContent, /Minimum cannot exceed maximum/);
+  await input("1.50", "1,50");
+  await tap("More matches");
+  await tap("Build slip");
+  assert.match(d.body.textContent, /4 of 4 selected/);
+  assert.equal(d.querySelectorAll('[aria-label^="Remove pick "]').length, 4);
+  assert.equal(d.querySelectorAll('[aria-label^="Add pick "]').length, 6);
+  await tap("Remove pick 1");
+  await tap("Add pick 6");
+  await tap("My slip (4)");
+  const fixtures = () =>
+    [...d.querySelectorAll('[aria-label^="Forecast for "]')].map((el) =>
+      el.getAttribute("aria-label"),
+    );
+  const selected = fixtures();
+  assert.equal(selected.length, 4);
+  await tap(selected[0]);
+  assert.match(d.body.textContent, /Game momentum/);
+  await tap("Go back");
+  assert.deepEqual(fixtures(), selected);
+  await tap("Saved");
+  await tap("Bet slip");
+  assert.deepEqual(fixtures(), selected);
+  assert.ok(d.querySelector('[aria-label="Remove pick 6"]'));
+  const replaced = selected[0]
+    .replace(/^Forecast for /, "")
+    .replace(" vs ", " v ");
+  await tap("Top 10");
+  await tap("Add pick 1");
+  assert.match(d.body.textContent, /Which pick should this replace/);
+  await tap(replaced);
+  assert.doesNotMatch(d.body.textContent, /Which pick should this replace/);
+  await tap("My slip (4)");
+  assert.ok(d.querySelector('[aria-label="Remove pick 1"]'));
+  assert.ok(!fixtures().includes(selected[0]));
+  assert.deepEqual(fixtures().slice(1), selected.slice(1));
+  assert.equal(fixtures().length, 4);
+  await tap("Fewer matches");
+  await input("1.50", "99");
+  await input("2.00", "100");
+  await tap("Build slip");
+  assert.match(d.body.textContent, /Not enough matches/);
+  await tap("Matchup");
+  await tap("Run forecast");
+  assert.match(d.body.textContent, /Hypothetical/);
+  w.close();
+})().catch((err) => {
+  console.error(err.stack?.slice(0, 1400));
+  process.exit(1);
+});

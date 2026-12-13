@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "Parisport Vision",
+    "slug": "parisport-vision",
+    "scheme": "parisport",
+    "version": "0.3.0",
+    "userInterfaceStyle": "dark",
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-background-task"
+    ],
+    "android": {
+      "package": "com.parisport.vision",
+      "versionCode": 3,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/foreground.png",
+        "backgroundColor": "#101620"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "com.parisport.vision"
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "icon": "./assets/icon.png"
+  }
+}

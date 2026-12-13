@@ -1,0 +1,255 @@
+import {
+  forecast,
+  markets,
+  type League,
+  type Fixture,
+  type Player,
+} from "./index.ts";
+import type { Context, Play } from "./feeds.ts";
+import { DAY } from "./fit.ts";
+
+export type Absence = {
+  team: string;
+  name: string;
+  reason: string;
+  defender: boolean;
+  available?: boolean;
+};
+export type Signal = {
+  label: string;
+  detail: string;
+  attack: number;
+  defence: number;
+};
+const clamp = (x: number, limit: number) =>
+  Math.max(-limit, Math.min(limit, x));
+const normalize = (name: string) =>
+  name
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
+export const sameName = (a: string, b: string) =>
+  normalize(a) === normalize(b) ||
+  normalize(a).endsWith(" " + normalize(b)) ||
+  normalize(b).endsWith(" " + normalize(a));
+
+export function adjusted(
+  model: League,
+  match: Fixture,
+  context: Context,
+  players: Record<string, Player[]>,
+  changes: Absence[] = [],
+  now = Date.now(),
+) {
+  const { home, away, at } = match;
+  const base = forecast(model, home, away);
+  const kick = at ? Date.parse(at) : now;
+  const cutoff = Math.min(kick, now);
+  const sides = [home, away].map((team) => {
+    const signals: Signal[] = [];
+    const recent = context.games
+      .filter(
+        (e) =>
+          e.score &&
+          [e.home, e.away].includes(team) &&
+          Date.parse(e.at) < cutoff &&
+          kick - Date.parse(e.at) < 21 * DAY,
+      )
+      .sort((a, b) => b.at.localeCompare(a.at));
+    const scorers: Record<string, number> = {};
+    for (const g of recent) {
+      const i = Number(g.away === team);
+      const diff = g.score![i] - g.score![1 - i];
+      if (g.league !== match.league || g.at.slice(0, 10) > model.last) {
+        const pressure = g.pressure.every((n) => n >= 0)
+          ? g.pressure[i] - g.pressure[1 - i]
+          : 0;
+        const move =
+          clamp(diff * 0.03 + pressure * 0.012, 0.085) *
+          2 ** (-(kick - Date.parse(g.at)) / (7 * DAY));
+        signals.push({
+          label: g.league === match.league ? "Recent result" : g.league,
+          detail:
+            team +
+            " " +
+            g.score![i] +
+            "–" +
+            g.score![1 - i] +
+            " " +
+            (i ? g.home : g.away),
+          attack: move,
+          defence: -move * 0.5,
+        });
+      }
+      for (const [side, name] of g.goals)
+        if (side === i && name) scorers[name] = (scorers[name] || 0) + 1;
+    }
+    const overrides = changes.filter((c) => c.team === team);
+    const unavailable: string[] = [];
+    const age = (kick - Date.parse(context.newsDate)) / DAY;
+    const squad = (context.squads[team] || []).filter((p, i, all) => {
+      if (all.findIndex((x) => x.name === p.name) !== i) return false;
+      const days = p.date ? (kick - Date.parse(p.date)) / DAY : age;
+      return (
+        days >= 0 &&
+        (p.end ? days < 21 && kick < Date.parse(p.end) + DAY : days < 8)
+      );
+    });
+    for (const p of squad) {
+      if (!p.risk || overrides.some((c) => sameName(c.name, p.name))) continue;
+      if (p.risk === 1) unavailable.push(p.name);
+      const move =
+        Math.max(
+          p.impact,
+          (players[team]?.find((v) => sameName(v.name, p.name))?.share || 0) *
+            0.55,
+        ) * p.risk;
+      signals.push({
+        label: p.name,
+        detail: p.news || "Availability uncertain",
+        attack: p.attack ? -move : 0,
+        defence: p.attack ? 0 : move,
+      });
+    }
+    const last = recent.find((g) => g.league === match.league);
+    if (
+      last &&
+      kick - Date.parse(last.at) < 10 * DAY &&
+      !context.games.some(
+        (g) =>
+          g.league === match.league &&
+          [g.home, g.away].includes(team) &&
+          g.at > last.at &&
+          Date.parse(g.at) < kick,
+      )
+    ) {
+      for (const [i, name] of last.reds) {
+        if (
+          i !== Number(last.away === team) ||
+          overrides.some((c) => sameName(c.name, name)) ||
+          squad.some((p) => sameName(p.name, name))
+        )
+          continue;
+        signals.push({
+          label: name,
+          detail: "Red card · suspension unconfirmed",
+          attack: -0.02,
+          defence: 0.02,
+        });
+      }
+    }
+    for (const c of overrides) {
+      if (!c.available) unavailable.push(c.name);
+      const importance =
+        players[team]?.find((p) => sameName(p.name, c.name))?.share ?? 0.14;
+      signals.push({
+        label: c.name,
+        detail: "Manual · " + c.reason,
+        attack:
+          c.available || c.defender ? 0 : -Math.min(0.2, importance * 0.55),
+        defence: c.available || !c.defender ? 0 : 0.08,
+      });
+    }
+    const isOut = (n: string) => unavailable.some((x) => sameName(x, n));
+    const rising = Object.entries(scorers)
+      .filter(
+        ([n, count]) =>
+          (count >= 2 ||
+            players[team]?.some((p) => sameName(p.name, n) && p.apps <= 25)) &&
+          !isOut(n),
+      )
+      .sort((a, b) => b[1] - a[1]);
+    for (const [name, count] of rising.slice(0, 2))
+      signals.push({
+        label: name,
+        detail:
+          count === 1
+            ? "Emerging scorer · 1 recent goal"
+            : count + " recent goals",
+        attack: Math.min(count * 0.009, 0.04),
+        defence: 0,
+      });
+    const star = squad
+      .filter(
+        (p) =>
+          p.attack &&
+          p.form > 2 &&
+          !isOut(p.name) &&
+          !rising.some(([n]) => sameName(p.name, n)),
+      )
+      .sort((a, b) => b.form - a.form)[0];
+    if (star)
+      signals.push({
+        label: star.name,
+        detail: "Rising FPL form",
+        attack: star.form * 0.004,
+        defence: 0,
+      });
+    const candidates = (players[team] || [])
+      .filter((p) => !isOut(p.name))
+      .map((p) => ({
+        ...p,
+        share: p.share * (1 + Math.min(0.22, (scorers[p.name] || 0) * 0.05)),
+      }));
+    return {
+      team,
+      signals,
+      candidates,
+      recent,
+      attack: clamp(
+        signals.reduce((a, b) => a + b.attack, 0),
+        0.35,
+      ),
+      defence: clamp(
+        signals.reduce((a, b) => a + b.defence, 0),
+        0.25,
+      ),
+    };
+  });
+  return {
+    sides,
+    base,
+    m: markets(
+      base.home * Math.exp(sides[0].attack + sides[1].defence),
+      base.away * Math.exp(sides[1].attack + sides[0].defence),
+    ),
+  };
+}
+
+// Expected attack intensity per five minutes. Strong shrinkage for short event histories.
+export function projection(
+  match: Fixture,
+  context: Context,
+  rates: number[],
+  first = 0.45,
+) {
+  const teams = [match.home, match.away];
+  return teams.map((team, i) => {
+    const own = context.profiles[team],
+      opp = context.profiles[teams[1 - i]];
+    const weights = Array.from({ length: 18 }, (_, j) => {
+      const prior = 2 * (j < 9 ? first : 1 - first);
+      const age = match.at
+        ? Math.max(
+            0,
+            (Date.parse(match.at) - Date.parse(context.profileDate)) / DAY,
+          )
+        : 0;
+      const decay = 2 ** (-Math.max(0, age - 14) / 21);
+      return (
+        64 * prior + decay * ((own?.attack[j] || 0) + (opp?.against[j] || 0))
+      );
+    });
+    const total = weights.reduce((a, b) => a + b);
+    return weights.map((w) => (rates[i] * w) / total);
+  });
+}
+export function momentum(plays: Play[]) {
+  const series = Array<number>(90).fill(0);
+  for (const p of plays)
+    for (let lag = 0; lag < 5 && p.minute + lag <= 90; lag++)
+      series[p.minute - 1 + lag] +=
+        (p.side ? -1 : 1) * p.weight * (1 - lag / 5);
+  return series;
+}

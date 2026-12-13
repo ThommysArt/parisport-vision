@@ -1,0 +1,9 @@
+node_modules/
+.expo/
+dist/
+data/raw/
+.venv/
+__pycache__/
+android/
+ios/
+*.tsbuildinfo
