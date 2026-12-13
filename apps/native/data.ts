@@ -150,7 +150,13 @@ function persist(data: Data) {
     context: { ...data.context, scouting: undefined },
   });
 }
-type Prefs = { favorites: string[]; changes: Record<string, Absence[]> };
+type Prefs = {
+  mode?: "system" | "light" | "dark";
+  material?: boolean;
+  pinned?: Record<string, string>;
+  favorites: string[];
+  changes: Record<string, Absence[]>;
+};
 let state = {
   revision: 0,
   data: seed,
@@ -184,6 +190,12 @@ export function preferences(p: Partial<Prefs>) {
   write("prefs-v2", prefs).catch(() =>
     update({ warning: "Could not save your settings." }),
   );
+}
+export function pinEvent(id: string, label?: string) {
+  const pinned = { ...state.prefs.pinned };
+  if (label) pinned[id] = label;
+  else delete pinned[id];
+  preferences({ pinned });
 }
 let boot: Promise<void> | undefined;
 function hydrate() {

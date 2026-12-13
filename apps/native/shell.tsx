@@ -1,7 +1,12 @@
+import { useTheme } from "./theme";
+import { PageScroll, usePageScroll } from "./scroll";
+import { useSegments } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ScrollView, View, Image } from "react-native";
 import type { ReactNode } from "react";
-import { s, T, Tap, bg, mint, panel, white } from "./ui";
+import { T, Tap } from "./ui";
 import { useVision } from "./data";
 export function Page({
   title,
@@ -10,12 +15,18 @@ export function Page({
   title?: string;
   children: ReactNode;
 }) {
+  const { bg, s } = useTheme();
+  const segments: readonly string[] = useSegments();
+  const scroll = usePageScroll(segments[1] ?? "index");
+  const insets = useSafeAreaInsets();
   return (
     <SafeAreaView
       edges={["top", "left", "right"]}
       style={{ flex: 1, backgroundColor: bg }}
     >
-      <ScrollView
+      <PageScroll
+        {...scroll}
+        scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
@@ -24,7 +35,7 @@ export function Page({
           alignSelf: "center",
           paddingHorizontal: 15,
           paddingTop: 12,
-          paddingBottom: 24,
+          paddingBottom: Platform.OS === "web" ? 24 : insets.bottom + 106,
           gap: 16,
         }}
       >
@@ -37,7 +48,7 @@ export function Page({
           </View>
         )}
         {children}
-      </ScrollView>
+      </PageScroll>
     </SafeAreaView>
   );
 }
@@ -58,6 +69,7 @@ export function Leagues({
   select: (code: string) => void;
   all?: boolean;
 }) {
+  const { bg, white, mint, panel } = useTheme();
   const {
     data: { leagues },
   } = useVision();

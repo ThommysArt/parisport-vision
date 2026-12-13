@@ -1,3 +1,4 @@
+import { useTheme } from "../../theme";
 import benchmark from "@vision/model/benchmark.json";
 import { Reveal } from "../../motion";
 import { useState } from "react";
@@ -7,8 +8,9 @@ import { Page, Leagues } from "../../shell";
 import { useVision, manual, asOf, metrics } from "../../data";
 import { report, reviewReport } from "@vision/model/audit";
 import snapshot from "@vision/model/snapshot.json";
-import { T, Tap, Note, s, mint, muted, bg, line } from "../../ui";
+import { T, Tap, Note } from "../../ui";
 function Report({ code }: { code: string }) {
+  const { mint, muted, line, s } = useTheme();
   const {
     data: { context },
   } = useVision();
@@ -171,6 +173,7 @@ function Report({ code }: { code: string }) {
   );
 }
 export default function History() {
+  const { bg, mint, muted, danger, amber, other, s } = useTheme();
   const { data, status, background, warning, ready } = useVision();
   const tracking = report(data.audit);
   const review = reviewReport(data.audit);
@@ -287,7 +290,7 @@ export default function History() {
             {status || "Retrain now"}
           </T>
         </Tap>
-        {!!warning && <T color="#FFCE86">{warning}</T>}
+        {!!warning && <T color={amber}>{warning}</T>}
       </View>
       <View style={s.box}>
         <T size={19} w={8}>
@@ -409,7 +412,7 @@ export default function History() {
               {new Date(run.time).toLocaleString()}
             </T>
           </View>
-          <T color={run.failed ? "#ff9887" : mint}>
+          <T color={run.failed ? danger : mint}>
             {run.failed
               ? "Failed · Previous ratings kept"
               : run.count.toLocaleString() + " training matches"}

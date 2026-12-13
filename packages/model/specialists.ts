@@ -12,6 +12,7 @@ export type Form = {
   points: number;
   season: number;
   recent: number[][];
+  opponents: { name: string; venue: string }[];
   games: number;
 };
 const blank = (): Form => ({
@@ -24,6 +25,7 @@ const blank = (): Form => ({
   points: 0,
   season: 0,
   recent: [],
+  opponents: [],
   games: 0,
 });
 type Analogue = {
@@ -134,7 +136,14 @@ export function trainSpecialists(rows: Row[], cut: number): Specialist {
         Number(xh !== undefined),
         Number(ph >= 0 || xh !== undefined),
       ]);
-      if (f.recent.length > 10) f.recent.pop();
+      f.opponents.unshift({
+        name: i ? h : a,
+        venue: neutral ? "N" : i ? "A" : "H",
+      });
+      if (f.recent.length > 10) {
+        f.recent.pop();
+        f.opponents.pop();
+      }
     }
     matches.push({
       day: d,
@@ -184,6 +193,7 @@ export function simulate(
   pulse = 0,
   dismissals = [0, 0],
   seed = 71921,
+  projected?: number[][],
 ) {
   if (
     !Number.isInteger(count) ||
@@ -198,6 +208,9 @@ export function simulate(
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return (seed + 0.5) / 4294967296;
   };
+  // For each quarter hour count paths with goals by either side and quiet paths.
+  const pressureByBin = Array<number>(18).fill(0);
+  const windows = Array.from({ length: 6 }, () => [0, 0, 0]);
   const results = [0, 0, 0],
     first = [0, 0, 0],
     comeBack = [0, 0];
@@ -219,6 +232,8 @@ export function simulate(
       opening = 1,
       trailedH = h < a,
       trailedA = a < h;
+    let startH = h,
+      startA = a;
     let balance = dismissals[1] - dismissals[0],
       freshHome = 0,
       freshAway = 0;
@@ -232,32 +247,40 @@ export function simulate(
       if (random() < subs) freshAway++;
       const pressure = 0.12 * pulse * 2 ** (-(m - minute) / 5);
       const state = clamp((a - h) * 0.05, -0.12, 0.12);
-      const x = poisson(
-        rates[0] *
-          intensity *
-          timing.strength[strength + 1] *
-          Math.exp(
-            state +
-              pressure +
-              (m >= 70 ? fatigue[1] / (1 + 0.25 * freshAway) : 0),
-          ),
-      );
-      const y = poisson(
-        rates[1] *
-          intensity *
-          timing.strength[1 - strength] *
-          Math.exp(
-            -state -
-              pressure +
-              (m >= 70 ? fatigue[0] / (1 + 0.25 * freshHome) : 0),
-          ),
-      );
+      const homeRate =
+        (projected ? projected[0][j] * portion : rates[0] * intensity) *
+        timing.strength[strength + 1] *
+        Math.exp(
+          state +
+            pressure +
+            (m >= 70 ? fatigue[1] / (1 + 0.25 * freshAway) : 0),
+        );
+      const awayRate =
+        (projected ? projected[1][j] * portion : rates[1] * intensity) *
+        timing.strength[1 - strength] *
+        Math.exp(
+          -state -
+            pressure +
+            (m >= 70 ? fatigue[0] / (1 + 0.25 * freshHome) : 0),
+        );
+      if (projected && homeRate + awayRate > 0)
+        pressureByBin[j] += (homeRate - awayRate) / (homeRate + awayRate);
+      const x = poisson(homeRate),
+        y = poisson(awayRate);
       if (opening === 1 && x + y) opening = random() < x / (x + y) ? 0 : 2;
 
       const red = portion * timing.cards[j];
       balance += Number(random() < red) - Number(random() < red);
       h += x;
       a += y;
+      if (projected && j % 3 === 2) {
+        const w = windows[Math.floor(j / 3)];
+        w[0] += Number(h > startH);
+        w[1] += Number(h === startH && a === startA);
+        w[2] += Number(a > startA);
+        startH = h;
+        startA = a;
+      }
       trailedH ||= h < a;
       trailedA ||= a < h;
     }
@@ -271,6 +294,8 @@ export function simulate(
   const normalized = (xs: number[]) => xs.map((n) => n / count);
   return {
     count,
+    pressure: projected ? normalized(pressureByBin) : [],
+    windows: projected ? windows.map(normalized) : [],
     results: normalized(results),
     first: normalized(first),
     comeBack: normalized(comeBack),

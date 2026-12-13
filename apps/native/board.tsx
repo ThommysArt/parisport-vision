@@ -1,3 +1,4 @@
+import { useTheme } from "./theme";
 import { Reveal, useReduced } from "./motion";
 import { useState, useEffect, useMemo } from "react";
 import { View, TextInput, Modal, Pressable } from "react-native";
@@ -15,19 +16,7 @@ import {
   players,
 } from "./data";
 import { Page, Mark } from "./shell";
-import {
-  T,
-  Tap,
-  Kit,
-  Note,
-  s,
-  mint,
-  white,
-  bg,
-  muted,
-  panel,
-  line,
-} from "./ui";
+import { T, Tap, Kit, Note } from "./ui";
 const flags: Record<string, string[]> = {
   CLUB: ["🌍", "Club tournaments"],
   INT: ["🌐", "National sides"],
@@ -43,7 +32,7 @@ const flags: Record<string, string[]> = {
   SC0: ["🏴󠁧󠁢󠁳󠁣󠁴󠁿", "Scotland"],
   E1: ["🏴󠁧󠁢󠁥󠁮󠁧󠁿", "England"],
 };
-const amber = "#FFC77A";
+
 type Forecast = ReturnType<typeof adjusted>;
 function Game({
   f,
@@ -56,13 +45,14 @@ function Game({
   now: number;
   result: Forecast;
 }) {
+  const { white, mint, muted, line, danger, amber, other, s } = useTheme();
   const { prefs } = useVision();
   const router = useRouter();
   const fav = prefs.favorites.includes(f.id);
   const p = result.m.result;
   const start = Date.parse(f.at) <= now;
   const alert = result.warnings.find((w) => w.level !== "Info");
-  const accent = alert?.level === "High" ? "#FF9D8F" : alert ? amber : mint;
+  const accent = alert?.level === "High" ? danger : alert ? amber : mint;
   return (
     <View
       style={{
@@ -153,7 +143,7 @@ function Game({
                   key={i}
                   style={{
                     flex: v,
-                    backgroundColor: [mint, "#627786", "#A7AEFF"][i],
+                    backgroundColor: [mint, "#627786", other][i],
                   }}
                 />
               ))}
@@ -181,7 +171,8 @@ function Game({
     </View>
   );
 }
-export function Board({ saved = false }: { saved?: boolean }) {
+export function Board() {
+  const { bg, white, mint, muted, panel, line, s } = useTheme();
   const {
     data: { leagues, context, checked },
     prefs,
@@ -199,6 +190,7 @@ export function Board({ saved = false }: { saved?: boolean }) {
     const t = setInterval(() => tick(Date.now()), 60000);
     return () => clearInterval(t);
   }, []);
+  const saved = mode === 4;
   const today = localDay(new Date(now)),
     days = Array.from({ length: 21 }, (_, i) => {
       const d = new Date(now);
@@ -267,76 +259,72 @@ export function Board({ saved = false }: { saved?: boolean }) {
     }
   };
   return (
-    <Page title={saved ? "Saved matches" : undefined}>
-      {!saved && (
-        <View style={s.between}>
-          <View style={s.row}>
-            <Mark />
-            <View>
-              <T size={11} color={mint} style={s.eyebrow}>
-                Parisport Vision
-              </T>
-              <T size={27} w={8}>
-                Match centre
-              </T>
-            </View>
-          </View>
-          <View style={{ alignItems: "flex-end" }}>
-            <T size={25} w={8}>
-              {visible.length}
-            </T>
-            <T size={11} color={muted}>
-              fixtures
-            </T>
-          </View>
-        </View>
-      )}
-      {!saved && (
+    <Page>
+      <View style={s.between}>
         <View style={s.row}>
-          <View
-            style={{
-              ...s.row,
-              flex: 1,
-              borderRadius: 14,
-              backgroundColor: panel,
-              paddingHorizontal: 14,
-            }}
-          >
-            <Ionicons name="search" color={muted} size={20} />
-            <TextInput
-              value={query}
-              onChangeText={search}
-              placeholder="Search teams or leagues"
-              placeholderTextColor={muted}
-              style={{
-                flex: 1,
-                height: 45,
-                color: white,
-                fontFamily: "DMSans_600SemiBold",
-                fontSize: 14,
-                padding: 0,
-              }}
-            />
-            {!!query && (
-              <Tap label="Clear search" onPress={() => search("")}>
-                <Ionicons name="close-circle" size={20} color={muted} />
-              </Tap>
-            )}
+          <Mark />
+          <View>
+            <T size={11} color={mint} style={s.eyebrow}>
+              Parisport Vision
+            </T>
+            <T size={27} w={8}>
+              Match centre
+            </T>
           </View>
-          <Tap
-            label="Open calendar"
-            onPress={() => {
-              setMode(0);
-              search("");
-              show(true);
-            }}
-            style={s.circle}
-          >
-            <Ionicons name="calendar-outline" color={white} size={22} />
-          </Tap>
         </View>
-      )}
-      {!saved && !q && (
+        <View style={{ alignItems: "flex-end" }}>
+          <T size={25} w={8}>
+            {visible.length}
+          </T>
+          <T size={11} color={muted}>
+            fixtures
+          </T>
+        </View>
+      </View>
+      <View style={s.row}>
+        <View
+          style={{
+            ...s.row,
+            flex: 1,
+            borderRadius: 14,
+            backgroundColor: panel,
+            paddingHorizontal: 14,
+          }}
+        >
+          <Ionicons name="search" color={muted} size={20} />
+          <TextInput
+            value={query}
+            onChangeText={search}
+            placeholder="Search teams or leagues"
+            placeholderTextColor={muted}
+            style={{
+              flex: 1,
+              height: 45,
+              color: white,
+              fontWeight: "600",
+              fontSize: 14,
+              padding: 0,
+            }}
+          />
+          {!!query && (
+            <Tap label="Clear search" onPress={() => search("")}>
+              <Ionicons name="close-circle" size={20} color={muted} />
+            </Tap>
+          )}
+        </View>
+        <Tap
+          label="Open calendar"
+          onPress={() => {
+            setMode(0);
+            search("");
+            show(true);
+          }}
+          style={s.circle}
+        >
+          <Ionicons name="calendar-outline" color={white} size={22} />
+        </Tap>
+      </View>
+      {!q && (
         <View
           style={{
             flexDirection: "row",
@@ -344,28 +332,30 @@ export function Board({ saved = false }: { saved?: boolean }) {
             borderBottomWidth: 1,
           }}
         >
-          {["Games", "Leagues", "Warnings", "Shortlist"].map((label, i) => (
-            <Tap
-              key={label}
-              label={label}
-              onPress={() => {
-                setMode(i);
-                setFilter("");
-              }}
-              style={{
-                flex: 1,
-                paddingVertical: 12,
-                alignItems: "center",
-                borderBottomWidth: 2,
-                borderBottomColor: mode === i ? mint : "transparent",
-              }}
-            >
-              <T size={12} w={8} color={mode === i ? mint : muted}>
-                {label}
-                {i === 2 && !directory ? "  " + flagged.length : ""}
-              </T>
-            </Tap>
-          ))}
+          {["Games", "Leagues", "Warnings", "Shortlist", "Saved"].map(
+            (label, i) => (
+              <Tap
+                key={label}
+                label={label}
+                onPress={() => {
+                  setMode(i);
+                  setFilter("");
+                }}
+                style={{
+                  flex: 1,
+                  paddingVertical: 12,
+                  alignItems: "center",
+                  borderBottomWidth: 2,
+                  borderBottomColor: mode === i ? mint : "transparent",
+                }}
+              >
+                <T size={11} w={8} color={mode === i ? mint : muted}>
+                  {label}
+                  {i === 2 && !directory ? "  " + flagged.length : ""}
+                </T>
+              </Tap>
+            ),
+          )}
         </View>
       )}
       {across ? (
