@@ -18,7 +18,12 @@ export type ModelData = {
   players: Record<string, Player[]>;
   metrics: typeof snapshot.metrics;
   trainingRows: number;
+  checked: Record<string, number>;
+  pack: Pack;
+  results: Results;
 };
+
+const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
@@ -89,6 +94,14 @@ export async function loadModel(
       (n, rows) => n + rows.length,
       0,
     ),
+    checked: Object.fromEntries(
+      Array.from({ length: 35 }, (_, i) => [
+        iso(initial + (i - 14) * DAY),
+        initial,
+      ]),
+    ),
+    pack,
+    results: archive,
   };
 }
 
@@ -111,6 +124,7 @@ export function forecastMatchup(
   away: string,
   neutral = false,
   now = Date.now(),
+  changes: Absence[] = [],
 ): Forecast {
   const model = data.leagues[league];
   if (!model?.teams[home] || !model.teams[away] || home === away)
@@ -122,5 +136,5 @@ export function forecastMatchup(
     neutral,
     at: new Date(now).toISOString(),
   };
-  return adjusted(model, match, data.context, data.players, [], now);
+  return adjusted(model, match, data.context, data.players, changes, now);
 }
