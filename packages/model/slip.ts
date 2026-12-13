@@ -1,6 +1,6 @@
 import type { Context, EventGame } from "./feeds.ts";
 import { adjusted, type Absence } from "./context.ts";
-import type { League, Player, markets } from "./index.ts";
+import { scorer, type League, type Player, type markets } from "./index.ts";
 import { DAY } from "./fit.ts";
 
 type Side = "home" | "away";
@@ -45,7 +45,15 @@ export function quotes(odds: unknown): Quote[] {
   return offers;
 }
 
-export type Criteria = { min: number; max: number; count: number };
+export type Criteria = {
+  min: number;
+  max: number;
+  count: number;
+  from?: string;
+  through?: string;
+  major?: boolean;
+  pinned?: Record<string, string>;
+};
 export function criteria(
   low: string,
   high: string,
@@ -59,9 +67,8 @@ export function criteria(
     min > 1 &&
     min <= max &&
     max <= 1000 &&
-    Number.isInteger(count) &&
-    count >= 1 &&
-    count <= 10
+    Number.isSafeInteger(count) &&
+    count >= 1
   )
     return { min, max, count };
 }
@@ -102,12 +109,146 @@ export function selection(
 export type Pick = ReturnType<typeof selection> & {
   decision?: string;
   reason?: string;
+  alternative?: number;
+  major?: boolean;
+  pinned?: boolean;
 };
 export const bestFirst = (a: Pick, b: Pick) =>
   b.probability - a.probability ||
   b.price - a.price ||
   a.game.at.localeCompare(b.game.at) ||
   a.game.id.localeCompare(b.game.id);
+type Report = ReturnType<typeof adjusted>;
+export function isMajor(g: EventGame) {
+  return (
+    /champions league|world cup|euro championship|copa américa/i.test(
+      g.tournament ?? "",
+    ) ||
+    [g.home, g.away].some((t) =>
+      [
+        "Arsenal",
+        "Liverpool",
+        "Man City",
+        "Man United",
+        "Chelsea",
+        "Tottenham",
+        "Real Madrid",
+        "Barcelona",
+        "Atlético Madrid",
+        "Ath Madrid",
+        "Paris SG",
+        "Bayern Munich",
+        "Dortmund",
+        "PSG",
+        "Paris Saint-Germain",
+        "Juventus",
+        "Milan",
+        "Inter",
+        "France",
+        "Spain",
+        "Argentina",
+        "Brazil",
+        "Germany",
+        "England",
+        "Portugal",
+      ].includes(t),
+    )
+  );
+}
+export function eventChoices(game: EventGame, r: Report, fresh: boolean) {
+  const { m, sides } = r;
+  const options: Pick[] = [];
+  function add(
+    label: string,
+    probability: number,
+    alternative?: number,
+    price = 0,
+  ) {
+    options.push({
+      game,
+      label,
+      probability,
+      price,
+      alternative,
+      decision: r.decision,
+      reason: r.warnings.find((w) => w.level !== "Info")?.title,
+      major: isMajor(game),
+    });
+  }
+  function offer(q: Quote) {
+    const v = selection(game, m, q);
+    const price = fresh
+      ? game.quotes?.find((x) => selection(game, m, x).label === v.label)?.price
+      : undefined;
+    add(
+      v.label,
+      v.probability,
+      r.challenger && selection(game, r.challenger, q).probability,
+      price,
+    );
+  }
+  for (const side of ["home", "draw", "away"] as const)
+    offer({ market: "result", side, price: 0 });
+  for (let j = 0; j < 5; j++) {
+    for (const side of ["over", "under"] as const)
+      offer({ market: "total", side, line: j + 0.5, price: 0 });
+    for (const side of ["home", "away"] as const)
+      offer({
+        market: "handicap",
+        side,
+        line: (j - 2.5) * (side === "home" ? 1 : -1),
+        price: 0,
+      });
+  }
+  add("Both to score · Yes", m.both, r.challenger?.both);
+  add("Both to score · No", 1 - m.both, r.challenger && 1 - r.challenger.both);
+  sides.forEach(({ team, candidates }, i) => {
+    add(team + " · 2UP", m.early[i], r.challenger?.early[i]);
+    for (const p of candidates)
+      add(team + " · " + p.name + " to score", scorer(p, i ? m.away : m.home));
+  });
+  for (const { x, y, p } of m.scores) add("Score " + x + "–" + y, p);
+  return options;
+}
+export function assess(picks: Pick[]) {
+  if (!picks.length) return;
+  const weakest = picks.reduce((a, b) =>
+    a.probability <= b.probability ? a : b,
+  );
+  const teams = picks.flatMap((p) => [p.game.home, p.game.away]);
+  const repeated = [...new Set(teams.filter((t, i) => teams.indexOf(t) !== i))];
+  const disputed = picks.filter(
+    (p) =>
+      p.alternative !== undefined &&
+      Math.abs(p.probability - p.alternative) >= 0.1,
+  );
+  const risky = picks.filter((p) =>
+    ["Reconsider", "Wait", "Abstain"].includes(p.decision ?? ""),
+  );
+  return {
+    weakest,
+    repeated,
+    disputed,
+    risky,
+    chance: picks.reduce((v, p) => v * p.probability, 1),
+    comparison: picks.every((p) => p.alternative !== undefined)
+      ? picks.reduce((v, p) => v * p.alternative!, 1)
+      : undefined,
+    verdict: risky.length
+      ? "Review flagged matches"
+      : repeated.length
+        ? "Shared team risk"
+        : disputed.length
+          ? "Models disagree"
+          : weakest.probability < 0.5
+            ? "Fragile selection"
+            : "No major conflicts detected",
+  };
+}
+const localDate = (ms: number) =>
+  new Date(ms - new Date(ms).getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 10);
 export function rank(
   data: {
     context: Context;
@@ -120,50 +261,71 @@ export function rank(
   now: number,
 ) {
   const picks = new Map<string, Pick>();
+
+  const pins: Pick[] = [];
   let priced = 0;
+  const from = filter.from ?? localDate(now),
+    through = filter.through ?? from;
   for (const g of data.context.games) {
     const kick = Date.parse(g.at),
       league = data.leagues[g.league];
-    const stamp = data.checked[g.at.slice(0, 10)];
     if (
-      !g.quotes?.length ||
       g.score ||
       !(kick > now && kick <= now + 21 * DAY) ||
-      !stamp ||
-      now - stamp > 2 * DAY ||
       !league?.teams[g.home] ||
       !league.teams[g.away]
     )
       continue;
-    priced++;
-    const eligible = g.quotes.filter(
-      (q) => q.price >= filter.min && q.price <= filter.max,
-    );
-    if (!eligible.length) continue;
-    const { m, decision, warnings } = adjusted(
-      league,
-      g,
-      data.context,
-      players,
-      changes[g.id],
-      now,
-    );
-    if (decision === "Abstain" || decision === "Wait") continue;
-    const top = eligible
-      .map((q) => ({
-        ...selection(g, m, q),
-        decision,
-        reason: warnings[0]?.title,
-      }))
-      .sort(bestFirst)[0];
-    if (!picks.has(g.id) || bestFirst(top, picks.get(g.id)!) < 0)
-      picks.set(g.id, top);
+    const stamp = data.checked[g.at.slice(0, 10)],
+      fresh = !!stamp && now - stamp <= 2 * DAY;
+    const pin = filter.pinned?.[g.id];
+    if (!pin) {
+      if (
+        !fresh ||
+        !g.quotes?.length ||
+        localDate(kick) < from ||
+        localDate(kick) > through
+      )
+        continue;
+      priced++;
+      if (!g.quotes.some((q) => q.price >= filter.min && q.price <= filter.max))
+        continue;
+    }
+    const r = adjusted(league, g, data.context, players, changes[g.id], now);
+    const choices = eventChoices(g, r, fresh);
+    if (pin) {
+      const picked = choices.find((p) => p.label === pin);
+      if (picked && !pins.some((p) => p.game.id === g.id))
+        pins.push({ ...picked, pinned: true });
+      continue;
+    }
+    if (
+      r.decision === "Abstain" ||
+      r.decision === "Wait" ||
+      (filter.major && r.decision === "Reconsider")
+    )
+      continue;
+    const score = (p: Pick) =>
+      Math.min(p.probability, p.alternative ?? p.probability);
+    const top = choices
+      .filter((p) => p.price >= filter.min && p.price <= filter.max)
+      .sort((a, b) => score(b) - score(a) || bestFirst(a, b))[0];
+    if (top) picks.set(g.id, top);
   }
-  const top = [...picks.values()].sort(bestFirst).slice(0, 10);
+  const top = [...picks.values()].sort(
+    (a, b) =>
+      Number(a.decision === "Reconsider") -
+        Number(b.decision === "Reconsider") ||
+      (filter.major ? Number(b.major) - Number(a.major) : 0) ||
+      Math.min(b.probability, b.alternative ?? b.probability) -
+        Math.min(a.probability, a.alternative ?? a.probability) ||
+      bestFirst(a, b),
+  );
   return {
+    pins,
     top,
     priced,
-    eligible: picks.size,
+    eligible: top.length,
     selected: top.length >= filter.count ? top.slice(0, filter.count) : [],
   };
 }

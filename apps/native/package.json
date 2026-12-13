@@ -11,9 +11,9 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
-    "@expo-google-fonts/dm-sans": "^0.4.2",
     "@expo/metro-runtime": "~57.0.19",
     "@expo/vector-icons": "^15.0.2",
+    "@pchmn/expo-material3-theme": "^1.4.0",
     "@vision/model": "workspace:*",
     "expo": "~57.0.1",
     "expo-background-task": "~57.0.24",
@@ -22,8 +22,10 @@
     "expo-font": "~57.0.4",
     "expo-linear-gradient": "~57.0.2",
     "expo-linking": "~57.0.14",
+    "expo-native-compact-tabs": "0.2.1",
     "expo-router": "~57.0.32",
     "expo-status-bar": "~57.0.1",
+    "expo-system-ui": "~57.0.4",
     "expo-task-manager": "~57.0.24",
     "react": "19.2.3",
     "react-dom": "19.2.3",

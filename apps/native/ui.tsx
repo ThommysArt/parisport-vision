@@ -1,3 +1,4 @@
+import { useTheme } from "./theme";
 import { nativeDriver, useReduced, Reveal } from "./motion";
 import { useState, useRef } from "react";
 import ids from "@vision/model/team-ids.json";
@@ -20,22 +21,10 @@ import Svg, { Path, Circle, G, Rect } from "react-native-svg";
 import { LinearGradient } from "expo-linear-gradient";
 import { type forecast, type Fixture } from "@vision/model";
 import { useVision, pct, time, day } from "./data";
-export const mint = "#62E9C0",
-  white = "#F3F6FB",
-  muted = "#9BAFC0",
-  bg = "#091217",
-  panel = "#132129",
-  line = "#263942";
-const fonts = {
-  4: "DMSans_400Regular",
-  6: "DMSans_600SemiBold",
-  7: "DMSans_700Bold",
-  8: "DMSans_800ExtraBold",
-};
 export function T({
   children,
   size = 14,
-  color = white,
+  color,
   w = 6,
   style,
   lines,
@@ -43,16 +32,17 @@ export function T({
   children: ReactNode;
   size?: number;
   color?: string;
-  w?: keyof typeof fonts;
+  w?: 4 | 6 | 7 | 8;
   style?: TextStyle;
   lines?: number;
 }) {
+  const { white } = useTheme();
   return (
     <Text
       numberOfLines={lines}
       style={{
-        color,
-        fontFamily: fonts[w],
+        color: color ?? white,
+        fontWeight: (w * 100) as TextStyle["fontWeight"],
         fontSize: size,
         letterSpacing: size >= 22 ? -0.9 : 0,
         ...style,
@@ -123,34 +113,6 @@ export function Tap({
     </Button>
   );
 }
-export const s = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: 9 },
-  between: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  box: {
-    borderWidth: 1,
-    borderColor: line,
-    backgroundColor: panel,
-    borderRadius: 16,
-    padding: 16,
-    gap: 12,
-  },
-  pad: { padding: 18, gap: 18 },
-  circle: {
-    width: 42,
-    height: 42,
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: panel,
-  },
-  center: { alignItems: "center", gap: 7 },
-  eyebrow: { fontSize: 11, letterSpacing: 1.6, textTransform: "uppercase" },
-});
 const kits: Record<string, string[]> = {
   "Man City": ["#8acdf1", "#ffffff"],
   Chelsea: ["#3157ed", "#fff"],
@@ -223,6 +185,8 @@ export function Hero({
   match: Fixture;
   m: ReturnType<typeof forecast>;
 }) {
+  const { bg, white, mint, muted, panel, line, selectedSurface, s } =
+    useTheme();
   const {
     data: { leagues },
   } = useVision();
@@ -230,7 +194,7 @@ export function Hero({
 
   return (
     <LinearGradient
-      colors={["#14463F", "#10262D"]}
+      colors={[selectedSurface, panel]}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={{
@@ -239,7 +203,7 @@ export function Hero({
         padding: 18,
         gap: 20,
         borderWidth: 1,
-        borderColor: "#314555",
+        borderColor: line,
       }}
     >
       <Svg
@@ -250,7 +214,7 @@ export function Hero({
         preserveAspectRatio="xMidYMid slice"
       >
         <G
-          stroke="#acfdd2"
+          stroke={mint}
           strokeWidth="1.2"
           fill="none"
           opacity={0.11}
@@ -266,7 +230,7 @@ export function Hero({
         <T color={mint} size={12} w={7}>
           {match.tournament || leagues[league].name}
         </T>
-        <T color="#daeee6" size={12}>
+        <T color={muted} size={12}>
           {at ? day(at) : "Hypothetical"}
         </T>
       </View>
@@ -305,13 +269,10 @@ export function Hero({
               paddingVertical: 10,
               alignItems: "center",
               borderRadius: 13,
-              backgroundColor: p === Math.max(...m.result) ? mint : "#0A121DAA",
+              backgroundColor: p === Math.max(...m.result) ? mint : bg,
             }}
           >
-            <T
-              size={12}
-              color={p === Math.max(...m.result) ? "#0A4232" : "#b8d2c8"}
-            >
+            <T size={12} color={p === Math.max(...m.result) ? bg : muted}>
               {["Home", "Draw", "Away"][i]}
             </T>
             <T size={20} w={8} color={p === Math.max(...m.result) ? bg : white}>
@@ -324,6 +285,7 @@ export function Hero({
   );
 }
 export function Note({ children }: { children: ReactNode }) {
+  const { muted } = useTheme();
   return (
     <T size={13} color={muted} w={4} style={{ lineHeight: 20 }}>
       {children}
@@ -337,6 +299,7 @@ export function Back({
   onPress: () => void;
   title: string;
 }) {
+  const { white, s } = useTheme();
   return (
     <View style={s.row}>
       <Tap label="Go back" style={s.circle} onPress={onPress}>

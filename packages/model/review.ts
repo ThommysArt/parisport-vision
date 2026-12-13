@@ -54,6 +54,7 @@ type Side = {
   attack: number;
   defence: number;
   out: string[];
+  absenceCount: number;
   candidates: Player[];
   recent: Context["games"];
 };
@@ -132,6 +133,15 @@ export function review(
         " km/h wind forecast.",
       "Watch",
       "Goals",
+    );
+  const absent = sides.reduce((n, side) => n + side.absenceCount, 0);
+  if (absent)
+    warn(
+      absent <= 4 ? "Routine absences" : "Squad disruption",
+      sides.map((s) => s.team + " " + s.absenceCount).join(" · ") +
+        ". Individual effects included in the forecast.",
+      absent <= 4 ? "Info" : absent <= 7 ? "Watch" : "High",
+      "Squad",
     );
   const stress = [0, 0],
     fatigue = [0, 0];
@@ -212,14 +222,6 @@ export function review(
       );
       stress[i] += 0.04;
     }
-    if (s.out.length >= 3) {
-      warn(
-        "Squad disruption",
-        label + s.out.length + " reported absences.",
-        "High",
-      );
-      stress[i] += 0.08;
-    }
     if (p && p.matches >= 4) {
       const disrupted = starters.filter((v) =>
         v.links?.some((n) => s.out.includes(n)),
@@ -286,11 +288,11 @@ export function review(
         const missing = p.roster.filter(
           (x) => x.chance > 0.7 && !starters.some((y) => y.name === x.name),
         );
-        if (missing.length >= 3)
+        if (missing.length >= 5)
           warn(
             "Unexpected lineup",
             label + missing.length + " regular starters missing.",
-            "High",
+            missing.length >= 7 ? "High" : "Watch",
           );
       }
     }
@@ -311,6 +313,37 @@ export function review(
         const gap = average(recent, 1) - average(recent, 3),
           against = average(recent, 2) - average(recent, 4);
         const source = recent.every((x) => x[5]) ? "xG" : "chance proxy";
+        // Require repeat losses AND a sustained chance deficit. A cold finishing
+        // streak alone is weak evidence of a change in scoring strength.
+        if (
+          day - f.last <= 45 &&
+          recent.filter((x) => x[1] < x[2]).length >= 3 &&
+          recent.filter((x) => x[3] < x[4]).length >= 4
+        ) {
+          const creation = average(recent, 3),
+            conceded = average(recent, 4);
+          const attack = Math.max(0, base[i ? "away" : "home"] - creation);
+          const defence = Math.max(0, conceded - base[i ? "home" : "away"]);
+          if (attack + defence > 0.3) {
+            s.attack -= Math.min(0.09, attack * 0.08);
+            s.defence += Math.min(0.09, defence * 0.08);
+            warn(
+              "Sustained slump",
+              label +
+                source +
+                " over five games: " +
+                creation.toFixed(2) +
+                " created, " +
+                conceded.toFixed(2) +
+                " allowed per game. " +
+                (attack > defence
+                  ? "Reduced attacking projection."
+                  : "Raised opponent scoring projection."),
+              "Info",
+              "Goals",
+            );
+          }
+        }
         if (gap > 0.65)
           warn(
             "Finishing regression",
@@ -345,10 +378,9 @@ export function review(
             "Defensive slide",
             label +
               "opponents are creating more chances than in the previous five.",
-            "Watch",
+            "Info",
             "Clean sheet",
           );
-          stress[i] += 0.05;
         }
         if (older.length === 5 && average(recent, 3) - average(older, 3) > 0.65)
           warn(
@@ -436,7 +468,12 @@ export function review(
       )
     : candidate;
   const challenger = expert
-    ? markets(...(expert.rates as [number, number]))
+    ? // Give both models the same team news so known absences do not
+      // masquerade as disagreement about underlying strength.
+      markets(
+        expert.rates[0] * Math.exp(sides[0].attack + sides[1].defence),
+        expert.rates[1] * Math.exp(sides[1].attack + sides[0].defence),
+      )
     : undefined;
   const gap = challenger
     ? Math.max(...m.result.map((p, i) => Math.abs(p - challenger.result[i])))
@@ -452,7 +489,7 @@ export function review(
     warn(
       "Favorite at risk",
       sides[fav].team + " leads the forecast but has material adverse signals.",
-      "High",
+      "Watch",
     );
   if (Math.max(...m.result) < 0.4)
     warn("Open contest", "No result reaches 40%.", "Watch");
@@ -496,7 +533,16 @@ export function review(
       "Info",
       "Context",
     );
-  const high = warnings.filter((w) => w.level === "High").length;
+  // Count independent sources only. A single lineup issue can surface twice.
+  const high = new Set(
+    warnings
+      .filter((w) => w.level === "High")
+      .map((w) =>
+        ["Unexpected lineup", "Squad disruption"].includes(w.title)
+          ? "Squad"
+          : w.title,
+      ),
+  ).size;
   const decision =
     high >= 2 || gap > 0.22
       ? "Abstain"

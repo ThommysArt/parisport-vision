@@ -1,3 +1,4 @@
+import { useTheme } from "./theme";
 import { useState, useMemo, useEffect } from "react";
 import { View, Linking } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -5,10 +6,10 @@ import { type adjusted } from "@vision/model/context";
 import { analogues, simulate } from "@vision/model/specialists";
 import { DAY } from "@vision/model/fit";
 import { type Fixture } from "@vision/model";
-import { s, T, Note, Tap, mint, muted, bg, line, white } from "./ui";
+import { T, Note, Tap } from "./ui";
 import { pct, day } from "./data";
 type Report = ReturnType<typeof adjusted>;
-const amber = "#FFC77A";
+
 export function Segments({
   labels,
   value,
@@ -18,6 +19,7 @@ export function Segments({
   value: number;
   select: (i: number) => void;
 }) {
+  const { bg, white, mint, line, s } = useTheme();
   return (
     <View
       style={{
@@ -50,6 +52,7 @@ export function Segments({
   );
 }
 function ResultRow({ label, p }: { label: string; p: number[] }) {
+  const { mint, muted, s } = useTheme();
   return (
     <View style={s.row}>
       <T size={13} style={{ flex: 1 }}>
@@ -69,6 +72,7 @@ function ResultRow({ label, p }: { label: string; p: number[] }) {
   );
 }
 export function Review({ report: r }: { report: Report }) {
+  const { mint, muted, line, danger, amber, other, s } = useTheme();
   const [all, show] = useState(false);
   return (
     <>
@@ -87,11 +91,11 @@ export function Review({ report: r }: { report: Report }) {
               Publish:
                 "The checks found no blocking issue. Outcomes remain uncertain.",
               Qualify: "Read the caveats before using this forecast.",
-              Wait: "Check again when starting lineups arrive. Excluded from the slip.",
+              Wait: "Check again when starting lineups arrive. Excluded from automatic picks.",
               Reconsider:
                 "Material risk detected. Compare alternative scenarios.",
               Abstain:
-                "Conflicting or incomplete evidence. Excluded from the slip.",
+                "Conflicting or incomplete evidence. Excluded from automatic picks.",
             }[r.decision]
           }
         </Note>
@@ -115,7 +119,7 @@ export function Review({ report: r }: { report: Report }) {
                 size={17}
                 color={
                   w.level === "High"
-                    ? "#FF9D8F"
+                    ? danger
                     : w.level === "Info"
                       ? mint
                       : amber
@@ -239,6 +243,8 @@ export function Teams({
   report: Report;
   match: Fixture;
 }) {
+  const { bg, mint, muted, line, danger, other, selectedSurface, s } =
+    useTheme();
   const [i, select] = useState(0),
     [open, expand] = useState("");
   const profile = r.profiles[i],
@@ -266,40 +272,45 @@ export function Teams({
                 style={{
                   alignItems: "center",
                   flex: 1,
-                  backgroundColor: x > y ? "#1D493F" : x < y ? "#513435" : line,
+                  backgroundColor:
+                    x > y ? selectedSurface : x < y ? line : line,
                   borderRadius: 6,
                   paddingVertical: 8,
                 }}
               >
-                <T size={11} color={x > y ? mint : x < y ? "#FFB6A9" : muted}>
+                <T size={11} color={x > y ? mint : x < y ? danger : muted}>
                   {x > y ? "W" : x < y ? "L" : "D"}
                 </T>
               </View>
             ))}
           </View>
           <Note>
-            Newest first · {form.played} matches in this competition pool.
+            H home · A away · N neutral. Newest first · {form.played} matches in
+            this competition pool.
           </Note>
-          {form.recent
-            .slice(0, 5)
-            .map(([d, x, y, q, against, real, known], k) => (
-              <View key={k} style={s.between}>
+          {form.recent.map(([d, x, y, q, against, real, known], k) => (
+            <View key={k} style={s.between}>
+              <View style={{ flex: 1 }}>
+                <T size={13}>
+                  {form.opponents[k].venue} · {form.opponents[k].name}
+                </T>
                 <T size={12} color={muted}>
                   {day(new Date(d * DAY + 12 * 3600000).toISOString())}
                 </T>
-                <T>
-                  {x} – {y}
-                </T>
-                <T size={12} color={muted}>
-                  {known
-                    ? (real ? "xG " : "Proxy ") +
-                      q.toFixed(2) +
-                      " – " +
-                      against.toFixed(2)
-                    : "No chance data"}
-                </T>
               </View>
-            ))}
+              <T>
+                {x} – {y}
+              </T>
+              <T size={12} color={muted}>
+                {known
+                  ? (real ? "xG " : "Proxy ") +
+                    q.toFixed(2) +
+                    " – " +
+                    against.toFixed(2)
+                  : "No chance data"}
+              </T>
+            </View>
+          ))}
         </View>
       )}
       {r.standings && (
@@ -434,9 +445,13 @@ export function Teams({
   );
 }
 export function Lab({ report: r, match }: { report: Report; match: Fixture }) {
+  const { mint, muted, s } = useTheme();
   const [minute, setMinute] = useState(0),
     [score, setScore] = useState([0, 0]),
     [depth, choose] = useState(0),
+    [pace, setPace] = useState([1, 1]),
+    [pulse, setPulse] = useState(1),
+    [load, setLoad] = useState(1),
     [red, setRed] = useState(0);
   const [result, set] = useState<ReturnType<typeof simulate>>();
   const { home, away } = r.m;
@@ -448,12 +463,12 @@ export function Lab({ report: r, match }: { report: Report; match: Fixture }) {
     let timer: ReturnType<typeof setTimeout>;
     function run() {
       const batch = simulate(
-        [home, away],
+        [home * [0.75, 1, 1.25][pace[0]], away * [0.75, 1, 1.25][pace[1]]],
         2000,
         minute,
         score,
-        [a, b],
-        0,
+        load === 1 ? [a, b] : load === 0 ? [0, 0] : [0.22, 0.22],
+        1 - pulse,
         [Number(red === 1), Number(red === 2)],
         71921 + (total?.count ?? 0),
       );
@@ -473,7 +488,7 @@ export function Lab({ report: r, match }: { report: Report; match: Fixture }) {
     }
     timer = setTimeout(run, 20);
     return () => clearTimeout(timer);
-  }, [home, away, n, minute, score, a, b, red]);
+  }, [home, away, n, minute, score, a, b, red, pace, pulse, load]);
   const similar = useMemo(
     () =>
       analogues(
@@ -501,6 +516,23 @@ export function Lab({ report: r, match }: { report: Report; match: Fixture }) {
             if (!i) setScore([0, 0]);
           }}
         />
+        <View style={s.between}>
+          {[-1, 1].map((delta) => (
+            <Tap
+              key={delta}
+              style={s.circle}
+              label={delta < 0 ? "Previous minute" : "Next minute"}
+              disabled={minute + delta < 0 || minute + delta > 90}
+              onPress={() => {
+                setMinute(minute + delta);
+                if (minute + delta === 0) setScore([0, 0]);
+              }}
+            >
+              <T>{delta < 0 ? "−" : "+"}</T>
+            </Tap>
+          ))}
+          <T>Minute {minute}′</T>
+        </View>
         {[match.home, match.away].map((t, i) => (
           <View key={t} style={s.row}>
             <T style={{ flex: 1 }}>{t}</T>
@@ -539,6 +571,47 @@ export function Lab({ report: r, match }: { report: Report; match: Fixture }) {
           value={red}
           select={setRed}
         />
+        <T size={12} color={muted}>
+          Immediate pressure
+        </T>
+        <Segments
+          labels={["Home", "Balanced", "Away"]}
+          value={pulse}
+          select={setPulse}
+        />
+        {[match.home, match.away].map((t, i) => (
+          <View key={t} style={{ gap: 6 }}>
+            <T size={12} color={muted}>
+              {t} · scoring rate
+            </T>
+            <Segments
+              labels={["−25%", "Model", "+25%"]}
+              value={pace[i]}
+              select={(v) => setPace(pace.map((n, j) => (i === j ? v : n)))}
+            />
+          </View>
+        ))}
+        <T size={12} color={muted}>
+          Late fatigue · both teams
+        </T>
+        <Segments
+          labels={["Fresh", "Forecast", "Heavy"]}
+          value={load}
+          select={setLoad}
+        />
+        <Tap
+          onPress={() => {
+            setScore([0, 0]);
+            setMinute(0);
+            setPace([1, 1]);
+            setPulse(1);
+            setLoad(1);
+            setRed(0);
+            choose(0);
+          }}
+        >
+          <T color={mint}>Reset scenario</T>
+        </Tap>
         <T size={12} color={muted}>
           Simulation runs
         </T>

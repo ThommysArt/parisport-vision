@@ -1,5 +1,7 @@
+import { useTheme } from "../../theme";
 import { useState, useEffect, useMemo } from "react";
 import {
+  ScrollView,
   View,
   TextInput,
   Keyboard,
@@ -9,10 +11,25 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import { criteria, rank, type Pick, type Criteria } from "@vision/model/slip";
+import {
+  criteria,
+  assess,
+  rank,
+  type Pick,
+  type Criteria,
+} from "@vision/model/slip";
 import { Page } from "../../shell";
-import { players, day, time, pct, refreshPrices, useVision } from "../../data";
-import { T, Note, Tap, s, bg, line, mint, muted, white, Kit } from "../../ui";
+import {
+  players,
+  localDay,
+  pinEvent,
+  day,
+  time,
+  pct,
+  refreshPrices,
+  useVision,
+} from "../../data";
+import { T, Note, Tap, Kit } from "../../ui";
 import { Reveal } from "../../motion";
 
 function Price({
@@ -24,6 +41,7 @@ function Price({
   value: string;
   edit: (v: string) => void;
 }) {
+  const { bg, white, mint, muted, line } = useTheme();
   const [focus, set] = useState(false);
   return (
     <View
@@ -53,7 +71,7 @@ function Price({
         placeholder={label === "Minimum" ? "1.50" : "2.00"}
         placeholderTextColor={muted}
         style={{
-          fontFamily: "DMSans_800ExtraBold",
+          fontWeight: "800",
           fontSize: 24,
           color: white,
           padding: 0,
@@ -79,6 +97,7 @@ function Row({
   swaps: Pick[];
   replace: (id: string) => void;
 }) {
+  const { bg, white, mint, muted, line, selectedSurface, s } = useTheme();
   const router = useRouter();
   const g = pick.game;
   return (
@@ -87,7 +106,7 @@ function Row({
       style={{
         ...s.box,
         borderWidth: 1,
-        borderColor: selected ? "#557440" : line,
+        borderColor: selected ? mint : line,
         padding: 13,
         gap: 11,
       }}
@@ -115,14 +134,18 @@ function Row({
         <Ionicons name="chevron-forward" color={muted} size={16} />
       </Tap>
       <Tap
-        label={(selected ? "Remove pick " : "Add pick ") + (index + 1)}
+        label={
+          pick.pinned
+            ? "Remove pinned " + pick.label
+            : (selected ? "Remove pick " : "Add pick ") + (index + 1)
+        }
         selected={selected}
         onPress={toggle}
         style={{
           ...s.row,
           padding: 11,
           borderRadius: 12,
-          backgroundColor: selected ? "#25362B" : bg,
+          backgroundColor: selected ? selectedSurface : bg,
         }}
       >
         <Reveal key={String(selected)} kind="pop">
@@ -135,12 +158,14 @@ function Row({
         <View style={{ flex: 1, gap: 2 }}>
           <T w={7}>{pick.label}</T>
           <T size={12} color={muted}>
+            {pick.pinned ? "Manual · " : ""}
+            {pick.major ? "Major · " : ""}
             {pct(pick.probability)} · {pick.decision}
             {pick.reason ? " · " + pick.reason : ""}
           </T>
         </View>
         <T w={8} size={18} color={selected ? mint : white}>
-          {pick.price.toFixed(2)}
+          {pick.price ? pick.price.toFixed(2) : "—"}
         </T>
       </Tap>
       {!!swaps.length && (
@@ -177,6 +202,8 @@ function Row({
 }
 
 function Results({ filter }: { filter: Criteria }) {
+  const { bg, white, mint, muted, panel, line, selectedSurface, s } =
+    useTheme();
   const { data, prefs } = useVision();
   const [now, tick] = useState(Date.now);
   useEffect(() => {
@@ -192,19 +219,31 @@ function Results({ filter }: { filter: Criteria }) {
       sub.remove();
     };
   }, [now, data]);
-  const { top, priced, eligible, selected } = useMemo(
-    () => rank(data, players, prefs.changes, filter, now),
-    [data, prefs.changes, filter, now],
+  const { pins, top, priced, eligible, selected } = useMemo(
+    () =>
+      rank(
+        data,
+        players,
+        prefs.changes,
+        { ...filter, pinned: prefs.pinned },
+        now,
+      ),
+    [data, prefs.changes, prefs.pinned, filter, now],
   );
   const [chosen, choose] = useState(() => selected.map((p) => p.game.id));
   const picks = top.filter((p) => chosen.includes(p.game.id));
   const full = picks.length === filter.count;
   const [swap, setSwap] = useState("");
   const stamp = Math.min(
-    ...top.map((p) => data.checked[p.game.at.slice(0, 10)]),
+    ...[...top, ...pins.filter((p) => p.price)].map(
+      (p) => data.checked[p.game.at.slice(0, 10)],
+    ),
   );
+  const [limit, more] = useState(40);
   const [showSlip, view] = useState(false);
-  const combined = picks.reduce((n, p) => n * p.price, 1);
+  const all = [...pins, ...picks];
+  const assessment = assess(all);
+  const combined = all.reduce((n, p) => n * p.price, 1);
   function toggle(id: string) {
     const current = picks.map((p) => p.game.id);
     if (current.includes(id)) choose(current.filter((k) => k !== id));
@@ -215,127 +254,179 @@ function Results({ filter }: { filter: Criteria }) {
     setSwap("");
     view(false);
   }
-  if (eligible < filter.count)
-    return (
-      <Reveal style={s.box}>
-        <T size={19} w={8}>
-          {priced ? "Not enough matches" : "No recent prices"}
-        </T>
-        <Note>
-          {priced
-            ? `Found ${eligible} of ${filter.count} matches in range. Widen your odds range or choose fewer matches.`
-            : "Refresh prices when connected. Only upcoming matches with prices checked within 48 hours qualify."}
-        </Note>
-      </Reveal>
-    );
+  const missing = Object.entries(prefs.pinned ?? {}).filter(
+    ([id]) => !pins.some((p) => p.game.id === id),
+  );
+  const short = eligible < filter.count;
   return (
     <>
-      <Reveal>
-        <LinearGradient
-          colors={["#233A32", "#192532"]}
-          style={{ ...s.box, borderWidth: 1, borderColor: "#3C5547" }}
-        >
-          <View style={s.between}>
-            <View style={{ gap: 3 }}>
-              <T size={12} color={muted}>
-                Your slip
-              </T>
-              <T size={20} w={8}>
-                {picks.length} of {filter.count} selected
-              </T>
-            </View>
-            <View style={{ alignItems: "flex-end", flex: 1, gap: 3 }}>
-              <T size={12} color={muted}>
-                Combined odds
-              </T>
-              <Reveal key={String(combined)} kind="pop">
-                <T color={mint} size={22} w={8}>
-                  {full ? combined.toFixed(2) : "—"}
-                </T>
-              </Reveal>
-            </View>
-          </View>
-          <View style={{ flexDirection: "row", gap: 4 }}>
-            {Array.from({ length: filter.count }, (_, i) => (
-              <View
-                key={i}
+      {missing.map(([id, label]) => (
+        <Tap key={id} style={s.box} onPress={() => pinEvent(id)}>
+          <T>{label} · Unavailable, excluded</T>
+          <Note>Tap to remove this event</Note>
+        </Tap>
+      ))}
+      {short && (
+        <View style={s.box}>
+          <T w={8}>{priced ? "Not enough matches" : "No recent prices"}</T>
+          <Note>
+            Found {eligible} of {filter.count} automatic picks. Widen your date
+            or odds range, refresh prices or choose fewer matches.
+          </Note>
+        </View>
+      )}
+      {assessment && (
+        <>
+          <Reveal>
+            <LinearGradient
+              colors={[selectedSurface, panel]}
+              style={{ ...s.box, borderWidth: 1, borderColor: line }}
+            >
+              <View style={s.between}>
+                <View style={{ gap: 3, flex: 1 }}>
+                  <T size={12} color={muted}>
+                    Your slip
+                  </T>
+                  <T size={20} w={8}>
+                    {filter.count
+                      ? picks.length + " of " + filter.count + " selected"
+                      : "Manual picks"}
+                    {pins.length ? " · " + pins.length + " pinned" : ""}
+                  </T>
+                </View>
+                <View style={{ alignItems: "flex-end", flex: 1, gap: 3 }}>
+                  <T size={12} color={muted}>
+                    Combined odds
+                  </T>
+                  <Reveal key={String(combined)} kind="pop">
+                    <T color={mint} size={22} w={8}>
+                      {combined && Number.isFinite(combined)
+                        ? combined >= 1e7
+                          ? combined.toExponential(2)
+                          : combined.toFixed(2)
+                        : "—"}
+                    </T>
+                  </Reveal>
+                </View>
+              </View>
+              <T w={8}>{assessment.verdict}</T>
+              <Note>
+                All {all.length} to land · {pct(assessment.chance)} forecast
+                {assessment.comparison !== undefined
+                  ? " · " + pct(assessment.comparison) + " form model"
+                  : ""}
+                . Assumes independent games.
+              </Note>
+              <Note>
+                Weakest · {assessment.weakest.game.home} v{" "}
+                {assessment.weakest.game.away} · {assessment.weakest.label} (
+                {pct(assessment.weakest.probability)})
+              </Note>
+              {!!assessment.repeated.length && (
+                <Note>
+                  Repeated teams · {assessment.repeated.join(", ")}. Shared form
+                  and availability can link these outcomes.
+                </Note>
+              )}
+              {assessment.disputed.map((p) => (
+                <Note key={p.game.id}>
+                  {p.label} · {pct(p.probability)} forecast vs{" "}
+                  {pct(p.alternative!)} form model
+                </Note>
+              ))}
+              {!!assessment.risky.length && (
+                <Note>
+                  Check{" "}
+                  {assessment.risky
+                    .map(
+                      (p) =>
+                        p.game.home + " v " + p.game.away + " · " + p.decision,
+                    )
+                    .join(", ")}{" "}
+                  before relying on the estimate.
+                </Note>
+              )}
+              {!combined && (
+                <Note>Combined odds unavailable for unpriced events.</Note>
+              )}
+            </LinearGradient>
+          </Reveal>
+        </>
+      )}
+      {pins.map((p, i) => (
+        <Row
+          key={p.game.id}
+          pick={p}
+          index={i}
+          selected
+          toggle={() => pinEvent(p.game.id)}
+          swaps={[]}
+          replace={() => {}}
+        />
+      ))}
+      {!!top.length && (
+        <>
+          <View style={s.row}>
+            {([false, true] as const).map((only) => (
+              <Tap
+                key={String(only)}
+                selected={showSlip === only}
+                onPress={() => {
+                  view(only);
+                  setSwap("");
+                }}
                 style={{
                   flex: 1,
-                  height: 4,
-                  backgroundColor: line,
-                  borderRadius: 4,
+                  alignItems: "center",
+                  paddingVertical: 11,
+                  borderRadius: 24,
+                  backgroundColor: showSlip === only ? white : line,
                 }}
               >
-                {i < picks.length && (
-                  <Reveal
-                    delay={i * 35}
-                    style={{
-                      backgroundColor: mint,
-                      borderRadius: 4,
-                      height: 4,
-                    }}
-                  />
-                )}
-              </View>
+                <T color={showSlip === only ? bg : white} w={7}>
+                  {only ? "My slip (" + all.length + ")" : "Top " + top.length}
+                </T>
+              </Tap>
             ))}
           </View>
-          <Note>
-            Ranked by model probability · {eligible} eligible matches. Open a
-            matchup for details or tap a pick to change it.
-          </Note>
-        </LinearGradient>
-      </Reveal>
-      <View style={s.row}>
-        {([false, true] as const).map((only) => (
-          <Tap
-            key={String(only)}
-            selected={showSlip === only}
-            onPress={() => {
-              view(only);
-              setSwap("");
-            }}
-            style={{
-              flex: 1,
-              alignItems: "center",
-              paddingVertical: 11,
-              borderRadius: 24,
-              backgroundColor: showSlip === only ? white : line,
-            }}
-          >
-            <T color={showSlip === only ? bg : white} w={7}>
-              {only ? "My slip (" + picks.length + ")" : "Top " + top.length}
-            </T>
-          </Tap>
-        ))}
-      </View>
 
-      {showSlip && !picks.length && (
-        <Note>Select picks from the ranked matches to fill your slip.</Note>
+          {showSlip && !all.length && (
+            <Note>Select picks from the ranked matches to fill your slip.</Note>
+          )}
+          {top.map((p, i) => {
+            const active = chosen.includes(p.game.id);
+            if (showSlip ? !active : i >= limit && !active) return null;
+            return (
+              <Row
+                key={p.game.id}
+                pick={p}
+                index={i}
+                selected={active}
+                toggle={() => toggle(p.game.id)}
+                swaps={swap === p.game.id && full ? picks : []}
+                replace={(id) => {
+                  choose(
+                    picks.map((x) =>
+                      x.game.id === id ? p.game.id : x.game.id,
+                    ),
+                  );
+                  setSwap("");
+                }}
+              />
+            );
+          })}
+          {!showSlip && top.length > limit && (
+            <Tap style={s.box} onPress={() => more(limit + 40)}>
+              <T color={mint}>Show more matches</T>
+            </Tap>
+          )}
+          <Note>
+            Oldest price check · {new Date(stamp).toLocaleString()}. Prices can
+            change. Combined odds multiply the selected prices. No wager is
+            placed.
+          </Note>
+        </>
       )}
-      {top.map((p, i) => {
-        const active = chosen.includes(p.game.id);
-        if (showSlip && !active) return null;
-        return (
-          <Row
-            key={p.game.id}
-            pick={p}
-            index={i}
-            selected={active}
-            toggle={() => toggle(p.game.id)}
-            swaps={swap === p.game.id && full ? picks : []}
-            replace={(id) => {
-              choose(
-                picks.map((x) => (x.game.id === id ? p.game.id : x.game.id)),
-              );
-              setSwap("");
-            }}
-          />
-        );
-      })}
-      <Note>
-        Oldest price check · {new Date(stamp).toLocaleString()}. Prices can
-        change. Combined odds multiply the selected prices. No wager is placed.
-      </Note>
     </>
   );
 }
@@ -345,7 +436,25 @@ export default function SlipScreen() {
   return <Slip key={revision} />;
 }
 function Slip() {
-  const { data, status, ready, warning } = useVision();
+  const router = useRouter();
+  const { bg, white, mint, muted, line, amber, s } = useTheme();
+  const [range, setRange] = useState<string[]>([]),
+    [open, show] = useState(false),
+    [major, prioritize] = useState(false);
+  const [now, tick] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => tick(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  const days = Array.from({ length: 21 }, (_, i) => {
+    const d = new Date(now);
+    d.setDate(d.getDate() + i);
+    return localDay(d);
+  });
+  const from = days.includes(range[0]) ? range[0] : days[0],
+    through = range[1] >= from ? range[1] : from;
+  const format = (d: string) => day(d + "T12:00:00");
+  const { data, status, ready, warning, prefs } = useVision();
   const [min, low] = useState("1.50"),
     [max, high] = useState("2.00"),
     [count, setCount] = useState(3);
@@ -392,7 +501,7 @@ function Slip() {
         </View>
         {attempted && !settings && (
           <Reveal>
-            <T color="#FFB69E">
+            <T color={amber}>
               Enter odds from 1.01 to 1000 with up to two decimals. Minimum
               cannot exceed maximum.
             </T>
@@ -404,7 +513,7 @@ function Slip() {
               Matches
             </T>
             <T size={12} color={muted}>
-              One pick per game
+              Automatic picks · one per game
             </T>
           </View>
           <View
@@ -419,7 +528,7 @@ function Slip() {
               .map((step) => (
                 <Tap
                   key={step}
-                  disabled={count + step < 1 || count + step > 10}
+                  disabled={count + step < 1}
                   style={{
                     ...s.circle,
                     width: 38,
@@ -445,7 +554,7 @@ function Slip() {
                   <Reveal
                     key={count}
                     kind="pop"
-                    style={{ width: 32, alignItems: "center" }}
+                    style={{ minWidth: 32, alignItems: "center" }}
                   >
                     <T size={20} w={8}>
                       {count}
@@ -457,12 +566,117 @@ function Slip() {
           </View>
         </View>
         <Tap
+          label="Date range"
+          style={{
+            ...s.between,
+            backgroundColor: bg,
+            borderRadius: 14,
+            padding: 12,
+          }}
+          onPress={() => show(!open)}
+        >
+          <Ionicons name="calendar-outline" size={19} color={mint} />
+          <T style={{ flex: 1 }}>
+            {from === days[0] && through === from
+              ? "Today"
+              : format(from) +
+                (through !== from ? " – " + format(through) : "")}
+          </T>
+          <T color={mint} size={12}>
+            Date range
+          </T>
+        </Tap>
+        {open && (
+          <>
+            <Note>
+              Choose the first and last day. Tap the same day twice for one
+              date.
+            </Note>
+            <ScrollView horizontal contentContainerStyle={{ gap: 6 }}>
+              {days.map((d) => (
+                <Tap
+                  key={d}
+                  label={"Choose " + d}
+                  selected={d >= from && d <= through}
+                  onPress={() => {
+                    reset();
+                    if (range.length === 1 && range[0] <= d) {
+                      setRange([range[0], d]);
+                      show(false);
+                    } else setRange([d]);
+                  }}
+                  style={{
+                    padding: 12,
+                    borderRadius: 16,
+                    backgroundColor: d >= from && d <= through ? mint : line,
+                  }}
+                >
+                  <T color={d >= from && d <= through ? bg : white}>
+                    {format(d)}
+                  </T>
+                </Tap>
+              ))}
+            </ScrollView>
+            <View style={s.between}>
+              <Tap
+                onPress={() => {
+                  setRange([]);
+                  reset();
+                  show(false);
+                }}
+              >
+                <T color={mint}>Today only</T>
+              </Tap>
+              <Tap
+                onPress={() => {
+                  setRange([days[0], days[20]]);
+                  reset();
+                  show(false);
+                }}
+              >
+                <T color={mint}>Next 21 days</T>
+              </Tap>
+            </View>
+          </>
+        )}
+        <Tap
+          selected={major}
+          label="Prioritize major games"
+          style={s.row}
+          onPress={() => {
+            prioritize(!major);
+            reset();
+          }}
+        >
+          <Ionicons
+            name={major ? "checkbox" : "square-outline"}
+            size={22}
+            color={mint}
+          />
+          <T>Prioritize major games and teams</T>
+        </Tap>
+        {major && (
+          <Note>
+            Major tournaments and leading teams first. Reconsider, Wait and
+            Abstain are excluded.
+          </Note>
+        )}
+        <Tap
           label="Build slip"
           disabled={!ready || !!status}
           onPress={() => {
             Keyboard.dismiss();
             attempt(true);
-            if (settings) build({ filter: settings, at: Date.now() });
+            if (settings)
+              build({
+                filter: {
+                  ...settings,
+                  from: range.length ? from : undefined,
+                  through: range.length ? through : undefined,
+                  major,
+                },
+                at: Date.now(),
+              });
           }}
           style={{
             ...s.row,
@@ -509,13 +723,24 @@ function Slip() {
           </Tap>
         </View>
         {!!warning && (
-          <T size={12} color="#FFCE86">
+          <T size={12} color={amber}>
             {warning}
           </T>
         )}
       </View>
+      <Tap onPress={() => router.navigate("/")} style={s.row}>
+        <Ionicons name="add-circle-outline" color={mint} size={22} />
+        <T color={mint}>Find a match to add</T>
+      </Tap>
+      <Note>
+        Pin a specific event from Matches → Markets. Pinned events stay in your
+        slip outside the automatic filters and replace any pick for the same
+        game.
+      </Note>
       {built ? (
         <Results key={built.at} filter={built.filter} />
+      ) : Object.keys(prefs.pinned ?? {}).length ? (
+        <Results filter={{ min: Infinity, max: Infinity, count: 0 }} />
       ) : (
         <Reveal style={s.box}>
           <T size={17} w={8}>
@@ -523,9 +748,9 @@ function Slip() {
           </T>
           <Note>
             Vision checks match results, goal totals and handicaps against your
-            range. Wait and Abstain decisions are excluded. The highest model
-            probability in each match qualifies for the top 10. Your chosen
-            number of matches is selected automatically.
+            range. Wait and Abstain decisions are excluded. For each match, the
+            builder ranks picks by the lower of the main and form estimates when
+            both exist. Reconsider picks come last.
           </Note>
           <Note>
             Prices are snapshots and may change. The slip is a forecast only.

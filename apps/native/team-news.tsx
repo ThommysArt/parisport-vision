@@ -1,9 +1,10 @@
+import { useTheme } from "./theme";
 import { Reveal } from "./motion";
 import { useState } from "react";
 import { View, TextInput } from "react-native";
 import { type Absence, type adjusted, sameName } from "@vision/model/context";
-import { preferences, useVision } from "./data";
-import { s, T, Note, Tap, mint, muted, bg, line, white } from "./ui";
+import { day, preferences, useVision } from "./data";
+import { T, Note, Tap } from "./ui";
 const reasons = [
   "Injury",
   "Suspension",
@@ -18,6 +19,7 @@ export function TeamNews({
   sides: ReturnType<typeof adjusted>["sides"];
   matchKey: string;
 }) {
+  const { bg, white, mint, muted, danger, s } = useTheme();
   const {
     prefs,
     data: { context },
@@ -65,7 +67,7 @@ export function TeamNews({
       </View>
       <Reveal key={side} kind="slide" style={{ gap: 12 }}>
         {!!current.recent.length && (
-          <View style={s.row}>
+          <View style={{ gap: 6 }}>
             <T color={muted} size={12}>
               Latest first
             </T>
@@ -75,14 +77,28 @@ export function TeamNews({
               return (
                 <View
                   key={g.id}
-                  style={{ backgroundColor: bg, borderRadius: 6, padding: 7 }}
+                  style={{
+                    ...s.row,
+                    backgroundColor: bg,
+                    borderRadius: 8,
+                    padding: 9,
+                  }}
                 >
                   <T
                     size={12}
                     w={8}
-                    color={d > 0 ? mint : d < 0 ? "#FF998C" : muted}
+                    color={d > 0 ? mint : d < 0 ? danger : muted}
                   >
                     {d > 0 ? "W" : d < 0 ? "L" : "D"}
+                  </T>
+                  <T size={12} style={{ flex: 1 }}>
+                    {i ? g.home : g.away} · {g.neutral ? "N" : i ? "A" : "H"}
+                  </T>
+                  <T size={12}>
+                    {g.score![i]} – {g.score![1 - i]}
+                  </T>
+                  <T size={11} color={muted}>
+                    {day(g.at)}
                   </T>
                 </View>
               );
@@ -178,7 +194,7 @@ export function TeamNews({
                 key={c.name}
                 onPress={() => save(changes.filter((x) => x !== c))}
               >
-                <T color="#FF998C">Remove override · {c.name}</T>
+                <T color={danger}>Remove override · {c.name}</T>
               </Tap>
             ))}
         </Reveal>
