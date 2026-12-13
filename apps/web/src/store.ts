@@ -198,7 +198,7 @@ export function applyTheme() {
     : "dark";
   const theme = state.appearance === "system" ? system : state.appearance;
   document.documentElement.dataset.theme = theme;
-  document.documentElement.classList.toggle("material", state.material);
+  document.body.classList.toggle("material", state.material);
 }
 if (typeof matchMedia !== "undefined") {
   matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
@@ -364,6 +364,168 @@ export function slipSelection(ranked: ReturnType<typeof rank>, filter: Criteria)
   const picks = top.filter((p) => chosen.includes(p.game.id));
   const full = picks.length >= limit && limit < top.length + 1;
   return { pins, top, limit, automatic, chosen, picks, full };
+}
+
+function rankBuilt(at: number) {
+  const built = state.slip.built;
+  if (!data || !built?.filter) return undefined;
+  return rank(
+    {
+      context: data.context,
+      leagues: data.leagues,
+      checked: data.checked,
+    },
+    data.players,
+    state.changes,
+    { ...built.filter, pinned: state.pinned },
+    at,
+  );
+}
+export function buildSlip() {
+  state.slip.attempted = true;
+  const settings = slipSettings();
+  if (settings) {
+    const { from, through } = slipDays();
+    state.slip.built = {
+      filter: {
+        ...settings,
+        from: state.slip.range.length ? from : undefined,
+        through: state.slip.range.length ? through : undefined,
+        major: state.slip.major,
+      },
+      at: Date.now(),
+    };
+    state.slip.chosen = undefined;
+    state.slip.swap = "";
+    state.slip.showSlip = false;
+    state.slip.limit = 40;
+    state.now = Date.now();
+  }
+  notify();
+}
+export function slipPickDay(day: string) {
+  const range = state.slip.range;
+  if (range.length === 1 && range[0] <= day) {
+    state.slip.range = [range[0], day];
+    state.slip.rangeOpen = false;
+  } else state.slip.range = [day];
+  state.slip.built = undefined;
+  state.slip.chosen = undefined;
+  notify();
+}
+export function slipToday() {
+  state.slip.range = [];
+  state.slip.rangeOpen = false;
+  state.slip.built = undefined;
+  state.slip.chosen = undefined;
+  notify();
+}
+export function slipAll() {
+  const days = scheduleDays();
+  state.slip.range = [days[0], days[days.length - 1]];
+  state.slip.rangeOpen = false;
+  state.slip.built = undefined;
+  state.slip.chosen = undefined;
+  notify();
+}
+export function slipToggleMajor() {
+  state.slip.major = !state.slip.major;
+  state.slip.built = undefined;
+  state.slip.chosen = undefined;
+  notify();
+}
+export function slipShowSlip(show: boolean) {
+  state.slip.showSlip = show;
+  state.slip.swap = "";
+  notify();
+}
+export function slipMore() {
+  state.slip.limit += 40;
+  notify();
+}
+export function slipToggle(id: string) {
+  if (!id || !state.slip.built) return;
+  const ranked = rankBuilt(state.slip.built.at);
+  if (!ranked) return;
+  const top = ranked.top;
+  const limit = Math.min(state.slip.built.filter.count, top.length);
+  const automatic = top.slice(0, limit).map((p) => p.game.id);
+  const chosen = [...(state.slip.chosen ?? automatic)];
+  const picks = top.filter((p) => chosen.includes(p.game.id));
+  const full = picks.length >= limit && limit < top.length + 1;
+  if (chosen.includes(id)) {
+    state.slip.chosen = chosen.filter((x) => x !== id);
+    state.slip.swap = "";
+  } else if (full) {
+    state.slip.swap = state.slip.swap === id ? "" : id;
+  } else {
+    state.slip.chosen = [...chosen, id];
+    state.slip.swap = "";
+  }
+  notify();
+}
+export function slipSwap(id: string, replace: string) {
+  if (!id || !replace || !state.slip.built) return;
+  const ranked = rankBuilt(state.slip.built.at);
+  if (!ranked) return;
+  const limit = Math.min(state.slip.built.filter.count, ranked.top.length);
+  const automatic = ranked.top.slice(0, limit).map((p) => p.game.id);
+  state.slip.chosen = (state.slip.chosen ?? automatic).map((x) =>
+    x === replace ? id : x,
+  );
+  state.slip.swap = "";
+  notify();
+}
+export function selectGame(id: string) {
+  state.selected = id;
+  state.matchTab = 0;
+  state.teamSide = 0;
+  state.openPlayer = "";
+  state.lab = undefined;
+  notify();
+}
+export function setMode(mode: Mode) {
+  state.mode = mode;
+  if (state.mode === "saved") state.day = "all";
+  else if (state.day === "all") state.day = scheduleDays()[0];
+  state.league = "";
+  notify();
+}
+export function openLeague(code: string) {
+  state.league = code;
+  state.mode = "games";
+  state.day = scheduleDays()[0];
+  state.query = "";
+  notify();
+}
+export function setAppearance(mode: Appearance) {
+  state.appearance = mode;
+  savePreferences();
+  applyTheme();
+  notify();
+}
+export function toggleMaterial() {
+  state.material = !state.material;
+  savePreferences();
+  applyTheme();
+  notify();
+}
+export function clearBrowserData() {
+  for (const key of [
+    "pv-favorites",
+    "pv-changes",
+    "pv-pinned",
+    "pv-checked",
+    "pv-appearance",
+    "pv-material",
+  ])
+    localStorage.removeItem(key);
+  location.reload();
+}
+export function slipFilterChanged() {
+  state.slip.built = undefined;
+  state.slip.chosen = undefined;
+  notify();
 }
 export function freshFor(game: EventGame) {
   return (

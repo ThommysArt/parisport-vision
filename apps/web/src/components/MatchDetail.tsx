@@ -1,311 +1,1202 @@
-import { useMemo } from "react";
-import { X, Pin, Star } from "lucide-react";
+import { useEffect } from "react";
+import type { Fixture } from "@vision/model";
+import { scorer } from "@vision/model";
 import type { EventGame } from "@vision/model/feeds";
 import type { Absence } from "@vision/model/context";
-import { projection, momentum } from "@vision/model/context";
-import { simulate } from "@vision/model/specialists";
-import { eventChoices } from "@vision/model/slip";
+import { momentum, projection } from "@vision/model/context";
+import { analogues, simulate } from "@vision/model/specialists";
+import { selection, eventChoices } from "@vision/model/slip";
+import { DAY } from "@vision/model/fit";
 import {
   state,
   getData,
   notify,
-  detailTarget,
   ensureLab,
-  runLab,
   updateLab,
   resetLab,
   pinEvent,
   removeAbsence,
   applyAbsence,
   liveFeed,
+  ensureLive,
+  enrichGame,
   freshFor,
-  leagueName,
-  competitionLabel,
+  toggleFavorite,
   type DetailTarget,
+  type LabParams,
 } from "../store";
-import { cn } from "@/lib/utils";
-import { pct, number, signed, dayLabel, timeLabel, initials, flags } from "../util";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Tabs } from "./ui";
+import { pct, number, signed, dayLabel, timeLabel } from "../util";
+import {
+  Button,
+  Panel,
+  Segmented,
+  Field,
+  Input,
+  Select,
+} from "./ui";
+import {
+  TeamMark,
+  DecisionBadge,
+  ProbabilityStack,
+  ScorelineBar,
+  ResultRow,
+  Stat,
+} from "./bits";
 
-const marketRows = (r: any) => {
-  const m = r?.m;
-  if (!m) return [];
-  const rows: [string, number][] = [
-    ["Home win", m.result[0]],
-    ["Draw", m.result[1]],
-    ["Away win", m.result[2]],
-    ["Over 2.5", m.goals[2]],
-    ["Under 2.5", 1 - m.goals[2]],
-    ["Both teams score", m.both],
-    ["Home clean sheet", m.margin[4] ?? 0],
-    ["Away clean sheet", m.margin[0] ?? 0],
-  ];
-  return rows;
+function targetFixture(target: DetailTarget): Fixture {
+  return target.kind === "game"
+    ? target.game
+    : {
+        league: target.league,
+        home: target.home,
+        away: target.away,
+        neutral: target.neutral,
+        at: "",
+      };
+}
+function matchKey(target: DetailTarget) {
+  const f = targetFixture(target);
+  return target.kind === "game"
+    ? target.game.id
+    : [f.league, f.home, f.away].join("|");
+}
+
+const descriptions: Record<string, string> = {
+  Publish: "The checks found no blocking issue. Outcomes remain uncertain.",
+  Qualify: "Read the caveats before using this forecast.",
+  Wait: "Check again when starting lineups arrive. Excluded from automatic picks.",
+  Reconsider: "Material risk detected. Compare alternative scenarios.",
+  Abstain:
+    "Conflicting or incomplete evidence. Excluded from automatic picks.",
 };
 
-function Bar({ value, className }: { value: number; className?: string }) {
-  return (
-    <div className={cn("h-2 w-full overflow-hidden rounded-full bg-muted", className)}>
-      <div className="h-full bg-primary" style={{ width: `${Math.max(0, Math.min(100, value * 100))}%` }} />
-    </div>
-  );
-}
-function ProbRow({ label, value, accent }: { label: string; value: number; accent?: boolean }) {
-  return (
-    <div className="grid grid-cols-[1fr_auto] items-center gap-3 text-sm">
-      <span className="truncate">{label}</span>
-      <span className={cn("w-12 text-right font-medium tabular-nums", accent && "text-primary")}>{pct(value)}</span>
-      <Bar value={value} className="col-span-2" />
-    </div>
-  );
-}
-function TeamMark({ name, size = "md" }: { name: string; size?: "sm" | "md" }) {
-  return (
-    <div className={cn("grid shrink-0 place-items-center rounded-2xl bg-primary/10 font-semibold text-primary", size === "sm" ? "h-9 w-9 text-xs" : "h-12 w-12 text-sm")}>
-      {initials(name)}
-    </div>
-  );
-}
-function WarningList({ warnings }: { warnings: any[] }) {
-  if (!warnings?.length) return <p className="text-sm text-muted-foreground">No warnings.</p>;
-  return (
-    <div className="space-y-2">
-      {warnings.map((w, i) => (
-        <div key={i} className="rounded-2xl border p-3">
-          <div className="flex items-center gap-2">
-            <Badge className={cn(w.level === "High" && "border-destructive/40 text-destructive", w.level === "Watch" && "border-amber-500/40 text-amber-600 dark:text-amber-400", w.level === "Info" && "border-border text-muted-foreground")}>{w.level}</Badge>
-            <span className="font-medium">{w.title}</span>
-          </div>
-          <p className="mt-1 text-sm text-muted-foreground">{w.detail}</p>
-        </div>
-      ))}
-    </div>
-  );
-}
-function TeamNews({ team, changesKey }: { team: string; changesKey: string }) {
-  const data = getData();
-  const overrides = state.changes[changesKey] ?? [];
-  const squads = data?.context.squads[team] ?? [];
-  const kick = Date.now();
-  const listed = squads.filter((p) => {
-    const days = p.date ? (kick - Date.parse(p.date)) / 86400000 : 99;
-    return days >= 0 && days < 10 && (p.risk || p.impact > 0.05 || p.form > 2);
-  });
-  const add = (p: any) => {
-    applyAbsence(changesKey, { team, name: p.name, reason: p.news || "Availability uncertain", available: false, defender: p.attack === false });
-    notify();
-  };
-  return (
-    <div className="space-y-2">
-      <h4 className="text-sm font-semibold">{team} · team news</h4>
-      {listed.length === 0 && <p className="text-sm text-muted-foreground">No recent availability signals.</p>}
-      {listed.map((p) => (
-        <div key={p.name} className="flex items-center justify-between gap-3 rounded-2xl border p-3">
-          <div className="min-w-0">
-            <div className="truncate text-sm font-medium">{p.name}</div>
-            <div className="truncate text-xs text-muted-foreground">{p.news || "Availability uncertain"}{p.risk ? ` · risk ${pct(p.risk)}` : ""}</div>
-          </div>
-          <Button size="sm" variant="outline" onClick={() => add(p)}>Mark out</Button>
-        </div>
-      ))}
-      {overrides.length > 0 && (
-        <div className="space-y-2 pt-2">
-          <h5 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Manual overrides</h5>
-          {overrides.map((c, i) => (
-            <div key={i} className="flex items-center justify-between gap-3 rounded-2xl border border-primary/30 p-3">
-              <div className="min-w-0 text-sm">
-                <span className="font-medium">{c.name}</span>
-                <span className="text-muted-foreground"> · {c.reason}</span>
-              </div>
-              <Button size="sm" variant="ghost" onClick={() => removeAbsence(changesKey, i)}>Remove</Button>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
 function Review({ target }: { target: DetailTarget }) {
-  const r = target.forecast as any;
-  const data = getData();
-  const match = target.kind === "game" ? target.game : { league: target.league, home: target.home, away: target.away, neutral: target.neutral, at: new Date(state.now).toISOString() } as any;
-  const comparison = r.m && r.challenger ? r.m.result.map((p: number, i: number) => ({ i, a: p, b: r.challenger.result[i], d: p - r.challenger.result[i] })) : [];
-  return (
-    <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Card className="p-4"><div className="text-xs text-muted-foreground">Decision</div><div className="mt-1 text-lg font-semibold">{r.decision ?? "—"}</div></Card>
-        <Card className="p-4"><div className="text-xs text-muted-foreground">Risk</div><div className="mt-1 text-lg font-semibold">{r.risk == null ? "—" : pct(r.risk)}</div></Card>
-        <Card className="p-4"><div className="text-xs text-muted-foreground">Trees / expert</div><div className="mt-1 text-lg font-semibold">{r.useTrees ? "Trees" : r.ratingsOnly ? "Ratings" : "Blend"}{r.expert ? ` · ${pct(r.expert.risk ?? 0)}` : ""}</div></Card>
+  const r = target.forecast;
+  const warnings = r.warnings.length ? (
+    r.warnings.map((w, i) => (
+      <div key={i} className={`warning ${w.level.toLowerCase()}`}>
+        <strong>{w.title}</strong>
+        <span>{w.detail}</span>
+        <span className="subtle">
+          {w.market} · {w.level}
+        </span>
       </div>
-      <Card><CardHeader><CardTitle>Warnings</CardTitle></CardHeader><CardContent><WarningList warnings={r.warnings} /></CardContent></Card>
-      {comparison.length > 0 && (
-        <Card><CardHeader><CardTitle>Model comparison</CardTitle></CardHeader><CardContent className="space-y-2">
-          {comparison.map((c: any) => <ProbRow key={c.i} label={["Home", "Draw", "Away"][c.i]} value={c.a} accent={Math.abs(c.d) < 0.03} />)}
-          <p className="text-xs text-muted-foreground">Challenger: {comparison.map((c: any) => pct(c.b)).join(" · ")}</p>
-        </CardContent></Card>
-      )}
-      {r.standings && (
-        <Card><CardHeader><CardTitle>Standings sensitivity</CardTitle></CardHeader><CardContent className="space-y-2 text-sm">
-          {Object.entries(r.standings).slice(0, 4).map(([team, v]: any) => <div key={team} className="flex justify-between"><span>{team}</span><span className="text-muted-foreground">{String(v)}</span></div>)}
-        </CardContent></Card>
-      )}
-      {r.reports?.length > 0 && (
-        <Card><CardHeader><CardTitle>Press</CardTitle></CardHeader><CardContent className="space-y-2">
-          {r.reports.slice(0, 5).map((p: any, i: number) => <div key={i} className="text-sm"><span className="font-medium">{p.team ?? p.name ?? ""}</span> <span className="text-muted-foreground">{p.title ?? p.summary ?? ""}</span></div>)}
-        </CardContent></Card>
-      )}
-    </div>
+    ))
+  ) : (
+    <p className="subtle">No material warnings. This is not a guarantee.</p>
   );
-}
-function Teams({ target }: { target: DetailTarget }) {
-  const r = target.forecast as any;
-  const data = getData();
-  const key = target.kind === "game" ? target.game.id : [target.league, target.home, target.away].join("|");
+  const rows: [string, number[] | undefined][] = [
+    ["Team ratings", r.base.result],
+    ["Form & strength", r.challenger?.result],
+    ["Boosted trees", r.trees?.result],
+    ["With context", r.m.result],
+  ];
   return (
-    <div className="space-y-4">
-      {r.sides?.map((s: any, i: number) => {
-        const team = s.team;
-        const profile = s.profile ?? data?.context.profiles[team];
-        const p = profile as any;
-        return (
-          <Card key={team}>
-            <CardHeader className="flex-row items-center gap-3"><TeamMark name={team} /><div><CardTitle>{team}</CardTitle><div className="text-sm text-muted-foreground">{p?.formation ?? "—"}{p?.possession != null ? ` · poss ${pct(p.possession)}` : ""}</div></div></CardHeader>
-            <CardContent className="space-y-3">
-              {s.out?.length > 0 && <div><div className="text-xs font-semibold uppercase text-muted-foreground">Unavailable</div><div className="mt-1 flex flex-wrap gap-1">{s.out.map((n: string) => <Badge key={n} className="border-destructive/30 text-destructive">{n}</Badge>)}</div></div>}
-              {s.signals?.length > 0 && <div><div className="text-xs font-semibold uppercase text-muted-foreground">Signals</div><div className="mt-1 space-y-1">{s.signals.slice(0, 6).map((sig: any, j: number) => <div key={j} className="text-sm"><span className="font-medium">{sig.label}</span> <span className="text-muted-foreground">{sig.detail}</span></div>)}</div></div>}
-              {s.candidates?.length > 0 && <div><div className="text-xs font-semibold uppercase text-muted-foreground">Scoring candidates</div><div className="mt-1 space-y-1">{s.candidates.slice(0, 5).map((c: any) => <div key={c.name} className="flex justify-between text-sm"><span>{c.name}</span><span className="text-muted-foreground">{c.goals}g · {pct(c.share)}</span></div>)}</div></div>}
-              <TeamNews team={team} changesKey={key} />
-            </CardContent>
-          </Card>
-        );
-      })}
-    </div>
-  );
-}
-function Simulate({ target }: { target: DetailTarget }) {
-  const data = getData();
-  const r = target.forecast as any;
-  const match = target.kind === "game" ? target.game : { league: target.league, home: target.home, away: target.away, neutral: target.neutral, at: new Date(state.now).toISOString() } as any;
-  const rates: [number, number] = [r.m?.home ?? 1.3, r.m?.away ?? 1.1];
-  const fatigue: [number, number] = r.fatigue ?? [0, 0];
-  const projected = useMemo(() => (data ? projection(match, data.context, rates) : undefined), [data, match.league, match.home, match.away, match.at]);
-  const sim = useMemo(() => {
-    if (!projected) return undefined;
-    return simulate(rates, 20000, 0, [0, 0], fatigue, 0, [0, 0], 424242, projected);
-  }, [projected, rates[0], rates[1]]);
-  const lab = state.lab;
-  const p = lab?.params;
-  return (
-    <div className="space-y-4">
-      {sim && (
-        <Card><CardHeader><CardTitle>Projected 15-minute windows</CardTitle></CardHeader><CardContent className="space-y-3">
-          <div className="grid grid-cols-7 gap-2 text-center text-xs text-muted-foreground">
-            {["0–15", "15–30", "30–45", "45–60", "60–75", "75–90"].map((l) => <div key={l}>{l}</div>)}
-            <div>Pressure</div>
+    <>
+      <Panel>
+        <div className="between" style={{ marginBottom: 14 }}>
+          <div>
+            <p className="eyebrow">Specialist review</p>
+            <h2 style={{ margin: 0 }}>{r.decision}</h2>
           </div>
-          {sim.windows.map((w, i) => (
-            <div key={i} className="grid grid-cols-7 items-center gap-2 text-sm">
-              <div className="text-primary">{pct(w[0])}</div>
-              <div className="text-muted-foreground">{pct(w[1])}</div>
-              <div className="text-destructive">{pct(w[2])}</div>
-              <div className="col-span-3 h-2 rounded-full bg-muted"><div className="h-full rounded-full bg-primary/60" style={{ width: `${Math.abs(sim.pressure[i] ?? 0) * 100}%` }} /></div>
-              <div className="text-right text-xs text-muted-foreground">{signed(sim.pressure[i] ?? 0)}</div>
+          <DecisionBadge decision={r.decision} warnings={r.warnings} />
+        </div>
+        <p className="subtle">{descriptions[r.decision] ?? ""}</p>
+        <div style={{ display: "grid", gap: 8 }}>{warnings}</div>
+      </Panel>
+      <Panel>
+        <h2>Forecasts</h2>
+        {rows
+          .filter(([, p]) => p)
+          .map(([label, p]) => (
+            <ResultRow key={label} label={label} p={p!} />
+          ))}
+        {r.ratingsOnly ? (
+          <p className="note">
+            National teams use ratings with context. Form is an independent
+            check.
+          </p>
+        ) : null}
+        {r.trees ? (
+          <p className="note">
+            {r.useTrees
+              ? "International clubs use boosted trees with context. The other models provide independent checks."
+              : "Boosted trees compare patterns across competitions. This model is being evaluated separately here."}
+          </p>
+        ) : null}
+        {r.risk !== undefined ? (
+          <p className="note">
+            Estimated risk that the form model’s favored side fails to win ·{" "}
+            {pct(r.risk)}. Experimental, learned from earlier matches.
+          </p>
+        ) : null}
+      </Panel>
+      {r.reports.length ? (
+        <Panel>
+          <h2>Club news</h2>
+          <p className="note">
+            Recent ESPN reports tagged to either team. Headlines can include
+            speculation. They have no direct effect on probabilities.
+          </p>
+          {r.reports.map((item, i) => (
+            <a
+              key={i}
+              className="news-link"
+              href={item.url}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <span className="subtle">
+                {dayLabel(item.published)} · {item.topic}
+              </span>
+              <strong>{item.title} ↗</strong>
+            </a>
+          ))}
+        </Panel>
+      ) : null}
+      {r.venue ? (
+        <Panel>
+          <h2>{r.venue.city}</h2>
+          {r.venue.distance !== undefined ? (
+            <p className="note">
+              Approx. {r.venue.distance.toLocaleString()} km from the away
+              team’s usual home city. Actual travel can differ.
+            </p>
+          ) : null}
+          <p className="note">
+            {r.weather
+              ? `Kickoff forecast · ${r.weather.temp} °C · ${r.weather.rain} mm rain · ${r.weather.wind} km/h wind · Open-Meteo`
+              : "Kickoff weather unavailable"}
+          </p>
+        </Panel>
+      ) : null}
+    </>
+  );
+}
+
+function Attack({ target }: { target: DetailTarget }) {
+  const data = getData();
+  const fixture = targetFixture(target);
+  const game = target.kind === "game" ? target.game : undefined;
+  useEffect(() => {
+    if (game) {
+      ensureLive(game);
+      enrichGame(game);
+    }
+  }, [game?.id]);
+  if (!data) return null;
+  const r = target.forecast;
+  const rates = [r.m.home, r.m.away];
+  const league = data.leagues[fixture.league];
+  const projectionByTeam = projection(
+    fixture,
+    data.context,
+    rates,
+    league?.firstHalf ?? 0.45,
+  );
+  const feed = game ? liveFeed(game)?.feed : undefined;
+  const feedError = game ? liveFeed(game)?.error : false;
+  const played =
+    feed?.state === "post" ? 90 : feed?.state === "in" ? feed.minute : 0;
+  const observed = momentum(feed?.plays ?? []);
+  const pulse = feed ? Math.tanh((observed[played - 1] ?? 0) / 6) : 0;
+  const simulation =
+    played < 90
+      ? simulate(
+          rates,
+          2000,
+          played,
+          feed?.score ?? [0, 0],
+          r.fatigue,
+          pulse,
+          feed?.dismissals ?? [0, 0],
+          71921,
+          projectionByTeam,
+        )
+      : undefined;
+  const projected = Array.from(
+    { length: 90 },
+    (_, i) => simulation?.pressure[Math.floor(i / 5)] ?? 0,
+  );
+  const peak = Math.max(6, ...observed.map(Math.abs));
+  const goals = feed?.plays.filter((p) => p.goal) ?? [];
+  const live = played > 0 && !!feed?.plays.length;
+  const columns = Array.from({ length: 90 }, (_, i) => {
+    const actual = i < played;
+    const value = actual ? observed[i] / peak : projected[i];
+    const h = Math.abs(value) * 51;
+    const cls = value >= 0 ? "mh" : "ma";
+    const pos = value >= 0 ? "bottom:50%" : "top:50%";
+    return (
+      <i
+        key={i}
+        className={`${cls} ${actual ? "actual" : "projected"}`}
+        style={{
+          [pos.split(":")[0]]: "50%",
+          height: h.toFixed(1) + "px",
+        }}
+      />
+    );
+  });
+  const windows = simulation
+    ? simulation.windows
+        .map((w, i) => ({ w, i }))
+        .filter(({ i }) => played < (i + 1) * 15)
+        .map(({ w, i }) => (
+          <div className="window-row" key={i}>
+            <span>
+              {Math.max(played, i * 15)}–{(i + 1) * 15}′
+            </span>
+            {w.map((v, j) => (
+              <span className="window-cell" key={j}>
+                <strong>{pct(v)}</strong>
+                <i
+                  style={{
+                    width: (v * 100).toFixed(1) + "%",
+                    background: ["var(--mint)", "var(--muted)", "var(--other)"][j],
+                  }}
+                />
+              </span>
+            ))}
+          </div>
+        ))
+    : null;
+  const reportRows: [string, number[]][] = [
+    ["Projected goals", rates],
+    [
+      "First half",
+      projectionByTeam.map((values) =>
+        values.slice(0, 9).reduce((a, b) => a + b, 0),
+      ),
+    ],
+    [
+      "Second half",
+      projectionByTeam.map((values) =>
+        values.slice(9).reduce((a, b) => a + b, 0),
+      ),
+    ],
+  ];
+  return (
+    <>
+      <Panel>
+        <div className="between">
+          <div>
+            <p className="eyebrow">Game momentum</p>
+            <h2 style={{ margin: 0 }}>
+              {live ? (feed?.state === "post" ? "Full time" : feed?.clock || played + "′") : "Projection"}
+            </h2>
+          </div>
+          {feed && feed.state !== "pre" ? (
+            <strong>{feed.score.join(" – ")}</strong>
+          ) : null}
+        </div>
+        <div className="between">
+          <strong className="mint">{fixture.home}</strong>
+          <strong className="other">{fixture.away}</strong>
+        </div>
+        {feed?.dismissals.some(Boolean) ? (
+          <p className="note danger">Red cards · {feed.dismissals.join(" – ")}</p>
+        ) : null}
+        {simulation && feed?.state === "in" ? (
+          <p className="note mint">
+            Live 1X2 · {simulation.results.map(pct).join("  /  ")} · 2,000
+            scenarios from the current score, clock and pressure.
+          </p>
+        ) : null}
+        <div className="momentum" aria-label="Observed and projected momentum">
+          {columns}
+          {played > 0 && played < 90 ? (
+            <i
+              className="momentum-now"
+              style={{ left: ((played / 90) * 100).toFixed(2) + "%" }}
+            />
+          ) : null}
+          {goals.map((p, i) => (
+            <i
+              key={i}
+              className={`momentum-goal ${p.side ? "away" : "home"}`}
+              style={{ left: Math.min(98, (p.minute / 90) * 100).toFixed(2) + "%" }}
+              title={`${p.player} ${p.minute}′`}
+            />
+          ))}
+        </div>
+        <div className="momentum-labels">
+          {["0′", "15′", "30′", "HT", "60′", "75′", "90′"].map((l) => (
+            <span key={l}>{l}</span>
+          ))}
+        </div>
+        {feedError ? (
+          <p className="note warn">
+            Live update unavailable.{" "}
+            {feed ? "Showing last known events." : "No live events shown."}
+          </p>
+        ) : null}
+        {live ? (
+          <p className="note">
+            Solid bars show five-minute pressure from ESPN shots, corners and
+            goals. Dots mark reported goals.{" "}
+            {played < 90
+              ? "The vertical line marks the latest minute. Updates every minute."
+              : ""}
+          </p>
+        ) : null}
+        {live && feed?.plays.every((p) => p.goal) ? (
+          <p className="note">
+            Only goals reported so far. Other attacking events may be missing.
+          </p>
+        ) : null}
+        {played > 0 && !live ? (
+          <p className="note">Event coverage unavailable for elapsed minutes.</p>
+        ) : null}
+        {played < 90 ? (
+          <p className="note">
+            Muted bars project the stronger attack in each five-minute period
+            across simulated paths. The score, cards, fatigue and recent
+            pressure shift the balance. These bars show relative scoring
+            intensity, not a prediction of each attack.
+          </p>
+        ) : null}
+      </Panel>
+      {simulation ? (
+        <Panel>
+          <h2>Scoring windows</h2>
+          <p className="note">
+            2,000 paths using team timing, score changes, fatigue and cards.
+            Each side can score in the same window.
+          </p>
+          <div className="window-head">
+            <span>Minute</span>
+            <span>Home</span>
+            <span>No goal</span>
+            <span>Away</span>
+          </div>
+          {windows}
+        </Panel>
+      ) : null}
+      <Panel>
+        <h2>Attacking report</h2>
+        {reportRows.map(([label, values]) => (
+          <div className="attack-row" key={label}>
+            <strong className="mint">{values[0].toFixed(2)}</strong>
+            <span>{label}</span>
+            <strong className="other">{values[1].toFixed(2)}</strong>
+            <div className="attack-bar">
+              <i className="mint" style={{ flex: values[0] }} />
+              <i className="other" style={{ flex: values[1] }} />
+            </div>
+          </div>
+        ))}
+        <p className="note">
+          Experimental · {data.context.profiles[fixture.home]?.games || 0}{" "}
+          home-team and {data.context.profiles[fixture.away]?.games || 0}{" "}
+          away-team samples through {data.context.profileDate}. Sparse coverage
+          leans on league averages.
+        </p>
+      </Panel>
+    </>
+  );
+}
+
+const absenceReasons = [
+  "Injury",
+  "Suspension",
+  "International duty",
+  "Other absence",
+  "Available",
+];
+
+function TeamNews({ sides, changesKey }: { sides: DetailTarget["forecast"]["sides"]; changesKey: string }) {
+  const changes = state.changes[changesKey] ?? [];
+  return (
+    <Panel>
+      <h2>Team news & manual edits</h2>
+      <p className="note">
+        Context adjustments are estimates. FPL covers the Premier League.
+        Transfermarkt reports cover other leagues. News may be incomplete or
+        change before kickoff.
+      </p>
+      <form
+        className="absence-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          const data = new FormData(form);
+          const name = String(data.get("name") ?? "").trim();
+          if (!name) return;
+          const reason = String(data.get("reason") ?? "Manual update");
+          const absence: Absence = {
+            team: String(data.get("team") ?? ""),
+            name,
+            reason,
+            defender: data.get("defender") === "on",
+            available: reason === "Available",
+          };
+          applyAbsence(changesKey, absence);
+          form.reset();
+        }}
+      >
+        <Field label="Team">
+          <Select name="team" defaultValue={sides[0]?.team}>
+            {sides.map((s) => (
+              <option key={s.team} value={s.team}>
+                {s.team}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Player">
+          <Input name="name" type="text" placeholder="Player name" required />
+        </Field>
+        <Field label="Reason">
+          <Select name="reason" defaultValue={absenceReasons[0]}>
+            {absenceReasons.map((reason) => (
+              <option key={reason}>{reason}</option>
+            ))}
+          </Select>
+        </Field>
+        <label className="check wide">
+          <input name="defender" type="checkbox" /> Defender or goalkeeper
+        </label>
+        <Button type="submit" variant="primary" wide>
+          Apply to forecast
+        </Button>
+      </form>
+      {changes.length ? (
+        <div className="chip-list">
+          {changes.map((c, i) => (
+            <span className="chip" key={i}>
+              {c.name} · {c.team} · {c.available ? "available" : "out"}
+              <button
+                type="button"
+                aria-label={`Remove ${c.name}`}
+                onClick={() => removeAbsence(changesKey, i)}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : null}
+    </Panel>
+  );
+}
+
+function Teams({ target }: { target: DetailTarget }) {
+  const r = target.forecast;
+  const f = targetFixture(target);
+  const i = state.teamSide;
+  const form = r.expert?.teams[i];
+  const profile = r.profiles[i];
+  const xi = r.xi[i];
+  const standings = r.standings?.[i];
+  const recentRows = form
+    ? form.recent.map(([d, x, y, q, against, real, known], k) => {
+        const opp = form.opponents[k];
+        return (
+          <div className="form-row" key={k}>
+            <span
+              className={`form-score ${x > y ? "win" : x < y ? "loss" : ""}`}
+            >
+              {x} – {y}
+            </span>
+            <span className="form-op">
+              <strong>{opp?.name ?? ""}</strong>
+              <em>
+                {opp?.venue ?? ""} ·{" "}
+                {dayLabel(
+                  new Date(d * DAY + 12 * 3600000).toISOString(),
+                )}
+              </em>
+            </span>
+            <span className="subtle">
+              {known
+                ? (real ? "xG " : "Proxy ") +
+                  q.toFixed(2) +
+                  " – " +
+                  against.toFixed(2)
+                : "No chance data"}
+            </span>
+          </div>
+        );
+      })
+    : null;
+  const tactical = profile ? (
+    <Panel>
+      <h2>Tactical profile</h2>
+      <p className="note">
+        {profile.matches} sampled games through {profile.last} · last shape{" "}
+        {profile.formation || "unknown"}
+      </p>
+      {(
+        [
+          ["Possession", profile.possession],
+          ["Shots", profile.shots],
+          ["Long balls", profile.direct],
+          ["Crosses", profile.crosses],
+          ["Corners", profile.corners],
+          ["Saves", profile.saves],
+          ["XI changes", profile.rotation],
+        ] as const
+      ).map(([label, v]) => (
+        <Stat
+          key={label}
+          label={label}
+          value={
+            v == null
+              ? "—"
+              : v.toFixed(1) + (label === "Possession" ? "%" : "")
+          }
+        />
+      ))}
+      {profile.coach ? (
+        <p className="note">
+          Manager on {profile.coach.date} · {profile.coach.name}. Historical
+          record only.
+        </p>
+      ) : null}
+    </Panel>
+  ) : null;
+  const standingsPanel = standings ? (
+    <Panel>
+      <h2>Points scenarios</h2>
+      <p className="note">
+        {standings.points} points from {standings.played} matches. Points rank
+        with every other team held fixed.
+      </p>
+      <div className="standings">
+        {["Current", "Draw", "Win"].map((k, j) => (
+          <div key={k}>
+            <span className="subtle">{k}</span>
+            <strong>
+              #{[standings.rank, standings.drawRank, standings.winRank][j]}
+            </strong>
+          </div>
+        ))}
+      </div>
+      <p className="note">
+        Calculated from results. Excludes deductions, tiebreakers and
+        split-stage rules.
+      </p>
+    </Panel>
+  ) : null;
+  const xiRows = xi.map((p) => {
+    const open = state.openPlayer === p.name;
+    return (
+      <div className="xi" key={p.name}>
+        <button
+          className="xi-row"
+          onClick={() => {
+            state.openPlayer = open ? "" : p.name;
+            notify();
+          }}
+        >
+          <span className="pos">{p.position}</span>
+          <span className="xi-name">{p.name}</span>
+          <span className="subtle">
+            {targetFixture(target).lineups ? "XI" : pct(p.chance)}
+          </span>
+          <span>{open ? "▾" : "▸"}</span>
+        </button>
+        {open ? (
+          <div className="xi-detail">
+            <p className="note">
+              {p.games} appearances · {p.starts} starts · {p.minutes}{" "}
+              estimated minutes · {p.goals} goals · {p.assists} assists ·{" "}
+              {p.shots} shots
+            </p>
+            {p.links?.length ? (
+              <p className="note">
+                Frequent co-starters · {p.links.join(", ")}
+              </p>
+            ) : null}
+            {p.career ? (
+              <p className="note">
+                Historical sample since 2016 · {p.career[0]} appearances,{" "}
+                {p.career[1]} goals and {p.career[2]} assists. May overlap the
+                recent sample.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    );
+  });
+  return (
+    <>
+      <Segmented
+        className="team-seg"
+        labels={[f.home, f.away]}
+        value={i}
+        onChange={(n) => {
+          state.teamSide = n;
+          state.openPlayer = "";
+          notify();
+        }}
+      />
+      {form ? (
+        <Panel>
+          <h2>Recent form</h2>
+          <div className="form-chips">
+            {form.recent.slice(0, 5).map(([, x, y], k) => (
+              <span
+                key={k}
+                className={`form-chip ${x > y ? "win" : x < y ? "loss" : ""}`}
+              >
+                {x > y ? "W" : x < y ? "L" : "D"}
+              </span>
+            ))}
+          </div>
+          <p className="note">
+            H home · A away · N neutral. Newest first · {form.played} matches in
+            this competition pool.
+          </p>
+          {recentRows}
+        </Panel>
+      ) : null}
+      {standingsPanel}
+      {tactical}
+      <Panel>
+        <h2>
+          {targetFixture(target).lineups
+            ? "Confirmed XI"
+            : "Projected starters"}
+        </h2>
+        <p className="note">
+          {!xi.length
+            ? "No current lineup evidence."
+            : targetFixture(target).lineups
+              ? "Official team sheet from the match feed."
+              : "Weighted recent starts, positions and availability. Tap a player to inspect their record."}
+        </p>
+        {xiRows}
+      </Panel>
+      <TeamNews sides={r.sides} changesKey={matchKey(target)} />
+    </>
+  );
+}
+
+function Lab({ target }: { target: DetailTarget }) {
+  const data = getData();
+  useEffect(() => {
+    ensureLab(target);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const f = targetFixture(target);
+  const lab = state.lab;
+  if (!data || !lab) return null;
+  const p = lab.params;
+  const before = Math.floor((Date.parse(f.at) || Date.now()) / DAY);
+  const similar = analogues(target.forecast.expert, before);
+  const result = lab.result;
+  const setParam = (patch: Partial<LabParams>) => updateLab(patch);
+  const setMinute = (minute: number) =>
+    updateLab({
+      minute,
+      ...(minute === 0 ? { score: [0, 0] as [number, number] } : {}),
+    });
+  const step = (delta: number) =>
+    setMinute(Math.max(0, Math.min(90, p.minute + delta)));
+  const scoreStep = (side: number, delta: number) => {
+    const score: [number, number] = [...p.score];
+    score[side] = Math.max(0, Math.min(10, score[side] + delta));
+    updateLab({ score });
+  };
+  const paceStep = (side: number, value: number) =>
+    updateLab({
+      pace: p.pace.map((v, i) => (i === side ? value : v)) as [number, number],
+    });
+  const minuteButtons: [string, number][] = [
+    ["Kickoff", 0],
+    ["30′", 30],
+    ["HT", 45],
+    ["60′", 60],
+    ["75′", 75],
+  ];
+  return (
+    <>
+      <Panel>
+        <h2>What if?</h2>
+        <p className="note">
+          Set the score and minute. Each simulated path adapts to the score,
+          clock, dismissals, substitutions and fatigue. This scenario stays
+          separate from the published forecast.
+        </p>
+        <Segmented
+          labels={minuteButtons.map(([label]) => label)}
+          value={minuteButtons.findIndex(([, v]) => v === p.minute)}
+          onChange={(i) => setMinute(minuteButtons[i][1])}
+        />
+        <div className="between">
+          <Button
+            variant="icon"
+            disabled={p.minute <= 0}
+            onClick={() => step(-1)}
+          >
+            −
+          </Button>
+          <strong>Minute {p.minute}′</strong>
+          <Button
+            variant="icon"
+            disabled={p.minute >= 90}
+            onClick={() => step(1)}
+          >
+            +
+          </Button>
+        </div>
+        {[f.home, f.away].map((team, i) => (
+          <div className="score-edit" key={team}>
+            <span>{team}</span>
+            <Button
+              variant="icon"
+              disabled={p.minute === 0 || p.score[i] <= 0}
+              onClick={() => scoreStep(i, -1)}
+            >
+              −
+            </Button>
+            <strong>{p.score[i]}</strong>
+            <Button
+              variant="icon"
+              disabled={p.minute === 0 || p.score[i] >= 10}
+              onClick={() => scoreStep(i, 1)}
+            >
+              +
+            </Button>
+          </div>
+        ))}
+        <p className="subtle">Starting red-card scenario</p>
+        <Segmented
+          labels={["None", "Home red", "Away red"]}
+          value={p.red}
+          onChange={(v) => setParam({ red: v })}
+        />
+        <p className="subtle">Immediate pressure</p>
+        <Segmented
+          labels={["Home", "Balanced", "Away"]}
+          value={p.pulse}
+          onChange={(v) => setParam({ pulse: v })}
+        />
+        {[f.home, f.away].map((team, i) => (
+          <div key={team}>
+            <p className="subtle">{team} · scoring rate</p>
+            <div className="lab-pair">
+              <Segmented
+                labels={["−25%", "Model", "+25%"]}
+                value={p.pace[i]}
+                onChange={(v) => paceStep(i, v)}
+              />
+            </div>
+          </div>
+        ))}
+        <p className="subtle">Late fatigue · both teams</p>
+        <Segmented
+          labels={["Fresh", "Forecast", "Heavy"]}
+          value={p.load}
+          onChange={(v) => setParam({ load: v })}
+        />
+        <Button onClick={resetLab}>Reset scenario</Button>
+        <p className="subtle">Simulation runs</p>
+        <Segmented
+          labels={["2k", "10k", "50k", "100k"]}
+          value={p.depth}
+          onChange={(v) => setParam({ depth: v })}
+        />
+        {result ? (
+          <>
+            <ResultRow label="1  /  X  /  2" p={result.results} />
+            <ResultRow label="Next · 1 / none / 2" p={result.first} />
+            <p className="note">
+              Over 2.5 · {pct(result.over)} Both score · {pct(result.both)}
+            </p>
+            <p className="note">
+              Win after trailing from this point · home{" "}
+              {pct(result.comeBack[0])}, away {pct(result.comeBack[1])}
+            </p>
+          </>
+        ) : (
+          <p className="note">
+            {lab.pending
+              ? "Simulating…"
+              : "Run the scenario to see conditional probabilities."}
+          </p>
+        )}
+      </Panel>
+      {similar.length ? (
+        <Panel>
+          <h2>Similar situations</h2>
+          <p className="note">
+            Closest historical matchups by pre-match strength, form, recovery
+            and venue. Results are shown for context.
+          </p>
+          {similar.map((s, i) => (
+            <div className="between" key={i}>
+              <span>
+                <strong>
+                  {s.home} v {s.away}
+                </strong>
+                <br />
+                <span className="subtle">
+                  {s.day * DAY
+                    ? new Date(s.day * DAY).toISOString().slice(0, 10)
+                    : ""}
+                </span>
+              </span>
+              <strong className="mint">{s.score.join(" – ")}</strong>
             </div>
           ))}
-          <div className="grid grid-cols-3 gap-2 pt-2 text-sm">
-            <div className="rounded-2xl bg-muted p-3"><div className="text-xs text-muted-foreground">Home</div><div className="font-semibold">{pct(sim.results[0])}</div></div>
-            <div className="rounded-2xl bg-muted p-3"><div className="text-xs text-muted-foreground">Draw</div><div className="font-semibold">{pct(sim.results[1])}</div></div>
-            <div className="rounded-2xl bg-muted p-3"><div className="text-xs text-muted-foreground">Away</div><div className="font-semibold">{pct(sim.results[2])}</div></div>
-          </div>
-        </CardContent></Card>
-      )}
-      <Card><CardHeader><CardTitle>Scenario lab</CardTitle></CardHeader><CardContent className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="space-y-1 text-sm"><span>Minute {p?.minute ?? 0}</span><input type="range" min={0} max={90} step={5} value={p?.minute ?? 0} onChange={(e) => updateLab({ minute: Number(e.target.value) })} className="w-full" /></label>
-          <label className="space-y-1 text-sm"><span>Home goals {p?.score?.[0] ?? 0}</span><input type="range" min={0} max={5} value={p?.score?.[0] ?? 0} onChange={(e) => updateLab({ score: [Number(e.target.value), p?.score?.[1] ?? 0] })} className="w-full" /></label>
-          <label className="space-y-1 text-sm"><span>Away goals {p?.score?.[1] ?? 0}</span><input type="range" min={0} max={5} value={p?.score?.[1] ?? 0} onChange={(e) => updateLab({ score: [p?.score?.[0] ?? 0, Number(e.target.value)] })} className="w-full" /></label>
-          <label className="space-y-1 text-sm"><span>Red cards {p?.red ?? 0}</span><input type="range" min={0} max={2} value={p?.red ?? 0} onChange={(e) => updateLab({ red: Number(e.target.value) })} className="w-full" /></label>
-          <label className="space-y-1 text-sm"><span>Pulse {number(p?.pulse ?? 1, 2)}</span><input type="range" min={0} max={2} step={0.1} value={p?.pulse ?? 1} onChange={(e) => updateLab({ pulse: Number(e.target.value) })} className="w-full" /></label>
-          <label className="space-y-1 text-sm"><span>Load {p?.load ?? 1}</span><select className="w-full rounded-xl border bg-background px-3 py-2 text-sm" value={p?.load ?? 1} onChange={(e) => updateLab({ load: Number(e.target.value) })}><option value={0}>Fresh</option><option value={1}>Normal</option><option value={2}>Tired</option></select></label>
-          <label className="space-y-1 text-sm"><span>Pace home</span><select className="w-full rounded-xl border bg-background px-3 py-2 text-sm" value={p?.pace?.[0] ?? 1} onChange={(e) => updateLab({ pace: [Number(e.target.value), p?.pace?.[1] ?? 1] })}><option value={0}>Slow</option><option value={1}>Normal</option><option value={2}>Fast</option></select></label>
-          <label className="space-y-1 text-sm"><span>Pace away</span><select className="w-full rounded-xl border bg-background px-3 py-2 text-sm" value={p?.pace?.[1] ?? 1} onChange={(e) => updateLab({ pace: [p?.pace?.[0] ?? 1, Number(e.target.value)] })}><option value={0}>Slow</option><option value={1}>Normal</option><option value={2}>Fast</option></select></label>
-          <label className="space-y-1 text-sm"><span>Depth</span><select className="w-full rounded-xl border bg-background px-3 py-2 text-sm" value={p?.depth ?? 0} onChange={(e) => updateLab({ depth: Number(e.target.value) })}>{["2k", "10k", "50k", "100k"].map((v, i) => <option key={v} value={i}>{v}</option>)}</select></label>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={resetLab}>Reset</Button>
-          <Button onClick={() => { ensureLab(target); runLab(target); }}>Run scenario</Button>
-        </div>
-        {lab?.result && (
-          <div className="grid grid-cols-3 gap-2 text-sm">
-            <div className="rounded-2xl bg-muted p-3"><div className="text-xs text-muted-foreground">Home</div><div className="font-semibold">{pct(lab.result.results[0])}</div></div>
-            <div className="rounded-2xl bg-muted p-3"><div className="text-xs text-muted-foreground">Draw</div><div className="font-semibold">{pct(lab.result.results[1])}</div></div>
-            <div className="rounded-2xl bg-muted p-3"><div className="text-xs text-muted-foreground">Away</div><div className="font-semibold">{pct(lab.result.results[2])}</div></div>
-            <div className="rounded-2xl bg-muted p-3"><div className="text-xs text-muted-foreground">Over 2.5</div><div className="font-semibold">{pct(lab.result.over)}</div></div>
-            <div className="rounded-2xl bg-muted p-3"><div className="text-xs text-muted-foreground">BTTS</div><div className="font-semibold">{pct(lab.result.both)}</div></div>
-            <div className="rounded-2xl bg-muted p-3"><div className="text-xs text-muted-foreground">Comeback</div><div className="font-semibold">{pct(lab.result.comeBack[0])} / {pct(lab.result.comeBack[1])}</div></div>
-          </div>
-        )}
-        {lab?.pending && <p className="text-sm text-muted-foreground">Simulating…</p>}
-      </CardContent></Card>
+        </Panel>
+      ) : null}
+    </>
+  );
+}
+
+function PinButton({
+  label,
+  pick,
+  active,
+  game,
+}: {
+  label: string;
+  pick: ReturnType<typeof eventChoices>[number] | undefined;
+  active: boolean;
+  game: EventGame;
+}) {
+  if (!pick) return null;
+  return (
+    <button
+      className={`pin ${active ? "active" : ""}`}
+      onClick={() =>
+        pinEvent(game.id, state.pinned[game.id] === label ? undefined : label)
+      }
+    >
+      {active
+        ? "✓ In slip · Remove"
+        : state.pinned[game.id]
+          ? "Replace pick"
+          : "+ Add to slip"}
+      <span>{pick.price ? pick.price.toFixed(2) : "Unpriced"}</span>
+    </button>
+  );
+}
+
+function MarketRow({
+  label,
+  p,
+  pick,
+  active,
+  cls = "",
+  pinLabel = label,
+  game,
+}: {
+  label: string;
+  p: number;
+  pick: ReturnType<typeof eventChoices>[number] | undefined;
+  active: boolean;
+  cls?: string;
+  pinLabel?: string;
+  game?: EventGame;
+}) {
+  return (
+    <div className={`market-row ${cls}`}>
+      <span className="name">{label}</span>
+      <span className="price">{pct(p)}</span>
+      {game ? (
+        <PinButton label={pinLabel} pick={pick} active={active} game={game} />
+      ) : null}
     </div>
   );
 }
+
 function Markets({ target }: { target: DetailTarget }) {
-  const r = target.forecast as any;
+  const f = targetFixture(target);
+  const r = target.forecast;
+  const m = r.m;
   const game = target.kind === "game" ? target.game : undefined;
-  const fresh = game ? freshFor(game) : false;
-  const choices = useMemo(() => (game ? eventChoices(game, r, fresh) : []), [game?.id, r]);
-  return (
-    <div className="space-y-4">
-      <Card><CardHeader><CardTitle>Market probabilities</CardTitle></CardHeader><CardContent className="space-y-2">
-        {marketRows(r).map(([label, value]) => <ProbRow key={label} label={label} value={value} />)}
-        {r.m?.scores?.map((s: any) => <ProbRow key={s.x + "-" + s.y} label={`Score ${s.x}–${s.y}`} value={s.p} />)}
-      </CardContent></Card>
-      {game && (
-        <Card><CardHeader><CardTitle>Pin a market</CardTitle></CardHeader><CardContent className="space-y-2">
-          <p className="text-sm text-muted-foreground">Pinned events stay on the slip even without a fresh price. One pin per game.</p>
-          <div className="grid max-h-80 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
-            {choices.slice(0, 60).map((c) => {
-              const pinned = state.pinned[game.id] === c.label;
-              return (
-                <button key={c.label} onClick={() => pinEvent(game.id, pinned ? undefined : c.label)} className={cn("flex items-center justify-between gap-2 rounded-2xl border p-3 text-left text-sm transition-colors", pinned ? "border-primary bg-primary/10" : "hover:bg-accent")}>
-                  <span className="min-w-0"><span className="block truncate font-medium">{c.label}</span><span className="text-xs text-muted-foreground">{pct(c.probability)}{c.price ? ` · ${c.price.toFixed(2)}` : ""}</span></span>
-                  {pinned ? <Pin className="h-4 w-4 text-primary" /> : <Pin className="h-4 w-4 text-muted-foreground" />}
-                </button>
-              );
-            })}
+  const choices = game ? eventChoices(game, r, freshFor(game)) : [];
+  const find = (label: string) => choices.find((p) => p.label === label);
+  const active = game ? state.pinned[game.id] : undefined;
+  const option = (label: string, p: number, key = label) => (
+    <MarketRow
+      key={key}
+      label={label}
+      p={p}
+      pick={find(key)}
+      active={active === key}
+      pinLabel={key}
+      game={game}
+    />
+  );
+  const total = state.marketTotal;
+  const totalLine = total + 0.5;
+  const handicap = state.marketHandicap;
+  const spread = handicap - 2.5;
+  const lines = [0, 1, 2, 3, 4];
+  const scorerRows = r.sides
+    .filter((s) => s.candidates.length)
+    .map(({ team, candidates }) => (
+      <div key={team}>
+        <h3>{team}</h3>
+        {candidates.map((p) =>
+          option(
+            p.name,
+            scorer(p, team === f.home ? m.home : m.away),
+            team + " · " + p.name + " to score",
+          ),
+        )}
+      </div>
+    ));
+  const quotes = game?.quotes?.length
+    ? [...game.quotes]
+        .map((q) => ({ ...selection(game, m, q), quote: q }))
+        .sort((a, b) => b.probability - a.probability)
+        .map((q) => (
+          <div className="market-row" key={q.label + q.quote.price}>
+            <span className="name">{q.label}</span>
+            <span className="subtle mono">
+              model {pct(q.probability)} · price {q.quote.price.toFixed(2)}
+            </span>
           </div>
-        </CardContent></Card>
-      )}
-    </div>
+        ))
+    : null;
+  return (
+    <>
+      {game && Date.parse(game.at) > state.now ? (
+        <Panel>
+          <h2>Add to bet slip</h2>
+          <p className="note">
+            One event per match. A new choice replaces the previous one.
+            Unpriced picks are forecast only. Review · {r.decision}
+          </p>
+          {active ? (
+            <Button onClick={() => (state.view = "slip", notify())}>
+              View bet slip →
+            </Button>
+          ) : null}
+        </Panel>
+      ) : null}
+      <Panel>
+        <h2>Match result</h2>
+        {option(f.home + " to win", m.result[0])}
+        {option("Draw", m.result[1])}
+        {option(f.away + " to win", m.result[2])}
+      </Panel>
+      <Panel>
+        <h2>Total goals</h2>
+        <Segmented
+          labels={lines.map((i) => number(i + 0.5, 1))}
+          value={total}
+          onChange={(i) => {
+            state.marketTotal = i;
+            notify();
+          }}
+        />
+        {option("Over " + totalLine.toFixed(1) + " goals", m.goals[total])}
+        {option(
+          "Under " + totalLine.toFixed(1) + " goals",
+          1 - m.goals[total],
+        )}
+      </Panel>
+      <Panel>
+        <h2>Both teams to score</h2>
+        {option("Both to score · Yes", m.both, "Both to score · Yes")}
+        {option("Both to score · No", 1 - m.both, "Both to score · No")}
+      </Panel>
+      <Panel>
+        <h2>Asian handicap · home {signed(spread)}</h2>
+        <p className="note">Select the home team's handicap.</p>
+        <Segmented
+          labels={lines.map((i) => signed(i - 2.5))}
+          value={handicap}
+          onChange={(i) => {
+            state.marketHandicap = i;
+            notify();
+          }}
+        />
+        {option(
+          f.home +
+            " " +
+            (spread > 0 ? "+" : "") +
+            spread +
+            " handicap",
+          m.margin[handicap],
+        )}
+        {option(
+          f.away +
+            " " +
+            (spread < 0 ? "+" : "") +
+            -spread +
+            " handicap",
+          1 - m.margin[handicap],
+        )}
+      </Panel>
+      {scorerRows.length ? (
+        <Panel>
+          <h2>Anytime scorer estimates</h2>
+          {scorerRows}
+          <p className="note">
+            Experimental. Assumes the player appears; based on shrunken goals
+            per appearance.
+          </p>
+        </Panel>
+      ) : null}
+      <Panel>
+        <h2>2UP · early payout</h2>
+        <p className="note">
+          Win at full time or lead by two goals at any point. Experimental,
+          settlement rules vary.
+        </p>
+        {option(f.home + " · 2UP", m.early[0], f.home + " · 2UP")}
+        <p className="note">
+          Chance of a two-goal lead alone · {pct(m.lead[0])}
+        </p>
+        {option(f.away + " · 2UP", m.early[1], f.away + " · 2UP")}
+        <p className="note">
+          Chance of a two-goal lead alone · {pct(m.lead[1])}
+        </p>
+      </Panel>
+      <Panel>
+        <h2>Most likely scores</h2>
+        {m.scores.map((s) => option("Score " + s.x + "–" + s.y, s.p))}
+      </Panel>
+      {quotes ? (
+        <Panel>
+          <h2>Provider prices</h2>
+          {quotes}
+          <p className="note">
+            DraftKings prices shown when supplied by the schedule feed. The app
+            does not place bets.
+          </p>
+        </Panel>
+      ) : null}
+      <p className="note">
+        Probabilities are rounded independently. No outcome is guaranteed.
+      </p>
+    </>
   );
 }
+
 export function MatchDetail({ target }: { target: DetailTarget }) {
-  const r = target.forecast as any;
+  const r = target.forecast;
+  const f = targetFixture(target);
   const game = target.kind === "game" ? target.game : undefined;
-  const title = target.kind === "game" ? `${target.game.home} vs ${target.game.away}` : `${target.home} vs ${target.away}`;
-  const subtitle = target.kind === "game" ? competitionLabel(target.game) : leagueName(target.league);
+  const league = getData()?.leagues[f.league];
+  const fav = game ? state.favorites.has(game.id) : false;
+  const started = f.at ? Date.parse(f.at) <= state.now : false;
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-background/80 p-4 backdrop-blur-sm" onClick={() => { state.selected = ""; state.matchup = undefined; notify(); }}>
-      <div className="mx-auto max-w-4xl rounded-3xl border bg-card shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <div className="sticky top-0 z-10 border-b bg-card/90 p-4 backdrop-blur">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <div className="text-xs text-muted-foreground">{subtitle}{game ? ` · ${dayLabel(game.at)} ${timeLabel(game.at)}` : ""}</div>
-              <h2 className="text-xl font-semibold">{title}</h2>
-              {game?.score && <div className="mt-1 text-2xl font-bold">{game.score[0]} – {game.score[1]}</div>}
-            </div>
-            <Button size="icon" variant="ghost" onClick={() => { state.selected = ""; state.matchup = undefined; notify(); }}><X className="h-5 w-5" /></Button>
+    <>
+      <Panel className="hero">
+        <div className="between">
+          <div>
+            <p className="eyebrow">
+              {f.tournament || league?.name || "Match forecast"}
+            </p>
+            <h2 style={{ margin: 0 }}>
+              {f.home} <span className="subtle">vs</span> {f.away}
+            </h2>
+            <p className="subtle" style={{ margin: "6px 0 0" }}>
+              {[f.tournament, league?.name].filter(Boolean).join(" · ") ||
+                "Match forecast"}
+              {f.at
+                ? " · " + dayLabel(f.at) + " " + timeLabel(f.at)
+                : ""}
+            </p>
           </div>
-          <div className="mt-3"><Tabs tabs={["Review", "Teams", "Simulate", "Markets"]} value={state.matchTab} onChange={(i) => { state.matchTab = i; notify(); }} /></div>
+          {game ? (
+            <Button
+              variant="icon"
+              onClick={() => toggleFavorite(game.id)}
+            >
+              {fav ? "★ Saved" : "☆ Save"}
+            </Button>
+          ) : null}
         </div>
-        <div className="p-4">
-          {state.matchTab === 0 && <Review target={target} />}
-          {state.matchTab === 1 && <Teams target={target} />}
-          {state.matchTab === 2 && <Simulate target={target} />}
-          {state.matchTab === 3 && <Markets target={target} />}
+        <div className="detail-hero">
+          <div className="detail-teams">
+            <div className="detail-team">
+              <TeamMark name={f.home} />
+              <span className="detail-team-name team-name">{f.home}</span>
+            </div>
+            <div className="detail-team">
+              <TeamMark name={f.away} />
+              <span className="detail-team-name team-name">{f.away}</span>
+            </div>
+          </div>
+          <div className="scoreline">
+            <ScorelineBar
+              label={"1 · " + f.home}
+              value={r.m.result[0]}
+              cls="prob-home"
+            />
+            <ScorelineBar label="X · Draw" value={r.m.result[1]} cls="prob-draw" />
+            <ScorelineBar
+              label={"2 · " + f.away}
+              value={r.m.result[2]}
+              cls="prob-away"
+            />
+          </div>
         </div>
-      </div>
-    </div>
+        <div className="result-grid" style={{ marginTop: 18 }}>
+          <div className="metric">
+            <strong className="mono">{pct(r.m.result[0])}</strong>
+            <span className="subtle">{f.home} win</span>
+          </div>
+          <div className="metric">
+            <strong className="mono">{pct(r.m.result[1])}</strong>
+            <span className="subtle">Draw</span>
+          </div>
+          <div className="metric">
+            <strong className="mono">{pct(r.m.result[2])}</strong>
+            <span className="subtle">{f.away} win</span>
+          </div>
+        </div>
+        <div className="grid-3" style={{ marginTop: 12 }}>
+          <div className="metric">
+            <strong className="mono">{number(r.m.home)}</strong>
+            <span className="subtle">{f.home} xG</span>
+          </div>
+          <div className="metric">
+            <strong className="mono">{number(r.m.away)}</strong>
+            <span className="subtle">{f.away} xG</span>
+          </div>
+          <div className="metric">
+            <strong className="mono">
+              {r.risk === undefined ? "—" : pct(r.risk)}
+            </strong>
+            <span className="subtle">Specialist risk</span>
+          </div>
+        </div>
+        <div className="between" style={{ marginTop: 16 }}>
+          <DecisionBadge decision={r.decision} warnings={r.warnings} />
+          <span className="subtle" style={{ fontSize: 12 }}>
+            {f.at
+              ? started
+                ? "Past kickoff · estimates use current ratings"
+                : ""
+              : "Hypothetical"}
+            {" · calculated in this browser"}
+          </span>
+        </div>
+      </Panel>
+      <Segmented
+        labels={["Review", "Teams", "Simulate", "Markets"]}
+        value={state.matchTab}
+        onChange={(i) => {
+          state.matchTab = i;
+          state.lab = undefined;
+          notify();
+        }}
+      />
+      {state.matchTab === 0 ? (
+        <>
+          <Review target={target} />
+          <Attack target={target} />
+        </>
+      ) : state.matchTab === 1 ? (
+        <Teams target={target} />
+      ) : state.matchTab === 2 ? (
+        <Lab target={target} />
+      ) : (
+        <Markets target={target} />
+      )}
+    </>
   );
 }
