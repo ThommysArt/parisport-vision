@@ -75,8 +75,19 @@ d.fonts = { load: async () => [{}], check: () => true, addEventListener() {} };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const report = () => console.log(w.location.pathname);
 (async () => {
-  for (const tag of d.querySelectorAll("script[src]"))
+  const scripts = [...d.querySelectorAll("script[src]")];
+  for (const tag of scripts)
     w.eval(fs.readFileSync(root + tag.getAttribute("src"), "utf8"));
+  // jsdom's outside-only mode skips Metro's lazy route scripts. Register the
+  // exported chunks before navigating so the same flow tests split builds.
+  if (scripts.some((tag) => tag.src.includes("/__expo-metro-runtime-"))) {
+    const initial = new Set(scripts.map((tag) => tag.src.split("/").pop()));
+    const chunks = root + "/_expo/static/js/web";
+    for (const name of fs.readdirSync(chunks)) {
+      if (name.endsWith(".js") && !initial.has(name))
+        w.eval(fs.readFileSync(chunks + "/" + name, "utf8"));
+    }
+  }
   // Rendering can span several event-loop turns during concurrent native builds.
   for (let i = 0; i < 160 && !d.querySelector('[aria-label="Warnings"]'); i++)
     await wait(125);
@@ -171,14 +182,25 @@ const report = () => console.log(w.location.pathname);
   assert.match(d.body.textContent, /Game momentum/);
   assert.match(d.body.textContent, /Specialist review/);
   assert.match(d.body.textContent, /Boosted trees/);
+  assert.match(d.body.textContent, /Scoring windows/);
   await tap("Teams");
   assert.match(d.body.textContent, /Recent form/);
   await tap("Simulate");
   await tap("HT");
+  await tap("Next minute");
+  assert.match(d.body.textContent, /Minute 46/);
+  await tap("Heavy");
   await tap("Add goal " + first.home);
   assert.match(d.body.textContent, /Similar situations/);
   await tap("Markets");
   assert.match(d.body.textContent, /Most likely scores/);
+  await tap("Add to slip Draw");
+  await tap("Add to slip Both to score · Yes");
+  assert.equal(
+    JSON.parse(w.localStorage.getItem("prefs-v2")).pinned[first.id],
+    "Both to score · Yes",
+  );
+
   await tap("Review");
   await tap("Edit squad");
   assert.match(d.body.textContent, /International duty/);
@@ -190,6 +212,11 @@ const report = () => console.log(w.location.pathname);
     "International duty",
   );
   await tap("Go back");
+  await tap("Bet slip");
+  assert.match(d.body.textContent, /Manual picks/);
+  assert.match(d.body.textContent, /Combined odds unavailable/);
+  await tap("Remove pinned Both to score · Yes");
+  assert.deepEqual(JSON.parse(w.localStorage.getItem("prefs-v2")).pinned, {});
   await tap("History");
   assert.match(d.body.textContent, /Before kickoff/);
   await tap("Nations");
@@ -234,6 +261,9 @@ const report = () => console.log(w.location.pathname);
     await tap("Refresh prices");
     assert.equal(requests().length, days);
   }
+  assert.match(d.body.textContent, /Today/);
+  await tap("Date range");
+  await tap("Next 21 days");
   await input("1.50", "2.20");
   await tap("Build slip");
   assert.match(d.body.textContent, /Minimum cannot exceed maximum/);
@@ -242,7 +272,9 @@ const report = () => console.log(w.location.pathname);
   await tap("Build slip");
   assert.match(d.body.textContent, /4 of 4 selected/);
   assert.equal(d.querySelectorAll('[aria-label^="Remove pick "]').length, 4);
-  assert.equal(d.querySelectorAll('[aria-label^="Add pick "]').length, 6);
+  const ranked = Number(d.body.textContent.match(/Top (\d+)/)?.[1]);
+  assert.ok(ranked > 10);
+  assert.match(d.body.textContent, /Weakest/);
   await tap("Remove pick 1");
   await tap("Add pick 6");
   await tap("My slip (4)");
@@ -256,14 +288,16 @@ const report = () => console.log(w.location.pathname);
   assert.match(d.body.textContent, /Game momentum/);
   await tap("Go back");
   assert.deepEqual(fixtures(), selected);
+  await tap("Matches");
   await tap("Saved");
+  assert.match(d.body.textContent, /Following/);
   await tap("Bet slip");
   assert.deepEqual(fixtures(), selected);
   assert.ok(d.querySelector('[aria-label="Remove pick 6"]'));
   const replaced = selected[0]
     .replace(/^Forecast for /, "")
     .replace(" vs ", " v ");
-  await tap("Top 10");
+  await tap("Top " + ranked);
   await tap("Add pick 1");
   assert.match(d.body.textContent, /Which pick should this replace/);
   await tap(replaced);
@@ -283,6 +317,10 @@ const report = () => console.log(w.location.pathname);
   assert.match(d.body.textContent, /Hypothetical/);
   await tap("Go back");
   await tap("Settings");
+  await tap("Light");
+  await tap("Material 3 Expressive");
+  assert.equal(JSON.parse(w.localStorage.getItem("prefs-v2")).material, true);
+  await tap("Dark");
   assert.match(d.body.textContent, /Offline database/);
   await tap("Clear squad edits");
   await tap("Cancel");

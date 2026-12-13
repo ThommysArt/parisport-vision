@@ -198,7 +198,7 @@ test("A red card reduces the shorthanded side's simulated win probability", () =
   assert.ok(card.results[2] > full.results[2]);
   assert.throws(() => simulate([Infinity, 1], 2));
 });
-test("Reviewer withholds thin data and reports multiple independent sources of risk", () => {
+test("Combined absences are graded once and ordinary absences are informational", () => {
   const match = snapshot.fixtures[0];
   const rows = domestic.E0.slice(-200);
   const model = fit(rows, cut, "League");
@@ -211,11 +211,27 @@ test("Reviewer withholds thin data and reports multiple independent sources of r
       defender: false,
     })),
   );
-  const r = adjusted(model, match, context, {}, edits, now);
-  assert.equal(r.decision, "Abstain");
-  assert.ok(
-    r.warnings.filter((w) => w.title === "Squad disruption").length === 2,
+  const r = adjusted(model, match, { ...context, squads: {} }, {}, edits, now);
+  assert.notEqual(r.decision, "Abstain");
+  assert.deepEqual(
+    r.warnings
+      .filter((w) => w.title === "Squad disruption")
+      .map((w) => w.level),
+    ["Watch"],
   );
+  const routine = adjusted(
+    model,
+    match,
+    { ...context, squads: {} },
+    {},
+    edits.filter((e) => e.name !== "Three"),
+    now,
+  );
+  assert.equal(
+    routine.warnings.find((w) => w.title === "Routine absences")?.level,
+    "Info",
+  );
+  assert.notEqual(routine.decision, "Abstain");
 });
 
 import { reviewReport } from "./audit.ts";
@@ -295,4 +311,44 @@ test("Shared trees respect the training date and the direction of neutral matchu
       a.away > 0 &&
       Math.abs(a.result.reduce((s, n) => s + n, 0) - 1) < 1e-10,
   );
+});
+
+test("Scoring windows respect time left, scoreless paths and team timing", () => {
+  const rates = [Array(18).fill(0), Array(18).fill(0)];
+  rates[1][17] = 1;
+  const r = simulate([1, 1], 2000, 45, [0, 0], [0, 0], 0, [0, 0], 71921, rates);
+  assert.deepEqual(r.windows[2], [0, 0, 0]);
+  assert.deepEqual(r.windows[3], [0, 1, 0]);
+  assert.ok(r.windows[5][2] > 0.5 && r.windows[5][0] === 0);
+});
+test("Persistent chance deficits adjust rates and preserve opponent identities", () => {
+  const match = snapshot.fixtures[0];
+  const model = { ...snapshot.leagues.E0 };
+  const rows: Row[] = Array.from({ length: 10 }, (_, i) => [
+    cut - 30 + i * 3,
+    match.home,
+    match.away,
+    0,
+    2,
+    0.25,
+    2.4,
+    0,
+    1,
+  ]);
+  attach(model, rows, cut);
+  const r = adjusted(
+    model,
+    match,
+    { ...context, squads: {}, games: [] },
+    {},
+    [],
+    now,
+  );
+  assert.equal(
+    r.warnings.find((w) => w.title === "Sustained slump")?.level,
+    "Info",
+  );
+  assert.ok(r.sides[0].attack < 0);
+  assert.equal(r.expert?.teams[0].opponents[0].name, match.away);
+  assert.equal(r.expert?.teams[1].opponents[0].venue, "A");
 });

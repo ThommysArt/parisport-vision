@@ -1,12 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { criteria, quotes, rank, selection, type Quote } from "./slip.ts";
+import {
+  assess,
+  criteria,
+  quotes,
+  rank,
+  selection,
+  type Quote,
+} from "./slip.ts";
 import { markets } from "./index.ts";
 import type { Context, EventGame } from "./feeds.ts";
 import { DAY } from "./fit.ts";
 import snapshot from "./snapshot.json" with { type: "json" };
 
-const now = Date.parse(snapshot.asOf);
+const now = Date.parse(snapshot.asOf + "T08:00:00");
 const game: EventGame = {
   ...snapshot.fixtures[0],
   at: new Date(now + 3600000).toISOString(),
@@ -25,7 +32,7 @@ function build(games: EventGame[], stamp = now) {
     {
       context: { ...context, games },
       leagues: snapshot.leagues,
-      checked: { [snapshot.asOf]: stamp },
+      checked: { [game.at.slice(0, 10)]: stamp },
     },
     {},
     {},
@@ -35,10 +42,10 @@ function build(games: EventGame[], stamp = now) {
 }
 test("Decimal inputs allow comma separators and exact prices, reject invalid ranges", () => {
   assert.deepEqual(criteria("1,50", "2.00", 3), filter);
-  assert.ok(criteria("1.01", "1.01", 10));
+  assert.ok(criteria("1.01", "1.01", 25));
   for (const x of ["", "NaN", "-1", "1.00", "1.505", "1,5.0", "1e2", "3.0"])
     assert.equal(criteria(x, "2", 1), undefined);
-  for (const n of [0, 11, 1.5])
+  for (const n of [0, -1, 1.5])
     assert.equal(criteria("1.01", "3", n), undefined);
 });
 test("Use only supported latest prices and ignore missing, wrong book and push lines", () => {
@@ -86,7 +93,7 @@ test("Odds map to the right team and half-goal settlement", () => {
     m.margin[1],
   );
 });
-test("One best qualifying selection per match, capped at ten and exactly the requested count", () => {
+test("One best qualifying selection per match, uncapped and exactly the requested count", () => {
   const games: EventGame[] = Array.from({ length: 13 }, (_, i) => ({
     ...game,
     id: String(i),
@@ -98,7 +105,7 @@ test("One best qualifying selection per match, capped at ten and exactly the req
   }));
   const result = build([...games, games[0]]);
   assert.equal(result.eligible, 13);
-  assert.equal(new Set(result.top.map((x) => x.game.id)).size, 10);
+  assert.equal(new Set(result.top.map((x) => x.game.id)).size, 13);
   assert.ok(
     result.top.every((x) => x.label === "Over 1.5 goals" && x.price === 1.5),
   );
@@ -130,10 +137,14 @@ test("Release data yields ordered picks with real in-range prices", () => {
     { context: real, leagues: snapshot.leagues, checked },
     snapshot.players,
     {},
-    filter,
+    {
+      ...filter,
+      from: snapshot.asOf,
+      through: new Date(now + 7 * DAY).toISOString().slice(0, 10),
+    },
     now,
   );
-  assert.equal(result.top.length, 10);
+  assert.ok(result.top.length > 10);
   assert.equal(result.selected.length, 3);
   assert.ok(
     result.top.every(
@@ -142,7 +153,82 @@ test("Release data yields ordered picks with real in-range prices", () => {
         x.price <= filter.max &&
         x.probability > 0 &&
         x.probability < 1 &&
-        (!i || x.probability <= result.top[i - 1].probability),
+        (!i ||
+          (x.decision === "Reconsider" &&
+            result.top[i - 1].decision !== "Reconsider") ||
+          x.probability <= result.top[i - 1].probability),
     ),
+  );
+});
+
+test("Local range is inclusive, pins bypass price filters and remain unique", () => {
+  const later = {
+    ...game,
+    id: "later",
+    at: new Date(now + DAY + 3600000).toISOString(),
+    quotes: [{ market: "result", side: "home", price: 2 } as Quote],
+  };
+  const data = {
+    context: { ...context, games: [later] },
+    leagues: snapshot.leagues,
+    checked: { [later.at.slice(0, 10)]: now },
+  };
+  assert.equal(rank(data, {}, {}, filter, now).eligible, 0);
+  const d = new Date(later.at);
+  const date = new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 10);
+  const range = { ...filter, from: date, through: date };
+  assert.equal(rank(data, {}, {}, range, now).eligible, 1);
+  const result = rank(
+    data,
+    {},
+    {},
+    { ...range, pinned: { later: "Both to score · Yes" } },
+    now,
+  );
+  assert.equal(result.eligible, 0);
+  assert.equal(result.pins[0].price, 0);
+  assert.ok(result.pins[0].probability > 0);
+});
+test("Slip review distinguishes shared exposure and model disagreement", () => {
+  const p = {
+    game,
+    price: 2,
+    probability: 0.6,
+    alternative: 0.4,
+    label: "Draw",
+  };
+  const result = assess([p, { ...p, probability: 0.5, alternative: 0.5 }])!;
+  assert.equal(result.chance, 0.3);
+  assert.equal(result.comparison, 0.2);
+  assert.equal(result.disputed.length, 1);
+  assert.equal(result.repeated.length, 2);
+  assert.equal(result.weakest.probability, 0.5);
+});
+test("Major priority promotes major matches only after eligibility checks", () => {
+  const ordinary = {
+    ...game,
+    home: "Fulham",
+    away: "Brentford",
+    id: "ordinary",
+    quotes: [
+      { market: "total", side: "over", line: 0.5, price: 1.55 } as Quote,
+    ],
+  };
+  const major = {
+    ...game,
+    id: "major",
+    quotes: [{ market: "result", side: "home", price: 1.55 } as Quote],
+  };
+  const data = {
+    context: { ...context, games: [ordinary, major] },
+    leagues: snapshot.leagues,
+    checked: { [game.at.slice(0, 10)]: now },
+  };
+  assert.equal(rank(data, {}, {}, filter, now).top[0].game.id, "ordinary");
+  assert.equal(
+    rank(data, {}, {}, { ...filter, major: true }, now).top[0].game.id,
+    "major",
   );
 });

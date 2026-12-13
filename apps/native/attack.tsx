@@ -1,3 +1,4 @@
+import { useTheme } from "./theme";
 import { simulate } from "@vision/model/specialists";
 import { pct } from "./data";
 import { Reveal } from "./motion";
@@ -8,9 +9,8 @@ import { type Fixture } from "@vision/model";
 import { api, commentary, type Commentary } from "@vision/model/feeds";
 import { momentum, projection } from "@vision/model/context";
 import { get, useVision } from "./data";
-import { s, T, mint, muted, Note } from "./ui";
+import { T, Note } from "./ui";
 
-const other = "#91A5FF";
 const cache = new Map<string, { feed: Commentary; stamp: number }>();
 function useLive(id?: string, at?: string) {
   const [feed, set] = useState(id ? cache.get(id)?.feed : undefined),
@@ -63,11 +63,15 @@ export function Attack({
   match,
   id,
   rates,
+  fatigue,
 }: {
   match: Fixture;
   id?: string;
   rates: number[];
+  fatigue: number[];
 }) {
+  const { white, mint, muted, line, danger, amber, other, selectedSurface, s } =
+    useTheme();
   const {
     data: { context, leagues },
   } = useVision();
@@ -81,29 +85,24 @@ export function Attack({
   const observed = momentum(feed?.plays ?? []);
   const played =
     feed?.state === "post" ? 90 : feed?.state === "in" ? feed.minute : 0;
-  const projected = Array.from({ length: 90 }, (_, i) => {
-    const bin = Math.floor(i / 5);
-    const a = projectionByTeam[0][bin],
-      b = projectionByTeam[1][bin];
-    const prior = (a - b) / (a + b);
-    const pulse = played ? Math.tanh(observed[played - 1] / 6) : 0;
-    return i >= played
-      ? prior +
-          0.25 * (pulse - prior) * Number(played > 0) * 2 ** (-(i - played) / 5)
-      : prior;
-  });
   const simulation =
-    feed?.state === "in"
+    played < 90
       ? simulate(
           rates,
           2000,
           played,
-          feed.score,
-          [0, 0],
+          feed?.score,
+          fatigue,
           Math.tanh((observed[played - 1] ?? 0) / 6),
-          feed.dismissals,
+          feed?.dismissals,
+          71921,
+          projectionByTeam,
         )
       : undefined;
+  const projected = Array.from(
+    { length: 90 },
+    (_, i) => simulation?.pressure[Math.floor(i / 5)] ?? 0,
+  );
   const peak = Math.max(6, ...observed.map(Math.abs));
   const goals = feed?.plays.filter((p) => p.goal) ?? [];
   const live = played > 0 && !!feed?.plays.length;
@@ -135,9 +134,9 @@ export function Attack({
         </T>
       </View>
       {feed?.dismissals.some(Boolean) && (
-        <T color="#FFAD93">Red cards · {feed.dismissals.join(" – ")}</T>
+        <T color={danger}>Red cards · {feed.dismissals.join(" – ")}</T>
       )}
-      {simulation && (
+      {simulation && feed?.state === "in" && (
         <View style={{ gap: 5 }}>
           <T color={mint}>
             Live 1X2 · {simulation.results.map(pct).join("  /  ")}
@@ -155,8 +154,8 @@ export function Attack({
           viewBox="0 0 360 130"
           preserveAspectRatio="none"
         >
-          <Rect x={0} y={12} width={360} height={53} fill="#21382F" />
-          <Rect x={0} y={65} width={360} height={53} fill="#222E50" />
+          <Rect x={0} y={12} width={360} height={53} fill={selectedSurface} />
+          <Rect x={0} y={65} width={360} height={53} fill={line} />
           <Path d="M0 65H360M180 12V118" stroke="#718095" opacity={0.65} />
           {projected.map((v, i) => {
             const actual = i < played;
@@ -180,7 +179,7 @@ export function Attack({
               x2={played * 4}
               y1={10}
               y2={120}
-              stroke="white"
+              stroke={white}
               strokeWidth={2}
             />
           )}
@@ -203,7 +202,7 @@ export function Attack({
         ))}
       </View>
       {error && (
-        <T color="#FFCE86" size={12}>
+        <T color={amber} size={12}>
           Live update unavailable.{" "}
           {feed ? "Showing last known events." : "No live events shown."}
         </T>
@@ -213,7 +212,7 @@ export function Attack({
           Solid bars show five-minute pressure from ESPN shots, corners and
           goals. Dots mark reported goals.{" "}
           {played < 90
-            ? "The white line marks the latest minute. Updates every minute."
+            ? "The vertical line marks the latest minute. Updates every minute."
             : ""}
         </Note>
       )}
@@ -228,9 +227,54 @@ export function Attack({
       {played < 90 && (
         <Note>
           Muted bars project the stronger attack in each five-minute period
-          using scoring rates and recent event patterns. During play, the latest
-          pressure shifts the short-term projection.
+          across simulated paths. The score, cards, fatigue and recent pressure
+          shift the balance. These bars show relative scoring intensity, not a
+          prediction of each attack.
         </Note>
+      )}
+      {simulation && (
+        <>
+          <T size={17} w={8}>
+            Scoring windows
+          </T>
+          <Note>
+            2,000 paths using team timing, score changes, fatigue and cards.
+            Each side can score in the same window.
+          </Note>
+          <View style={s.between}>
+            {["Minute", "Home", "No goal", "Away"].map((t) => (
+              <T key={t} size={12} style={{ flex: 1, textAlign: "center" }}>
+                {t}
+              </T>
+            ))}
+          </View>
+          {simulation.windows.map(
+            (w, i) =>
+              played < (i + 1) * 15 && (
+                <View key={i} style={s.between}>
+                  <T size={12} style={{ flex: 1, textAlign: "center" }}>
+                    {Math.max(played, i * 15)}–{(i + 1) * 15}′
+                  </T>
+                  {w.map((v, j) => (
+                    <View key={j} style={{ flex: 1, gap: 4 }}>
+                      <T size={13} style={{ textAlign: "center" }}>
+                        {pct(v)}
+                      </T>
+                      <View style={{ backgroundColor: line, height: 4 }}>
+                        <View
+                          style={{
+                            height: 4,
+                            width: (v * 100 + "%") as `${number}%`,
+                            backgroundColor: [mint, muted, other][j],
+                          }}
+                        />
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              ),
+          )}
+        </>
       )}
       <T size={17} w={8}>
         Attacking report

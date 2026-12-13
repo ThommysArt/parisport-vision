@@ -1,3 +1,5 @@
+import { Pitch } from "./pitch";
+import { useTheme } from "./theme";
 import { useState, useMemo, useEffect } from "react";
 import { View, Linking } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -5,10 +7,11 @@ import { type adjusted } from "@vision/model/context";
 import { analogues, simulate } from "@vision/model/specialists";
 import { DAY } from "@vision/model/fit";
 import { type Fixture } from "@vision/model";
-import { s, T, Note, Tap, mint, muted, bg, line, white } from "./ui";
+import { Reveal } from "./motion";
+import { T, Note, Tap, Kit } from "./ui";
 import { pct, day } from "./data";
 type Report = ReturnType<typeof adjusted>;
-const amber = "#FFC77A";
+
 export function Segments({
   labels,
   value,
@@ -18,13 +21,14 @@ export function Segments({
   value: number;
   select: (i: number) => void;
 }) {
+  const { bg, white, mint, line, s } = useTheme();
   return (
     <View
       style={{
         ...s.row,
         gap: 3,
         backgroundColor: line,
-        borderRadius: 14,
+        borderRadius: 30,
         padding: 4,
       }}
     >
@@ -35,7 +39,7 @@ export function Segments({
           style={{
             flex: 1,
             paddingVertical: 11,
-            borderRadius: 10,
+            borderRadius: 24,
             alignItems: "center",
             backgroundColor: i === value ? mint : line,
           }}
@@ -50,6 +54,7 @@ export function Segments({
   );
 }
 function ResultRow({ label, p }: { label: string; p: number[] }) {
+  const { mint, muted, s } = useTheme();
   return (
     <View style={s.row}>
       <T size={13} style={{ flex: 1 }}>
@@ -69,6 +74,7 @@ function ResultRow({ label, p }: { label: string; p: number[] }) {
   );
 }
 export function Review({ report: r }: { report: Report }) {
+  const { mint, muted, line, danger, amber, other, s } = useTheme();
   const [all, show] = useState(false);
   return (
     <>
@@ -87,11 +93,11 @@ export function Review({ report: r }: { report: Report }) {
               Publish:
                 "The checks found no blocking issue. Outcomes remain uncertain.",
               Qualify: "Read the caveats before using this forecast.",
-              Wait: "Check again when starting lineups arrive. Excluded from the slip.",
+              Wait: "Check again when starting lineups arrive. Excluded from automatic picks.",
               Reconsider:
                 "Material risk detected. Compare alternative scenarios.",
               Abstain:
-                "Conflicting or incomplete evidence. Excluded from the slip.",
+                "Conflicting or incomplete evidence. Excluded from automatic picks.",
             }[r.decision]
           }
         </Note>
@@ -115,7 +121,7 @@ export function Review({ report: r }: { report: Report }) {
                 size={17}
                 color={
                   w.level === "High"
-                    ? "#FF9D8F"
+                    ? danger
                     : w.level === "Info"
                       ? mint
                       : amber
@@ -239,6 +245,8 @@ export function Teams({
   report: Report;
   match: Fixture;
 }) {
+  const { bg, mint, muted, line, danger, other, selectedSurface, s } =
+    useTheme();
   const [i, select] = useState(0),
     [open, expand] = useState("");
   const profile = r.profiles[i],
@@ -254,6 +262,7 @@ export function Teams({
           expand("");
         }}
       />
+      <Pitch key={i} xi={xi} confirmed={!!match.lineups} />
       {form && (
         <View style={s.box}>
           <T w={8} size={18}>
@@ -266,40 +275,49 @@ export function Teams({
                 style={{
                   alignItems: "center",
                   flex: 1,
-                  backgroundColor: x > y ? "#1D493F" : x < y ? "#513435" : line,
+                  backgroundColor:
+                    x > y ? selectedSurface : x < y ? line : line,
                   borderRadius: 6,
                   paddingVertical: 8,
                 }}
               >
-                <T size={11} color={x > y ? mint : x < y ? "#FFB6A9" : muted}>
+                <T size={11} color={x > y ? mint : x < y ? danger : muted}>
                   {x > y ? "W" : x < y ? "L" : "D"}
                 </T>
               </View>
             ))}
           </View>
-          <Note>
-            Newest first · {form.played} matches in this competition pool.
-          </Note>
-          {form.recent
-            .slice(0, 5)
-            .map(([d, x, y, q, against, real, known], k) => (
-              <View key={k} style={s.between}>
-                <T size={12} color={muted}>
+          <Note>Newest first · H home · A away · N neutral</Note>
+          {form.recent.map(([d, x, y, q, against, real, known], k) => (
+            <Reveal
+              key={d + "-" + k}
+              delay={Math.min(k, 5) * 28}
+              kind="slide"
+              style={{ ...s.row, gap: 6 }}
+            >
+              <Kit name={form.opponents[k].name} size={23} />
+              <View style={{ flex: 1 }}>
+                <T size={13} lines={1} w={7}>
+                  {form.opponents[k].name}
+                </T>
+                <T size={11} color={muted}>
+                  {form.opponents[k].venue} ·{" "}
                   {day(new Date(d * DAY + 12 * 3600000).toISOString())}
                 </T>
-                <T>
-                  {x} – {y}
-                </T>
-                <T size={12} color={muted}>
-                  {known
-                    ? (real ? "xG " : "Proxy ") +
-                      q.toFixed(2) +
-                      " – " +
-                      against.toFixed(2)
-                    : "No chance data"}
-                </T>
               </View>
-            ))}
+              <T size={14} w={8} color={x > y ? mint : x < y ? danger : muted}>
+                {x}–{y}
+              </T>
+              <T size={11} color={muted}>
+                {known
+                  ? (real ? "xG " : "Proxy ") +
+                    q.toFixed(2) +
+                    "–" +
+                    against.toFixed(2)
+                  : "No chance data"}
+              </T>
+            </Reveal>
+          ))}
         </View>
       )}
       {r.standings && (
@@ -434,9 +452,13 @@ export function Teams({
   );
 }
 export function Lab({ report: r, match }: { report: Report; match: Fixture }) {
+  const { mint, muted, s } = useTheme();
   const [minute, setMinute] = useState(0),
     [score, setScore] = useState([0, 0]),
     [depth, choose] = useState(0),
+    [pace, setPace] = useState([1, 1]),
+    [pulse, setPulse] = useState(1),
+    [load, setLoad] = useState(1),
     [red, setRed] = useState(0);
   const [result, set] = useState<ReturnType<typeof simulate>>();
   const { home, away } = r.m;
@@ -448,12 +470,12 @@ export function Lab({ report: r, match }: { report: Report; match: Fixture }) {
     let timer: ReturnType<typeof setTimeout>;
     function run() {
       const batch = simulate(
-        [home, away],
+        [home * [0.75, 1, 1.25][pace[0]], away * [0.75, 1, 1.25][pace[1]]],
         2000,
         minute,
         score,
-        [a, b],
-        0,
+        load === 1 ? [a, b] : load === 0 ? [0, 0] : [0.22, 0.22],
+        1 - pulse,
         [Number(red === 1), Number(red === 2)],
         71921 + (total?.count ?? 0),
       );
@@ -473,7 +495,7 @@ export function Lab({ report: r, match }: { report: Report; match: Fixture }) {
     }
     timer = setTimeout(run, 20);
     return () => clearTimeout(timer);
-  }, [home, away, n, minute, score, a, b, red]);
+  }, [home, away, n, minute, score, a, b, red, pace, pulse, load]);
   const similar = useMemo(
     () =>
       analogues(
@@ -501,6 +523,23 @@ export function Lab({ report: r, match }: { report: Report; match: Fixture }) {
             if (!i) setScore([0, 0]);
           }}
         />
+        <View style={s.between}>
+          {[-1, 1].map((delta) => (
+            <Tap
+              key={delta}
+              style={s.circle}
+              label={delta < 0 ? "Previous minute" : "Next minute"}
+              disabled={minute + delta < 0 || minute + delta > 90}
+              onPress={() => {
+                setMinute(minute + delta);
+                if (minute + delta === 0) setScore([0, 0]);
+              }}
+            >
+              <T>{delta < 0 ? "−" : "+"}</T>
+            </Tap>
+          ))}
+          <T>Minute {minute}′</T>
+        </View>
         {[match.home, match.away].map((t, i) => (
           <View key={t} style={s.row}>
             <T style={{ flex: 1 }}>{t}</T>
@@ -540,6 +579,47 @@ export function Lab({ report: r, match }: { report: Report; match: Fixture }) {
           select={setRed}
         />
         <T size={12} color={muted}>
+          Immediate pressure
+        </T>
+        <Segments
+          labels={["Home", "Balanced", "Away"]}
+          value={pulse}
+          select={setPulse}
+        />
+        {[match.home, match.away].map((t, i) => (
+          <View key={t} style={{ gap: 6 }}>
+            <T size={12} color={muted}>
+              {t} · scoring rate
+            </T>
+            <Segments
+              labels={["−25%", "Model", "+25%"]}
+              value={pace[i]}
+              select={(v) => setPace(pace.map((n, j) => (i === j ? v : n)))}
+            />
+          </View>
+        ))}
+        <T size={12} color={muted}>
+          Late fatigue · both teams
+        </T>
+        <Segments
+          labels={["Fresh", "Forecast", "Heavy"]}
+          value={load}
+          select={setLoad}
+        />
+        <Tap
+          onPress={() => {
+            setScore([0, 0]);
+            setMinute(0);
+            setPace([1, 1]);
+            setPulse(1);
+            setLoad(1);
+            setRed(0);
+            choose(0);
+          }}
+        >
+          <T color={mint}>Reset scenario</T>
+        </Tap>
+        <T size={12} color={muted}>
           Simulation runs
         </T>
         <Segments
@@ -568,22 +648,34 @@ export function Lab({ report: r, match }: { report: Report; match: Fixture }) {
           <T w={8} size={18}>
             Similar situations
           </T>
-          <Note>
-            Closest historical matchups by pre-match strength, form, recovery
-            and venue. Results are shown for context.
-          </Note>
+          <Note>Similar strength, form, recovery and venue.</Note>
           {similar.map((f, i) => (
-            <View key={i} style={s.between}>
-              <View style={{ flex: 1 }}>
-                <T>
-                  {f.home} v {f.away}
-                </T>
-                <T color={muted} size={12}>
-                  {new Date(f.day * DAY).toISOString().slice(0, 10)}
-                </T>
-              </View>
-              <T color={mint}>{f.score.join(" – ")}</T>
-            </View>
+            <Reveal
+              key={i}
+              delay={i * 28}
+              kind="slide"
+              style={{ ...s.row, gap: 5, minHeight: 28 }}
+            >
+              <T color={muted} size={10}>
+                {new Date(f.day * DAY).toLocaleDateString("en-GB", {
+                  day: "numeric",
+                  month: "short",
+                  year: "2-digit",
+                  timeZone: "UTC",
+                })}
+              </T>
+              <T size={12} lines={1} style={{ flex: 1, textAlign: "right" }}>
+                {f.home}
+              </T>
+              <Kit name={f.home} size={21} />
+              <T w={8} size={14}>
+                {f.score.join("–")}
+              </T>
+              <Kit name={f.away} size={21} />
+              <T size={12} lines={1} style={{ flex: 1 }}>
+                {f.away}
+              </T>
+            </Reveal>
           ))}
         </View>
       )}

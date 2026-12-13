@@ -1,9 +1,11 @@
+import { useTheme } from "../../theme";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Page } from "../../shell";
-import { s, T, Note, Tap, mint, muted, line, bg } from "../../ui";
+import { T, Note, Tap } from "../../ui";
 import {
+  preferences,
   storageUsage,
   clean,
   asOf,
@@ -43,6 +45,7 @@ function size(n: number) {
     : Math.ceil(n / 1024) + " KB";
 }
 export default function Settings() {
+  const { bg, white, mint, muted, line, danger, other, s } = useTheme();
   const { data, prefs, ready, status, warning, revision } = useVision();
   const [bytes, set] = useState<number[]>(),
     [choice, choose] = useState<Cleanup>(),
@@ -61,6 +64,50 @@ export default function Settings() {
   const total = (bytes?.[0] ?? 0) + (bytes?.[1] ?? 0);
   return (
     <Page title="Settings">
+      <View style={s.box}>
+        <T size={18} w={8}>
+          Appearance
+        </T>
+        <View style={s.row}>
+          {(["system", "light", "dark"] as const).map((mode) => {
+            const active = mode === (prefs.mode ?? "dark");
+            return (
+              <Tap
+                key={mode}
+                selected={active}
+                onPress={() => preferences({ mode })}
+                style={{
+                  flex: 1,
+                  borderRadius: 24,
+                  alignItems: "center",
+                  paddingVertical: 12,
+                  backgroundColor: active ? mint : line,
+                }}
+              >
+                <T color={active ? bg : white}>
+                  {mode[0].toUpperCase() + mode.slice(1)}
+                </T>
+              </Tap>
+            );
+          })}
+        </View>
+        <Tap
+          style={s.row}
+          selected={!!prefs.material}
+          onPress={() => preferences({ material: !prefs.material })}
+        >
+          <Ionicons
+            size={22}
+            color={mint}
+            name={prefs.material ? "checkbox" : "square-outline"}
+          />
+          <T>Material 3 Expressive</T>
+        </Tap>
+        <Note>
+          Use Android 12+ system colors and rounder cards. Other devices use a
+          Material palette.
+        </Note>
+      </View>
       <View style={s.box}>
         <T style={s.eyebrow} color={mint}>
           Local storage
@@ -81,13 +128,13 @@ export default function Settings() {
             bytes?.map((b, i) => (
               <View
                 key={i}
-                style={{ flex: b, backgroundColor: i ? "#A8B5FF" : mint }}
+                style={{ flex: b, backgroundColor: i ? other : mint }}
               />
             ))}
         </View>
         {["Model updates & history", "Saved matches & edits"].map((key, i) => (
           <View key={key} style={s.between}>
-            <T color={i ? "#A8B5FF" : mint}>{key}</T>
+            <T color={i ? other : mint}>{key}</T>
             <T>{bytes ? size(bytes[i]) : "—"}</T>
           </View>
         ))}
@@ -138,12 +185,12 @@ export default function Settings() {
             <Ionicons
               name={icon}
               size={21}
-              color={key === "all" ? "#FF9D8F" : mint}
+              color={key === "all" ? danger : mint}
             />
             <T
               w={7}
               style={{ flex: 1 }}
-              color={key === "all" ? "#FF9D8F" : undefined}
+              color={key === "all" ? danger : undefined}
             >
               {title}
             </T>
@@ -175,7 +222,7 @@ export default function Settings() {
                     flex: 1,
                     padding: 12,
                     alignItems: "center",
-                    backgroundColor: "#FF9D8F",
+                    backgroundColor: danger,
                     borderRadius: 10,
                   }}
                   onPress={async () => {

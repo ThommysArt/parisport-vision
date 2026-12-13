@@ -1,3 +1,4 @@
+import { useTheme } from "./theme";
 import { Reveal, useReduced } from "./motion";
 import { useState, useEffect, useMemo } from "react";
 import { View, TextInput, Modal, Pressable } from "react-native";
@@ -15,19 +16,7 @@ import {
   players,
 } from "./data";
 import { Page, Mark } from "./shell";
-import {
-  T,
-  Tap,
-  Kit,
-  Note,
-  s,
-  mint,
-  white,
-  bg,
-  muted,
-  panel,
-  line,
-} from "./ui";
+import { T, Tap, Kit, Note, Display } from "./ui";
 const flags: Record<string, string[]> = {
   CLUB: ["🌍", "Club tournaments"],
   INT: ["🌐", "National sides"],
@@ -43,145 +32,158 @@ const flags: Record<string, string[]> = {
   SC0: ["🏴󠁧󠁢󠁳󠁣󠁴󠁿", "Scotland"],
   E1: ["🏴󠁧󠁢󠁥󠁮󠁧󠁿", "England"],
 };
-const amber = "#FFC77A";
+
 type Forecast = ReturnType<typeof adjusted>;
 function Game({
   f,
-  withDate,
+  featured,
   now,
   result,
 }: {
   f: EventGame;
-  withDate: boolean;
+  featured: boolean;
   now: number;
   result: Forecast;
 }) {
+  const { s, bg, lime, ink } = useTheme();
   const { prefs } = useVision();
   const router = useRouter();
   const fav = prefs.favorites.includes(f.id);
   const p = result.m.result;
   const start = Date.parse(f.at) <= now;
   const alert = result.warnings.find((w) => w.level !== "Info");
-  const accent = alert?.level === "High" ? "#FF9D8F" : alert ? amber : mint;
+  const color = featured ? ink : "#101010";
   return (
     <View
       style={{
-        gap: 10,
-        borderTopWidth: 1,
-        borderColor: line,
-        paddingVertical: 13,
+        backgroundColor: "#F7F7F3",
+        borderRadius: 25,
+        overflow: "hidden",
       }}
     >
-      <View style={s.between}>
-        <View style={{ ...s.row, flex: 1 }}>
-          <T size={12} color={start ? amber : muted}>
-            {withDate ? day(f.at) + "  ·  " : ""}
-            {time(f.at)}
-          </T>
-          <T lines={1} size={11} color={accent} style={{ flex: 1 }}>
-            {start
-              ? f.score
-                ? "FT   " + f.score.join(" – ")
-                : "Past kickoff"
-              : result.decision.toUpperCase()}
-          </T>
-        </View>
-        <Tap
-          label={(fav ? "Unsave " : "Save ") + f.home + " vs " + f.away}
-          onPress={() =>
-            preferences({
-              favorites: fav
-                ? prefs.favorites.filter((id) => id !== f.id)
-                : [...prefs.favorites, f.id],
-            })
-          }
-          style={{ padding: 7, marginVertical: -6 }}
-        >
-          <Ionicons
-            name={fav ? "star" : "star-outline"}
-            color={fav ? amber : muted}
-            size={19}
-          />
-        </Tap>
-      </View>
       <Tap
         label={"Open " + f.home + " vs " + f.away}
         onPress={() =>
           router.push({ pathname: "/match", params: { id: f.id } })
         }
-        style={{ gap: 11 }}
       >
-        <View style={s.between}>
-          <View style={{ flex: 1, gap: 9 }}>
-            {[f.home, f.away].map((name) => (
-              <View key={name} style={s.row}>
-                <Kit name={name} size={23} />
-                <T w={7} size={15} lines={1} style={{ flex: 1 }}>
-                  {name}
-                </T>
+        <View
+          style={{
+            ...s.between,
+            backgroundColor: featured ? lime : "#DEDEDA",
+            paddingVertical: 11,
+            paddingHorizontal: 12,
+          }}
+        >
+          {[f.home, f.away]
+            .map((t) => (
+              <View key={t} style={{ ...s.center, flex: 1 }}>
+                <Kit name={t} size={42} />
+                <Display
+                  lines={2}
+                  size={17}
+                  color={color}
+                  style={{ textAlign: "center" }}
+                >
+                  {t}
+                </Display>
               </View>
-            ))}
-          </View>
-          <View style={{ width: 122, gap: 6 }}>
-            <View style={s.between}>
-              {["1", "X", "2"].map((k, i) => (
-                <View key={k} style={{ gap: 3, alignItems: "center", flex: 1 }}>
-                  <T size={11} color={muted}>
-                    {k}
-                  </T>
-                  <T
-                    w={8}
-                    size={14}
-                    color={p[i] === Math.max(...p) ? mint : white}
-                  >
-                    {pct(p[i])}
-                  </T>
-                </View>
-              ))}
-            </View>
-            <View
-              style={{
-                flexDirection: "row",
-                height: 4,
-                gap: 2,
-                overflow: "hidden",
-                borderRadius: 6,
-              }}
-            >
-              {p.map((v, i) => (
+            ))
+            .reduce((a, b) => (
+              <>
+                {a}
                 <View
-                  key={i}
                   style={{
-                    flex: v,
-                    backgroundColor: [mint, "#627786", "#A7AEFF"][i],
+                    ...s.circle,
+                    width: 37,
+                    height: 37,
+                    backgroundColor: "#0b0b0b",
                   }}
-                />
-              ))}
-            </View>
+                >
+                  <Display size={14} color="#fff">
+                    vs
+                  </Display>
+                </View>
+                {b}
+              </>
+            ))}
+        </View>
+        <View
+          style={{
+            ...s.row,
+            justifyContent: "space-between",
+            paddingHorizontal: 15,
+            paddingVertical: 9,
+          }}
+        >
+          {["left", "right"].map((edge) => (
+            <View
+              key={edge}
+              style={{
+                position: "absolute",
+                top: -7,
+                [edge]: -7,
+                width: 14,
+                height: 14,
+                borderRadius: 7,
+                backgroundColor: bg,
+              }}
+            />
+          ))}
+
+          <View style={{ flex: 1, gap: 3 }}>
+            <Display size={15} color="#121212">
+              {start ? (f.score ? "Full time" : "Started") : result.decision}
+            </Display>
+            <T size={10} color="#555" lines={1}>
+              {start
+                ? f.score
+                  ? time(f.at)
+                  : "Kickoff passed"
+                : (alert?.title ?? "Forecast")}
+            </T>
+          </View>
+          <View style={{ alignItems: "center" }}>
+            <Display size={26} color="#121212">
+              {f.score ? f.score.join(":") : time(f.at)}
+            </Display>
+            <T size={10} color="#555">
+              {day(f.at)}
+            </T>
+          </View>
+          <View style={{ flex: 1, alignItems: "flex-end", gap: 3 }}>
+            <Display size={15} color="#121212">
+              {pct(Math.max(...p))}{" "}
+              {["Home", "Draw", "Away"][p.indexOf(Math.max(...p))]}
+            </Display>
+            <T size={10} color="#555">
+              Top outcome
+            </T>
           </View>
         </View>
-        <View style={s.row}>
-          <Ionicons
-            name={alert ? "alert-circle-outline" : "pulse-outline"}
-            size={15}
-            color={accent}
-          />
-          <T size={12} color={accent} lines={1} style={{ flex: 1 }}>
-            {alert ? alert.title : "Review complete"}
-            {result.warnings.length > 1
-              ? "  +" + (result.warnings.length - 1)
-              : ""}
-          </T>
-          <T size={12} color={muted}>
-            {result.m.home.toFixed(2)} – {result.m.away.toFixed(2)} goals
-          </T>
-          <Ionicons name="chevron-forward" color={muted} size={14} />
-        </View>
+      </Tap>
+      <Tap
+        label={(fav ? "Unsave " : "Save ") + f.home + " vs " + f.away}
+        onPress={() =>
+          preferences({
+            favorites: fav
+              ? prefs.favorites.filter((id) => id !== f.id)
+              : [...prefs.favorites, f.id],
+          })
+        }
+        style={{ position: "absolute", right: 0, top: 0, padding: 12 }}
+      >
+        <Ionicons
+          name={fav ? "star" : "star-outline"}
+          color={color}
+          size={18}
+        />
       </Tap>
     </View>
   );
 }
-export function Board({ saved = false }: { saved?: boolean }) {
+export function Board() {
+  const { bg, white, mint, muted, panel, line, s } = useTheme();
   const {
     data: { leagues, context, checked },
     prefs,
@@ -199,6 +201,7 @@ export function Board({ saved = false }: { saved?: boolean }) {
     const t = setInterval(() => tick(Date.now()), 60000);
     return () => clearInterval(t);
   }, []);
+  const saved = mode === 4;
   const today = localDay(new Date(now)),
     days = Array.from({ length: 21 }, (_, i) => {
       const d = new Date(now);
@@ -260,6 +263,9 @@ export function Board({ saved = false }: { saved?: boolean }) {
       : mode === 3
         ? visible.filter((f) => (forecasts.get(f.id)?.risk ?? 1) < 0.4)
         : visible;
+  const firstLeague = Object.keys(leagues).find((code) =>
+    games.some((f) => f.league === code),
+  );
   const choose = (i: number) => {
     if (days[i]) {
       setDate(days[i]);
@@ -267,105 +273,101 @@ export function Board({ saved = false }: { saved?: boolean }) {
     }
   };
   return (
-    <Page title={saved ? "Saved matches" : undefined}>
-      {!saved && (
-        <View style={s.between}>
-          <View style={s.row}>
-            <Mark />
-            <View>
-              <T size={11} color={mint} style={s.eyebrow}>
-                Parisport Vision
-              </T>
-              <T size={27} w={8}>
-                Match centre
-              </T>
-            </View>
-          </View>
-          <View style={{ alignItems: "flex-end" }}>
-            <T size={25} w={8}>
-              {visible.length}
-            </T>
-            <T size={11} color={muted}>
-              fixtures
-            </T>
-          </View>
-        </View>
-      )}
-      {!saved && (
+    <Page>
+      <View style={s.between}>
         <View style={s.row}>
-          <View
-            style={{
-              ...s.row,
-              flex: 1,
-              borderRadius: 14,
-              backgroundColor: panel,
-              paddingHorizontal: 14,
-            }}
-          >
-            <Ionicons name="search" color={muted} size={20} />
-            <TextInput
-              value={query}
-              onChangeText={search}
-              placeholder="Search teams or leagues"
-              placeholderTextColor={muted}
-              style={{
-                flex: 1,
-                height: 45,
-                color: white,
-                fontFamily: "DMSans_600SemiBold",
-                fontSize: 14,
-                padding: 0,
-              }}
-            />
-            {!!query && (
-              <Tap label="Clear search" onPress={() => search("")}>
-                <Ionicons name="close-circle" size={20} color={muted} />
-              </Tap>
-            )}
-          </View>
-          <Tap
-            label="Open calendar"
-            onPress={() => {
-              setMode(0);
-              search("");
-              show(true);
-            }}
-            style={s.circle}
-          >
-            <Ionicons name="calendar-outline" color={white} size={22} />
-          </Tap>
+          <Mark />
+          <T w={8} size={15}>
+            Parisport Vision
+          </T>
         </View>
-      )}
-      {!saved && !q && (
+        <Tap
+          label="Open calendar"
+          style={s.circle}
+          onPress={() => {
+            setMode(0);
+            search("");
+            show(true);
+          }}
+        >
+          <Ionicons name="calendar-outline" color={white} size={21} />
+        </Tap>
+      </View>
+      <View style={{ ...s.between, alignItems: "flex-end" }}>
+        <View>
+          <T size={16} color={muted} w={4}>
+            Match centre
+          </T>
+          <Display size={52}>
+            {["Matches", "Leagues", "Warnings", "Shortlist", "Saved"][mode]}
+          </Display>
+        </View>
+        <T size={13} color={muted} style={{ paddingBottom: 5 }}>
+          {games.length} fixtures
+        </T>
+      </View>
+      <View style={s.row}>
+        <View
+          style={{
+            ...s.row,
+            flex: 1,
+            borderRadius: 14,
+            backgroundColor: panel,
+            paddingHorizontal: 14,
+          }}
+        >
+          <Ionicons name="search" color={muted} size={20} />
+          <TextInput
+            value={query}
+            onChangeText={search}
+            placeholder="Search teams or leagues"
+            placeholderTextColor={muted}
+            style={{
+              flex: 1,
+              height: 45,
+              color: white,
+              fontWeight: "600",
+              fontSize: 14,
+              padding: 0,
+            }}
+          />
+          {!!query && (
+            <Tap label="Clear search" onPress={() => search("")}>
+              <Ionicons name="close-circle" size={20} color={muted} />
+            </Tap>
+          )}
+        </View>
+      </View>
+      {!q && (
         <View
           style={{
             flexDirection: "row",
-            borderBottomColor: line,
-            borderBottomWidth: 1,
+            gap: 4,
           }}
         >
-          {["Games", "Leagues", "Warnings", "Shortlist"].map((label, i) => (
-            <Tap
-              key={label}
-              label={label}
-              onPress={() => {
-                setMode(i);
-                setFilter("");
-              }}
-              style={{
-                flex: 1,
-                paddingVertical: 12,
-                alignItems: "center",
-                borderBottomWidth: 2,
-                borderBottomColor: mode === i ? mint : "transparent",
-              }}
-            >
-              <T size={12} w={8} color={mode === i ? mint : muted}>
-                {label}
-                {i === 2 && !directory ? "  " + flagged.length : ""}
-              </T>
-            </Tap>
-          ))}
+          {["Games", "Leagues", "Warnings", "Shortlist", "Saved"].map(
+            (label, i) => (
+              <Tap
+                key={label}
+                label={label}
+                onPress={() => {
+                  setMode(i);
+                  setFilter("");
+                }}
+                style={{
+                  flex: 1,
+                  paddingVertical: 12,
+                  alignItems: "center",
+                  borderRadius: 24,
+                  backgroundColor: mode === i ? mint : panel,
+                }}
+              >
+                <T size={11} w={8} color={mode === i ? bg : white}>
+                  {label}
+                </T>
+              </Tap>
+            ),
+          )}
         </View>
       )}
       {across ? (
@@ -455,11 +457,14 @@ export function Board({ saved = false }: { saved?: boolean }) {
             delay={Math.min(index, 4) * 24}
             key={[code, selected, mode, !!q, filter].join("-")}
             style={{
-              backgroundColor: panel,
-              borderRadius: 16,
-              borderWidth: 1,
-              borderColor: line,
-              paddingHorizontal: 12,
+              gap: 10,
+              ...(directory
+                ? {
+                    backgroundColor: panel,
+                    borderRadius: 22,
+                    paddingHorizontal: 14,
+                  }
+                : {}),
             }}
           >
             <Tap
@@ -472,7 +477,7 @@ export function Board({ saved = false }: { saved?: boolean }) {
                   if (across) setDate(localDay(new Date(rows[0].at)));
                 }
               }}
-              style={{ ...s.row, paddingVertical: 13 }}
+              style={{ ...s.row, paddingVertical: directory ? 13 : 3 }}
             >
               <T size={25}>{flags[code][0]}</T>
               <View style={{ flex: 1 }}>
@@ -499,7 +504,7 @@ export function Board({ saved = false }: { saved?: boolean }) {
                   f={f}
                   result={forecasts.get(f.id)!}
                   now={now}
-                  withDate={across}
+                  featured={code === firstLeague && f === rows[0]}
                 />
               ))}
           </Reveal>

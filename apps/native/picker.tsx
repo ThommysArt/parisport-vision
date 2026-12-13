@@ -1,12 +1,14 @@
+import { useTheme } from "./theme";
 import { Reveal } from "./motion";
 import { useState } from "react";
 import { View, TextInput } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useVision } from "./data";
-import { Kit, T, Note, Tap, mint, muted, bg, s } from "./ui";
+import { Kit, T, Note, Tap } from "./ui";
 
 export function Picker({ code }: { code: string }) {
+  const { bg, mint, muted, panel, line, selectedSurface, s } = useTheme();
   const router = useRouter();
   const {
     data: { leagues },
@@ -36,7 +38,7 @@ export function Picker({ code }: { code: string }) {
                     ...s.center,
                     padding: 12,
                     borderRadius: 14,
-                    backgroundColor: side === i ? "#324631" : bg,
+                    backgroundColor: side === i ? selectedSurface : bg,
                   }}
                   onPress={() => setSide(i)}
                 >
@@ -92,7 +94,7 @@ export function Picker({ code }: { code: string }) {
         placeholder="Find a team"
         placeholderTextColor={muted}
         style={{
-          backgroundColor: "#132129",
+          backgroundColor: panel,
           padding: 14,
           borderRadius: 12,
           color: "#fff",
@@ -107,7 +109,7 @@ export function Picker({ code }: { code: string }) {
               padding: 11,
               borderRadius: 12,
               backgroundColor:
-                name === (side ? away : home) ? "#324631" : "#171E2A",
+                name === (side ? away : home) ? selectedSurface : line,
             }}
             onPress={() => {
               if (name === (side ? home : away)) swap();

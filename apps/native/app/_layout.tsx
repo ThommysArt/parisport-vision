@@ -1,41 +1,32 @@
+import { useFonts } from "expo-font";
 import { MotionProvider, useReduced } from "../motion";
 import { useEffect } from "react";
 import { start } from "../data";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import {
-  useFonts,
-  DMSans_400Regular,
-  DMSans_600SemiBold,
-  DMSans_700Bold,
-  DMSans_800ExtraBold,
-} from "@expo-google-fonts/dm-sans";
-
+import { ThemeProvider, useTheme } from "../theme";
 export default function Layout() {
   useEffect(start, []);
-  const [loaded, error] = useFonts({
-    DMSans_400Regular,
-    DMSans_600SemiBold,
-    DMSans_700Bold,
-    DMSans_800ExtraBold,
-  });
-  if (!loaded && !error) return null;
+  useFonts({ Anton: require("../../../packages/design/Anton.ttf") });
   return (
-    <MotionProvider>
-      <Navigation />
-    </MotionProvider>
+    <ThemeProvider>
+      <MotionProvider>
+        <Navigation />
+      </MotionProvider>
+    </ThemeProvider>
   );
 }
 function Navigation() {
+  const { scheme, bg } = useTheme();
   const reduced = useReduced();
   return (
     <>
-      <StatusBar style="light" />
+      <StatusBar style={scheme === "dark" ? "light" : "dark"} />
       <Stack
         screenOptions={{
           headerShown: false,
           animation: reduced ? "none" : "slide_from_right",
-          contentStyle: { backgroundColor: "#091217" },
+          contentStyle: { backgroundColor: bg },
         }}
       />
     </>
