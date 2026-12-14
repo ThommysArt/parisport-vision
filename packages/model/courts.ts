@@ -2,7 +2,10 @@
 export const sports = ["Football", "Basketball", "Tennis"] as const;
 export type CourtSport = "Basketball" | "Tennis";
 type Tour = "NBA" | "ATP" | "WTA";
-type Side = {
+export type Box = { ast:number; reb:number; three:number; attempts:number; made:number; shots:number; ft:number };
+export type Side = {
+  logo?:string;
+  box?:Box;
   id: string;
   name: string;
   record?: string;
@@ -15,6 +18,9 @@ type Side = {
 };
 export type Game = {
   id: string;
+  major?:boolean;
+  bestOf?:number;
+  neutral?:boolean;
   sport: CourtSport;
   tour: Tour;
   title: string;
@@ -27,14 +33,15 @@ export type Game = {
 };
 export type Library = {
   saved: Record<string, Game>;
-  picks: Record<string, { game: Game; winner: string }>;
+  picks: Record<string, { game: Game; winner: string; market?:boolean }>;
 };
 export const emptyLibrary: Library = { saved: {}, picks: {} };
 
 type Competitor = {
   id: string;
-  team?: { displayName: string };
-  athlete?: { displayName: string };
+  team?: { displayName: string;logo?:string };
+  statistics?:{name:string;displayValue:string}[];
+  athlete?: { displayName: string;flag?:{href:string} };
   homeAway?: string;
   records?: { type: string; summary: string }[];
   score?: string;
@@ -45,6 +52,8 @@ type Competitor = {
 type Competition = {
   id: string;
   date: string;
+  neutralSite?:boolean;
+  format?:{regulation?:{periods?:number}};
   timeValid?: boolean;
   venue?: { fullName?: string; court?: string };
   round?: { displayName: string };
@@ -62,10 +71,17 @@ type Competition = {
 type Scoreboard = {
   events: {
     name: string;
+    major?:boolean;
     competitions?: Competition[];
     groupings?: { grouping: { slug: string }; competitions: Competition[] }[];
   }[];
 };
+
+function readBox(p:Competitor):Box|undefined {
+ const stats=Object.fromEntries((p.statistics??[]).map(x=>[x.name,Number(x.displayValue)]));
+ const box={ast:stats.assists,reb:stats.rebounds,three:stats.threePointFieldGoalsMade,attempts:stats.threePointFieldGoalsAttempted,made:stats.fieldGoalsMade,shots:stats.fieldGoalsAttempted,ft:stats.freeThrowsAttempted};
+ return Object.values(box).every(x=>Number.isFinite(x)&&x>=0)&&box.shots>0?box:undefined
+}
 
 export function parseBoard(tour: Tour, data: Scoreboard): Game[] {
   if (!Array.isArray(data?.events)) throw Error("Missing scoreboard");
@@ -91,6 +107,8 @@ export function parseBoard(tour: Tour, data: Scoreboard): Game[] {
       const sides = c.competitors.map((p): Side => ({
         id: p.id,
         name: (nba ? p.team : p.athlete)?.displayName?.trim() ?? "",
+        logo:nba?p.team?.logo:p.athlete?.flag?.href,
+        box:nba&&status.completed?readBox(p):undefined,
         winner: p.winner,
         record: p.records?.find((r) => r.type === "total")?.summary,
         split: p.records?.find(
@@ -123,6 +141,9 @@ export function parseBoard(tour: Tour, data: Scoreboard): Game[] {
               : "other";
       games.push({
         id: tour + ":" + c.id,
+        neutral:c.neutralSite,
+        major:event.major,
+        bestOf:c.format?.regulation?.periods,
         sport: nba ? "Basketball" : "Tennis",
         tour,
         title: nba
@@ -310,7 +331,14 @@ export function pickWinner(
 }
 
 const base = "https://site.api.espn.com/apis/site/v2/sports/";
-async function request(path: string, signal: AbortSignal) {
+export function pickEvent(lib:Library,g:Game,label:string,now=Date.now()):Library {
+ if(!upcoming(g,now)||!label)return lib;
+ const picks={...lib.picks};
+ if(picks[g.id]?.market&&picks[g.id].winner===label)delete picks[g.id];
+ else picks[g.id]={game:g,winner:label,market:true};
+ return {...lib,picks}
+}
+export async function request(path: string, signal: AbortSignal) {
   const ctrl = new AbortController();
   const cancel = () => ctrl.abort();
   if (signal.aborted) throw Error("Canceled");

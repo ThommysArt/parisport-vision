@@ -1,0 +1,194 @@
+import {type Game, upcoming} from "./courts.ts";
+import {history,profile,asOf,type Report} from "./courtSources.ts";
+
+const sum=(a:number[])=>a.reduce((x,y)=>x+y,0);
+const avg=(a:number[])=>sum(a)/Math.max(1,a.length);
+const clamp=(x:number,l:number,h:number)=>Math.max(l,Math.min(x,h));
+const fmt=(x:number)=>x.toFixed(1);
+const pct=(x:number)=>Math.round(100*x)+"%";
+const ratio=(x:number,y:number)=>y?x/y:0;
+const rate=(a:number[],predicate:(x:number)=>boolean)=>a.filter(predicate).length/a.length;
+const median=(a:number[])=>ordered(a)[Math.floor(a.length/2)];
+const ordered=(a:number[])=>[...a].sort((a,b)=>a-b);
+export function band(a:number[]){
+ const sorted=ordered(a);
+ return [0.1,0.5,0.9].map(p=>sorted[Math.floor(sorted.length*p)])
+}
+function generator(seed:string){
+ let s=5381;for(const c of seed)s=Math.imul(s,33)^c.charCodeAt(0);
+ return ()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return (s+.5)/4294967296}
+}
+export const scenarios=["Baseline","Home leader out","Away leader out","Fast pace","Slow pace"];
+export const surfaces=["Auto","Hard","Clay","Grass","Player 1 limited","Player 2 limited"];
+export type Metric={label:string;values:string[]};
+type Market={label:string;p:number};
+type Rows=ReturnType<typeof history>;
+export type Analysis={metrics:Metric[];markets:Market[];ranges:{label:string;band:number[]}[];warnings:string[];context:string[];players:string[][];periods:Metric[];wins:number[];score:string;rows:Rows;trials:number};
+function market(out:Analysis,label:string,p:number){if(Number.isFinite(p))out.markets.push({label,p})}
+function range(out:Analysis,label:string,values:number[]){out.ranges.push({label,band:band(values)})}
+function line(out:Analysis,label:string,values:number[],threshold=Math.floor(median(values))+.5){
+ const over=rate(values,x=>x>threshold);
+ market(out,label+" over "+threshold,over);market(out,label+" under "+threshold,1-over)
+}
+function basketball(g:Game,out:Analysis,scenario:number,report?:Report){
+ const rows=out.rows.map(r=>r.filter(x=>x.side.box&&x.opp.box&&x.side.points!=null&&x.opp.points!=null));
+ const sides=rows.map((r,i)=>{
+ const recent=r.slice(0,5), earlier=r.slice(5);
+ const points=avg(r.map(x=>x.side.points!)),against=avg(r.map(x=>x.opp.points!));
+ const momentum=earlier.length?avg(recent.map(x=>x.side.points!-x.opp.points!))-avg(earlier.map(x=>x.side.points!-x.opp.points!)):0;
+ const rest=r.length?(Date.parse(g.at)-Date.parse(r[0].game.at))/86400000:Infinity;
+ const ast=avg(r.map(x=>x.side.box!.ast)),reb=avg(r.map(x=>x.side.box!.reb)),three=avg(r.map(x=>x.side.box!.three)),attempts=avg(r.map(x=>x.side.box!.attempts)),made=avg(r.map(x=>x.side.box!.made));
+ const shots=avg(r.map(x=>x.side.box!.shots+.44*x.side.box!.ft));
+ const boxes=report?.rosters[i]??[], injuries=report?.injuries[i];
+ const players=[...new Set(boxes.flat().map(p=>p.id))].map(id=>{
+ const games=boxes.flat().filter(p=>p.id===id);
+ const pts=avg(games.map(p=>p.pts)),assists=avg(games.map(p=>p.ast)),minutes=avg(games.map(p=>p.minutes));
+ const missed=injuries?.find(x=>x.id===id);
+ const active=games.length/boxes.length;
+ return {name:games[0].name,pts,assists,minutes,active,reb:avg(games.map(p=>p.reb)),threes:avg(games.map(p=>p.three)),games,status:missed?.status,impact:active*(pts+1.3*assists)}
+ }).sort((a,b)=>b.impact-a.impact);
+ const leader=players.find(p=>p.status!=="Out");
+ const missing=players.filter(p=>p.status==="Out"||(scenario===i+1&&p===leader));
+ const loss=Math.min(13,sum(missing.map(p=>p.impact))*.26);
+ const name=g.sides[i].name;
+ if(rest<1.5)out.warnings.push(name+" · back-to-back");
+ if(rest>10&&r.length)out.warnings.push(name+" · long gap since last game");
+ if(injuries?.length)out.warnings.push(name+" · "+injuries.map(x=>x.name+" ("+x.status+")").join(", "));
+ if(loss)out.context.push(name+" · "+missing.map(p=>p.name).join(", ")+" unavailable in projection (−"+fmt(loss)+" pts)");
+ if(scenario===i+1&&!leader)out.warnings.push("No rotation data for this scenario.");
+ out.players[i]=players.slice(0,7).map(p=>p.name+" · "+fmt(p.pts)+" PTS · "+fmt(p.assists)+" AST · "+fmt(p.reb)+" REB · "+fmt(p.threes)+" 3PM · "+fmt(p.minutes)+" min · "+p.games.length+" GP"+(p.status?" · "+p.status:""));
+ return {n:r.length,points,against,momentum,rest,ast,reb,three,attempts,share:ratio(ast,made),shots,loss,leader:scenario===i+1?undefined:leader}
+ });
+ const field=(label:string,f:(s:typeof sides[number])=>string)=>out.metrics.push({label,values:sides.map(s=>s.n?f(s):"—")});
+ field("Games",s=>String(s.n));field("Points / allowed",s=>fmt(s.points)+" / "+fmt(s.against));field("Last 5 margin shift",s=>s.n>5?fmt(s.momentum):"—");field("Assists",s=>fmt(s.ast));field("Assisted baskets",s=>pct(s.share));field("Rebounds",s=>fmt(s.reb));field("Threes / attempts",s=>fmt(s.three)+" / "+fmt(s.attempts));field("3PT accuracy",s=>pct(ratio(s.three,s.attempts)));field("Rest",s=>fmt(s.rest)+"d");
+ if(!report?.injuries.every(Boolean))out.warnings.push("Availability unverified. No automatic penalty for uncertain players.");
+ if(!report?.sample.every(x=>x>=3))out.warnings.push("Limited player box scores. Rotation impact may be missing.");
+ if(sides.some(s=>s.n<4||s.rest>35)){out.warnings.push("Need four recent complete box scores per team for totals.");return}
+ const rng=generator(g.id), normal=()=>Math.sqrt(-2*Math.log(rng()))*Math.cos(2*Math.PI*rng());
+ const pace=scenario===3?1.06:scenario===4?.94:1;
+ const means=sides.map((s,i)=>{
+ const o=sides[1-i];
+ const base=.53*s.points+.37*o.against+.1*114;
+ return (base+clamp(s.momentum*.1,-3,3)+(g.neutral?0:i?-1.5:1.5)+(s.share-o.share)*6+(s.reb-o.reb)*.14-(s.rest<1.5?1.8:0)-s.loss)*pace
+ });
+ const points=[[],[]] as number[][], threes=[[],[]] as number[][], assists=[[],[]] as number[][], halves=[[],[]] as number[][],stars=[[],[]] as number[][];
+ const qMean=rows.map((r,i)=>{
+ const periods=[0,1,2,3].map(q=>avg(r.map(x=>x.side.periods[q]??28))+28);
+ return periods.map(v=>means[i]*v/sum(periods))
+ });
+ for(let q=0;q<4;q++)out.periods.push({label:"Q"+(q+1)+" points",values:qMean.map(a=>fmt(a[q]))});
+ for(let j=0;j<out.trials;j++){
+ const tempo=clamp(1+.045*normal(),.82,1.18);
+ for(let i=0;i<2;i++){
+ const s=sides[i], sample=rows[i][Math.floor(rng()*sides[i].n)], box=sample.side.box!;
+ const triples=Math.max(0,Math.round((s.three+.7*(box.three-s.three)+2.1*normal())*tempo*pace));
+ threes[i].push(triples);
+ const qs=qMean[i].map((mu,q)=>Math.max(6,Math.round(mu*tempo+.4*((sample.side.periods[q]??mu)-mu)+.32*(triples-s.three*pace)+normal()*4.6)));
+ const pts=sum(qs);points[i].push(pts);halves[i].push(qs[0]+qs[1]);
+ assists[i].push(Math.max(0,Math.round((.5*box.ast+.5*s.ast)*pts/s.points+normal()*2.2)));
+ if(s.leader){const player=s.leader;stars[i].push(Math.max(0,Math.round((.4*player.pts+.6*player.games[Math.floor(rng()*player.games.length)].pts)*pts/s.points+normal()*4)))}
+ }
+ if(points[0][j]===points[1][j]){
+ const a=points[0][j]+=Math.max(0,Math.round(11+normal()*3));const b=points[1][j]+=Math.max(0,Math.round(11+normal()*3));if(a===b)points[rng()<.5?0:1][j]++
+ }
+ }
+ const margins=points[0].map((x,i)=>x-points[1][i]), totals=points[0].map((x,i)=>x+points[1][i]);
+ const win=rate(margins,x=>x>0);out.wins=[win,1-win];out.score=points.map(median).join(" : ");
+ range(out,"Total points",totals);line(out,"Total points",totals);line(out,"First half",halves[0].map((x,i)=>x+halves[1][i]));
+ for(let i=0;i<2;i++){
+ const name=g.sides[i].name;
+ range(out,name,points[i]);line(out,name+" points",points[i]);line(out,name+" threes",threes[i]);line(out,name+" assists",assists[i]);
+ const star=sides[i].leader;if(star&&star.games.length>=3){range(out,star.name+" pts",stars[i]);line(out,star.name+" pts if active",stars[i])}
+ market(out,name+" by 6+",rate(margins,x=>(i?-x:x)>=6))
+ }
+ out.context.push("Last 5 vs prior games measures scoring margin momentum. Assisted baskets measure passing that led to a field goal. Includes overtime in final totals.")
+}
+
+function court(title:string){
+ if(/wimbledon|halle|queen.s club|eastbourne|stuttgart.*atp|mallorca|grass|bad homburg|nottingham/i.test(title))return "Grass";
+ if(/roland|french open|rome|italian open|monte.carlo|madrid|barcelona|clay|umag|bastad|hamburg/i.test(title))return "Clay";
+ if(/australian open|us open|indian wells|miami|hard|canadian open|shanghai|cincinnati|dubai|doha/i.test(title))return "Hard";
+ return "All surfaces"
+}
+function tennis(g:Game,out:Analysis,scenario:number){
+ const surface=scenario>0&&scenario<4?surfaces[scenario]:court(g.title);
+ const slam=g.major||/Wimbledon|French Open|US Open|Australian Open|Roland Garros/i.test(g.title);
+ const best=g.tour==="ATP"&& !/qualif/i.test(g.title)&&(g.bestOf===5||(!g.bestOf&&slam))?5:3;
+ const final=/\bfinals?$/i.test(g.title)&&!/semi|quarter/i.test(g.title);
+ const level=[slam?"Major":"Tour",final?"title match":"",surface,"Best of "+best].filter(Boolean).join(" · ");
+ out.context.push(level);
+ const base=g.tour==="ATP"?.64:.58;
+ const sides=g.sides.map((p,i)=>{
+ const r=out.rows[i],recent=r.slice(0,5);
+ const retirement=recent.find(x=>/retir|walkover|withdraw|\bret\b/i.test(x.game.status)&&!x.side.winner);
+ if(retirement)out.warnings.push(p.name+" · recent "+retirement.game.status+". Verify fitness.");
+ const stats=Date.parse(g.at)>Date.parse(asOf)&&Date.parse(g.at)-Date.parse(asOf)<365*86400000?profile(g.tour,p.name):undefined;
+ const all=stats?.all,spec=stats?.[surface];
+ const val=(k:number)=>(all?.[k]??0)+(spec?.[k]??0);
+ const serve=(val(4)+val(5)+base*350)/(val(2)+350),ret=(val(9)+(1-base)*350)/(val(8)+350);
+ const trend=avg(recent.map(x=>sum(x.side.periods)-sum(x.opp.periods)));
+ const workload=sum(recent.filter(x=>Date.parse(g.at)-Date.parse(x.game.at)<4*86400000).map(x=>sum(x.side.periods)+sum(x.opp.periods)));
+ const pressure=(val(10)+base*45)/(val(11)+45);
+ const rank=p.rank?Math.log(50/p.rank):0;
+ const strength=clamp(.004*rank+.0015*trend-.00035*Math.max(0,workload-45)+((final||slam)?.07:.025)*(pressure-base),-.038,.038);
+ return {all,n:all?.[0]??0,surface:spec?.[0]??0,serve,ret,workload,pressure,trend,rank:p.rank,strength,ace:ratio(val(6),val(2)),df:ratio(val(7),val(2)),first:ratio(val(3),val(2)),firstWon:ratio(val(4),val(3)),secondWon:ratio(val(5),val(2)-val(3))}
+ });
+ const field=(label:string,f:(s:typeof sides[number])=>string)=>out.metrics.push({label,values:sides.map(s=>f(s))});
+ field("Tour rank",s=>String(s.rank??"—"));field("Matches / surface",s=>s.n+" / "+(surface==="All surfaces"?"—":s.surface));field("Games in last 4d",s=>String(s.workload));
+ for(const [label,k] of [["First serve in","first"],["1st serve won","firstWon"],["2nd serve won","secondWon"],["Serve points won","serve"],["Return points won","ret"],["Aces per point","ace"],["Double faults","df"],["Break points saved","pressure"]] as const)field(label,s=>s.n?pct(s[k]):"—");
+ out.warnings.push("No verified injury list. A retirement alone does not establish an injury.");
+ if(sides.some(s=>!s.n)){out.warnings.push("Missing serve history. Withholding point and set markets.");return}
+ if(sides.some(s=>s.n<10))out.warnings.push("Small sample · fewer than ten matches");
+ const ability=sides.map((s,i)=>clamp(s.serve-.78*(sides[1-i].ret-(1-base))+s.strength-(scenario===4+i?.04:0),.43,.79));
+ const rng=generator(g.id),points=[[],[]] as number[][],games=[[],[]] as number[][],aces=[[],[]] as number[][],breaks=[[],[]] as number[][],doubles=[[],[]] as number[][],sets=[[],[]] as number[][],ties:number[]=[],first:number[]=[],stages=Array.from({length:best},()=>[0,0]);
+ const scores=new Map<string,number>();
+ for(let j=0;j<out.trials;j++){
+ let server=rng()<.5?0:1,tie=0;
+ const sc=[0,0],gs=[0,0],ps=[0,0],ac=[0,0],br=[0,0],df=[0,0];
+ const prob=ability.map(p=>p+(rng()+rng()-1)*.045);
+ function point(i:number){
+ const x=rng();
+ if(x<sides[i].ace)ac[i]++;
+ if(x>1-sides[i].df)df[i]++;
+ const w=x<prob[i]?i:1-i;ps[w]++;return w
+ }
+ while(Math.max(...sc)<(best+1)/2){
+ const set=[0,0];
+ while(Math.max(...set)<6||Math.abs(set[0]-set[1])<2){
+ const tb=set[0]===6&&set[1]===6;
+ const need=tb?(slam&&sum(sc)===best-1?10:7):4;
+ const game=[0,0];let k=0;
+ while(Math.max(...game)<need||Math.abs(game[0]-game[1])<2){
+ const i=tb&&Math.floor((k+1)/2)%2?1-server:server;game[point(i)]++;k++;
+ }
+ const w=game[0]>game[1]?0:1;
+ if(!tb&&w!==server)br[w]++;
+ set[w]++;gs[w]++;server=1-server;
+ if(tb){tie++;break}
+ }
+ const w=set[0]>set[1]?0:1;stages[sum(sc)][w]++;
+ if(!sum(sc))first.push(w);sc[w]++;
+ }
+ const key=sc.join("–");scores.set(key,(scores.get(key)??0)+1);
+ for(let i=0;i<2;i++){points[i].push(ps[i]);games[i].push(gs[i]);sets[i].push(sc[i]);aces[i].push(ac[i]);breaks[i].push(br[i]);doubles[i].push(df[i])}
+ ties.push(tie)
+ }
+ const win=rate(sets[0],x=>x>best/2);out.wins=[win,1-win];out.score=[...scores].sort((a,b)=>b[1]-a[1])[0][0];
+ stages.forEach((s,i)=>{if(sum(s))out.periods.push({label:"Set "+(i+1)+" if played",values:s.map(x=>pct(x/sum(s)))})});
+ const total=games[0].map((x,i)=>x+games[1][i]),pts=points[0].map((x,i)=>x+points[1][i]);
+ range(out,"Total games",total);range(out,"Total points",pts);line(out,"Total games",total);line(out,"Total points",pts);
+ market(out,"Deciding set",rate(sets[0].map((x,i)=>x+sets[1][i]),x=>x===best));
+ market(out,"Any tie-break",rate(ties,x=>x>0));
+ for(const [score,n] of scores)market(out,"Sets "+score,n/out.trials);
+ for(let i=0;i<2;i++){
+ const name=g.sides[i].name;
+ market(out,name+" wins set 1",rate(first,x=>x===i));range(out,name+" aces",aces[i]);line(out,name+" aces",aces[i]);line(out,name+" breaks",breaks[i]);line(out,name+" double faults",doubles[i]);line(out,name+" games",games[i]);
+ }
+ out.context.push("Simulated serve points, alternating servers, deuce and tie-breaks. Surface matches count twice. Break-point performance gets more weight in major and title matches.")
+}
+export function analyze(g:Game,feed:Game[],now:number,scenario=0,report?:Report,trials=2400){
+ const out:Analysis={rows:history(g,feed,now),metrics:[],markets:[],ranges:[],warnings:[],context:[],players:[[],[]],periods:[],wins:[],score:"",trials};
+ if(!upcoming(g,now))return out;
+ if(g.tour==="NBA")basketball(g,out,scenario,report);else tennis(g,out,scenario);
+ return out
+}

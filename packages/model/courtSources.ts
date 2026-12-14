@@ -1,0 +1,64 @@
+import data from "./court-data.json" with {type:"json"};
+import {request,type Game,type Side} from "./courts.ts";
+
+export const asOf=data.asOf;
+export const normalize=(text:string)=>text.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z]/g,"");
+const profiles=Object.fromEntries((["ATP","WTA"] as const).map(t=>[t,new Map(Object.entries(data[t]).map(([k,v])=>[normalize(k),v as Record<string,number[]>]))]));
+export function profile(tour:string,name:string){return profiles[tour]?.get(normalize(name))}
+const names:Record<string,string>=data.NBA.teams;
+function read(line:(number|string)[]):Side{
+ const [id,points,ast,reb,three,attempts,made,shots,ft,...periods]=line.map(Number);
+ return {id:String(id),name:names[id],points,box:{ast,reb,three,attempts,made,shots,ft},periods}
+}
+const archived:Game[]=Object.entries(data.NBA.games).map(([id,line])=>{
+ const [date,a,b]=line as [string,(string|number)[],(string|number)[]];
+ const sides:[Side,Side]=[read(a),read(b)];
+ sides[0].winner=sides[0].points!>sides[1].points!;sides[1].winner=!sides[0].winner;
+ return {id:"NBA:"+id,at:date,tour:"NBA",title:"NBA",sport:"Basketball",sides,state:"final",status:"Final",venue:"",timed:true}
+});
+export function history(g:Game,feed:Game[],now:number) {
+ const end=Math.min(Date.parse(g.at),now);
+ const all=new Map<string,Game>();
+ for(const game of g.tour==="NBA"?[...archived,...feed]:feed){
+ const age=(end-Date.parse(game.at))/86400000;
+ if(game.id===g.id||game.tour!==g.tour||game.state!=="final"||age<=0||age>100)continue;
+ if(!all.has(game.id)||game.sides.every(s=>s.box))all.set(game.id,game);
+ }
+ const sorted=[...all.values()].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
+ return g.sides.map(s=>sorted.filter(m=>m.sides.some(p=>p.id===s.id)).slice(0,15).map(m=>{
+ const i=m.sides[0].id===s.id?0:1;return {game:m,side:m.sides[i],opp:m.sides[1-i]}
+ }))
+}
+type Row=ReturnType<typeof history>[number][number];
+type Player={name:string;id:string;pts:number;ast:number;reb:number;three:number;minutes:number};
+type Injury={id:string;name:string;status:string;date:string};
+export type Report={rosters:Player[][][];injuries:(Injury[]|undefined)[];sample:number[]};
+type InjuryFeed={injuries:{id:string;injuries:{athlete:{id:string;displayName:string};status:string;date:string}[]}[]};
+type BoxFeed={boxscore:{players:{team:{id:string};statistics:{names:string[];athletes:{athlete:{id:string;displayName:string};didNotPlay:boolean;stats:string[]}[]}[]}[]}};
+function roster(data:BoxFeed,id:string){
+ const table=data.boxscore.players.find(t=>t.team.id===id)?.statistics[0];
+ if(!table)return [];
+ return table.athletes.flatMap(a=>{
+ if(a.didNotPlay)return [];
+ const get=(name:string)=>parseInt(a.stats[table.names.indexOf(name)],10);
+ const line={name:a.athlete.displayName,id:a.athlete.id,pts:get("PTS"),ast:get("AST"),reb:get("REB"),three:get("3PT"),minutes:get("MIN")};
+ return [line.pts,line.ast,line.reb,line.three,line.minutes].every(Number.isFinite)?[line]:[]
+ })
+}
+export async function scout(g:Game,rows:Row[][],signal:AbortSignal):Promise<Report>{
+ const injuries=request("basketball/nba/injuries",signal).then((d:InjuryFeed)=>g.sides.map(s=>{
+ if(!Array.isArray(d.injuries))return undefined;
+ return (d.injuries.find(t=>t.id===s.id)?.injuries??[]).filter(x=>x.athlete?.id&&x.status).map(x=>({id:x.athlete.id,name:x.athlete.displayName,status:x.status,date:x.date}))
+ })).catch(()=>[undefined,undefined]);
+ const games=[...new Set(rows.flatMap(r=>r.slice(0,5).map(x=>x.game.id)))];
+ const boxes=new Map<string,BoxFeed>();
+ await Promise.all(Array.from({length:3},async()=>{while(games.length&&!signal.aborted){
+ const id=games.shift()!;
+ try{const b:BoxFeed=await request("basketball/nba/summary?event="+encodeURIComponent(id.slice(4)),signal);if(Array.isArray(b.boxscore?.players))boxes.set(id,b)}catch{/* Preserve other completed boxes. */}
+ }}));
+ const rosters=rows.map((r,i)=>r.slice(0,5).flatMap(x=>{
+ const box=boxes.get(x.game.id);if(!box)return [];
+ const team=roster(box,g.sides[i].id);return team.length?[team]:[]
+ }));
+ return {rosters,injuries:await injuries,sample:rosters.map(r=>r.length)}
+}
