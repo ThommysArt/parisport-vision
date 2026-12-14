@@ -547,19 +547,23 @@ export function tennisArchive() {
         const [win, lose, event, num, score] = row[16];
         const sets = [...score.matchAll(/(\d+)-(\d+)(?:\((\d+)\))?/g)];
         if (!sets.length) continue;
-        const side = (name: string, i: number) => ({
-          name,
-          id: normalize(name),
-          winner: i === 0,
-          periods: sets.map((x) => +x[1 + i]),
-          tiebreaks: sets.map((x) =>
-            x[3] && Math.max(+x[1], +x[2]) === 7
-              ? +x[i + 1] === 7
-                ? Math.max(7, +x[3] + 2)
-                : +x[3]
-              : null,
-          ),
-        });
+        const side = (name: string, i: number, eventRank: string) => {
+          const rank = Number(eventRank);
+          return {
+            name,
+            id: normalize(name),
+            winner: i === 0,
+            rankAtEvent: Number.isInteger(rank) && rank > 0 ? rank : undefined,
+            periods: sets.map((x) => +x[1 + i]),
+            tiebreaks: sets.map((x) =>
+              x[3] && Math.max(+x[1], +x[2]) === 7
+                ? +x[i + 1] === 7
+                  ? Math.max(7, +x[3] + 2)
+                  : +x[3]
+                : null,
+            ),
+          };
+        };
         const date = chartDate(
           tour,
           key,
@@ -573,7 +577,7 @@ export function tennisArchive() {
           id: ["archive", tour, event, num].join(":"),
           tour,
           sport: "Tennis",
-          sides: [side(win, 0), side(lose, 1)],
+          sides: [side(win, 0, row[9]), side(lose, 1, row[10])],
           state: "final",
           status: row[12] || "Final",
           timed: false,

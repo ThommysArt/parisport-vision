@@ -91,7 +91,14 @@ async function tap(label) {
   await expectText(/Technical foul/);
   await tap("← Basketball");
   await tap("Tennis");
+  await expectText(/Player One\s*WTA #1/);
   await tap("Open Player One vs Player Two");
+  assert.deepEqual(
+    [...d.querySelectorAll(".match-hero .tennis-rank")].map(
+      (el) => el.textContent,
+    ),
+    ["WTA #1", "WTA #2"],
+  );
   await expectText(/Current ATP/);
   await tap("Pin winner · Player Two");
   await tap("← Tennis");
@@ -108,6 +115,7 @@ async function tap(label) {
       ?.startsWith("Open Lorenzo Musetti vs Rafael Jodar"),
   );
   assert.ok(archived);
+  assert.match(archived.textContent, /Lorenzo Musetti\s*ATP #\d+ at event/);
   await tap(archived.getAttribute("aria-label"));
   await tap("Points");
   assert.match(d.body.textContent, /S1 · /);

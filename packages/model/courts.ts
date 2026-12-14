@@ -23,6 +23,7 @@ export type Side = {
   split?: string;
   seed?: number;
   rank?: number;
+  rankAtEvent?: number;
   winner?: boolean;
   points?: number;
   periods: number[];
@@ -60,6 +61,12 @@ export type Library = {
   >;
 };
 export const emptyLibrary: Library = { saved: {}, picks: {} };
+
+export function tennisRankLabel(tour: Game["tour"], side: Side) {
+  if (tour === "NBA") return;
+  if (side.rankAtEvent) return tour + " #" + side.rankAtEvent + " at event";
+  if (side.rank) return tour + " #" + side.rank;
+}
 
 type Competitor = {
   id: string;
