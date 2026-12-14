@@ -33,8 +33,10 @@ def tennis(tour):
     file = str(year) + ("_wta" if tour == "WTA" else "") + ".csv"
     data = get(today.isoformat() + file, "https://stats.tennismylife.org/data/" + file)
     profiles = defaultdict(lambda: defaultdict(lambda: [0] * 12))
+    ratings = defaultdict(lambda: 1500.)
     validation = []
-    for row in sorted(csv.DictReader(data.open(encoding="utf-8-sig")), key=lambda r: r["tourney_date"]):
+    frozen = None
+    for row in sorted(csv.DictReader(data.open(encoding="utf-8-sig")), key=lambda r: (r["tourney_date"], int(r["match_num"] or 0))):
         day = row["tourney_date"]
         if day >= today.strftime("%Y%m%d") or not row["w_svpt"] or not row["l_svpt"]:
             continue
@@ -44,8 +46,16 @@ def tennis(tour):
             continue
         names = [row[k + "_name"] for k in ("winner", "loser")]
         if day >= str(year) + "1001":
-            validation.append([names, row["surface"], num("best_of"), row["score"]])
+            if frozen is None:
+                frozen = {name:dict(v) for name,v in profiles.items() if v["all"][0]>=3}
+            validation.append([names, row["surface"], num("best_of"), row["score"], row["tourney_name"], row["round"], day])
+        # No later opponent ratings enter this update. Do not treat retirements as form.
+        if not any(k in row["score"] for k in ("RET", "W/O", "DEF")):
+            delta = 24 / (1 + 10 ** ((ratings[names[0]]-ratings[names[1]])/400))
+            ratings[names[0]] += delta
+            ratings[names[1]] -= delta
         for i, name in enumerate(names):
+            profiles[name]["rating"] = [round(ratings[name])]
             p, q = ("w_", "l_") if not i else ("l_", "w_")
             # Matches, wins, service points, first serves, first and second wins,
             # aces, double faults, return points, return wins, break saves/faced.
@@ -60,13 +70,17 @@ def tennis(tour):
                 prev = profiles[name][key]
                 profiles[name][key] = [a+b for a,b in zip(prev,line)]
     write(cache / (tour + "-holdout.json"), validation)
+    write(cache / (tour + "-train.json"), frozen or {})
     return {name: v for name,v in profiles.items() if v["all"][0] >= 3}
 
 
 def nba():
     games = {}
     teams = {}
-    for date in (today - dt.timedelta(days=i) for i in range(1, 190)):
+    logos = {}
+    for date in (today - dt.timedelta(days=i) for i in range(1, 340)):
+        if date.month == 4 and date.day > 12:
+            continue
         key = date.strftime("%Y%m%d")
         if not (date.month >= 10 or date.month <= 4) or (date.month == 10 and date.day < 19):
             continue
@@ -78,6 +92,8 @@ def nba():
             lines = []
             for side in sorted(c["competitors"], key=lambda s:s["homeAway"] != "home"):
                 teams[side["id"]] = side["team"]["displayName"]
+                if side["team"].get("logo"):
+                    logos[side["id"]] = side["team"]["logo"]
                 stats = {s["abbreviation"]:s["displayValue"] for s in side["statistics"] if not s["name"].startswith("avg")}
                 keys = ["AST","REB","3PM","3PA","FGM","FGA","FTA"]
                 if not all(k in stats for k in keys):
@@ -86,7 +102,7 @@ def nba():
                               *[int(x["value"]) for x in side["linescores"][:4]]])
             if len(lines) == 2 and all(len(x)==13 for x in lines):
                 games[event["id"]] = [event["date"], *lines]
-    return {"teams":teams,"games":games}
+    return {"teams":teams,"logos":logos,"games":games}
 
 
 if __name__ == "__main__":

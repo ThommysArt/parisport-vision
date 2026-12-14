@@ -29,7 +29,7 @@ module.exports = function courtFeed(url, clock) {
         : { name: "STATUS_SCHEDULED", state: "pre" },
     },
     competitors: ["One", "Two"].map((name, i) => ({
-      id: String(i + 1),
+      id: tennis ? String(i + 1) : "mock-" + i,
       [tennis ? "athlete" : "team"]: {
         displayName: (tennis ? "Player " : "Team ") + name,
       },
@@ -43,6 +43,29 @@ module.exports = function courtFeed(url, clock) {
         : {}),
     })),
   }));
+  if (!tennis) {
+    for (let n = 1; n <= 6; n++) {
+      const game = structuredClone(competitions[1]);
+      game.id = "final-" + n;
+      game.date = new Date(clock - n * 86400000).toISOString();
+      game.competitors.forEach((side, i) => {
+        side.score = String(112 - 4 * i + n);
+        side.linescores = [26, 30, 27, 29 - 4 * i + n].map((value) => ({
+          value,
+        }));
+        side.statistics = Object.entries({
+          assists: 25,
+          rebounds: 40,
+          threePointFieldGoalsMade: 13,
+          threePointFieldGoalsAttempted: 35,
+          fieldGoalsMade: 40,
+          fieldGoalsAttempted: 90,
+          freeThrowsAttempted: 24,
+        }).map(([name, value]) => ({ name, displayValue: String(value) }));
+      });
+      competitions.push(game);
+    }
+  }
   return Response.json({
     events: [
       tennis

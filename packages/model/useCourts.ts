@@ -1,5 +1,11 @@
-import {analyze, scenarios,surfaces} from "./courtModel.ts";
-import {history,scout,type Report,asOf} from "./courtSources.ts";
+import { eventLines, analyze, scenarios, surfaces } from "./courtModel.ts";
+import {
+  healthNews,
+  history,
+  scout,
+  type Report,
+  asOf,
+} from "./courtSources.ts";
 import { useEffect, useState, useMemo } from "react";
 import {
   type CourtSport,
@@ -10,7 +16,8 @@ import {
   dayRange,
   schedule,
   toggleSaved,
-  pickWinner, pickEvent,
+  pickWinner,
+  pickEvent,
   upcoming,
   describe,
 } from "./courts.ts";
@@ -68,35 +75,80 @@ export function useCourts(
         .includes(query.trim().toLowerCase()),
   );
   if (filter === 1) games.reverse();
-  const selectedGame=index.get(open);
-  const [report,setReport]=useState<{game:Game;data:Report}>();
-  const [section,changeSection]=useState(0);
-  const [scenario,simulate]=useState(0);
-  const active=selectedGame&&upcoming(selectedGame,now)?selectedGame:undefined;
-  useEffect(()=>{
-    if(!active||active.tour!=="NBA")return;
-    const controller=new AbortController();
-    scout(active,history(active,feed.games,Date.now()),controller.signal).then(data=>{
-      if(!controller.signal.aborted)setReport({game:active,data})
+  const selectedGame = games.some((g) => g.id === open)
+    ? index.get(open)
+    : undefined;
+  const [report, setReport] = useState<{ game: Game; data: Report }>();
+  const [changes, changeLines] = useState<Record<string, number>>({});
+  const [news, setNews] = useState<{ game: Game; items?: string[] }>();
+  const [section, changeSection] = useState(0);
+  const [scenario, simulate] = useState(0);
+  const active =
+    selectedGame && upcoming(selectedGame, now) ? selectedGame : undefined;
+  useEffect(() => {
+    if (!active) return;
+    const controller = new AbortController();
+    if (active.tour !== "NBA") {
+      healthNews(active, controller.signal).then((items) => {
+        if (!controller.signal.aborted) setNews({ game: active, items });
+      });
+      return () => controller.abort();
+    }
+    scout(
+      active,
+      history(active, feed.games, Date.now()),
+      controller.signal,
+    ).then((data) => {
+      if (!controller.signal.aborted) setReport({ game: active, data });
     });
-    return ()=>controller.abort()
-  },[active,feed.games]);
-  const scouting=active&&report?.game===active?report.data:undefined;
-  const analysis=useMemo(()=>active?analyze(active,feed.games,Date.now(),scenario,scouting,1200):undefined,[active,feed.games,scenario,scouting]);
+    return () => controller.abort();
+  }, [active, feed.games]);
+  const scouting = active && report?.game === active ? report.data : undefined;
+  const analysis = useMemo(
+    () =>
+      active
+        ? analyze(active, feed.games, Date.now(), scenario, scouting, 1200)
+        : undefined,
+    [active, feed.games, scenario, scouting],
+  );
   function details(g: Game) {
     const snapshot = !index.has(g.id);
-    const fallback=describe(g,feed.games,now);
-    const prediction=analysis?.wins.length?analysis:undefined;
+    const fallback = describe(g, feed.games, now);
+    const prediction = analysis?.wins.length ? analysis : undefined;
     return {
       ...fallback,
-      analysis,section,changeSection,scenario,simulate,asOf,
-      loadingPlayers:active?.tour==="NBA"&&!scouting,
-      sections:["Overview","Stats","Events","Simulate"],
-      options:g.tour==="NBA"?scenarios:surfaces,
-      percent:prediction?prediction.wins.map(v=>Math.round(v*100)):fallback.percent,
-      explanation:prediction?prediction.trials+" simulations · Experimental · Central 80% ranges · Data through "+asOf:fallback.explanation,
-      event:(label:string)=>save(pickEvent(library,g,label)),
-      selectedEvent:library.picks[g.id]?.market?library.picks[g.id].winner:undefined,
+      analysis:
+        analysis && news?.game === active && news?.items?.length
+          ? { ...analysis, warnings: [...news.items, ...analysis.warnings] }
+          : analysis,
+      lines: analysis ? eventLines(analysis, changes) : [],
+      adjust: (key: string, at: number) =>
+        changeLines((prev) => ({ ...prev, [key]: Math.max(0.5, at) })),
+      section,
+      changeSection,
+      scenario,
+      simulate,
+      asOf,
+      loadingPlayers: active?.tour === "NBA" && !scouting,
+      sections: ["Overview", "Stats", "Events", "Simulate"],
+      options: g.tour === "NBA" ? scenarios : surfaces,
+      percent: prediction
+        ? [
+            Math.round(prediction.wins[0] * 100),
+            100 - Math.round(prediction.wins[0] * 100),
+          ]
+        : snapshot
+          ? undefined
+          : fallback.percent,
+      explanation: prediction
+        ? prediction.trials +
+          " simulations · Experimental · Central 80% ranges · Data through " +
+          asOf
+        : fallback.explanation,
+      event: (label: string) => save(pickEvent(library, g, label)),
+      selectedEvent: library.picks[g.id]?.market
+        ? library.picks[g.id].winner
+        : undefined,
       snapshot,
       canPick: !snapshot && !feed.loading && upcoming(g, now),
       winner: library.picks[g.id]?.winner,
@@ -113,7 +165,12 @@ export function useCourts(
     query,
     search,
     open,
-    expand:(id:string)=>{simulate(0);changeSection(0);expand(id)},
+    expand: (id: string) => {
+      changeLines({});
+      simulate(0);
+      changeSection(0);
+      expand(id);
+    },
     filter,
     change: (i: number) => {
       setFilter(i);

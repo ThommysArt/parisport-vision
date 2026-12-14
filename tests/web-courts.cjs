@@ -56,7 +56,17 @@ async function tap(label) {
   await tap("Save Team One vs Team Two");
   await tap("Saved");
   await tap("Open Team One vs Team Two");
-  assert.match(d.body.textContent, /Season win records/);
+  assert.match(d.body.textContent, /Median score/);
+  await tap("Stats");
+  assert.match(d.body.textContent, /Assisted baskets/);
+  await tap("Simulate");
+  await tap("Fast pace");
+  assert.match(d.body.textContent, /Scenario · Fast pace/);
+  await tap("Baseline");
+  await tap("Events");
+  assert.match(d.body.textContent, /First half/);
+  await tap("Raise Total points");
+  await tap("Overview");
   await tap("Pin winner · Team One");
   await tap("Results");
   assert.match(d.body.textContent, /90–88/);
