@@ -17,6 +17,7 @@ import {
   pickWinner,
   when,
   score,
+  tennisRankLabel,
   upcoming,
 } from "@vision/model/courts";
 import { filters, useCourts } from "@vision/model/useCourts";
@@ -55,6 +56,23 @@ function Mark({ side, size = 42 }: { side: Side; size?: number }) {
     </View>
   );
 }
+function TennisRank({
+  tour,
+  side,
+  color,
+}: {
+  tour: Game["tour"];
+  side: Side;
+  color: string;
+}) {
+  const label = tennisRankLabel(tour, side);
+  return label ? (
+    <T size={12} color={color} style={{ textAlign: "center" }}>
+      {label}
+    </T>
+  ) : null;
+}
+
 function Choices({
   labels,
   prefix,
@@ -259,6 +277,7 @@ export function Courts({
                         >
                           {p.name}
                         </Display>
+                        <TennisRank tour={g.tour} side={p} color={accent} />
                       </View>
                     </Fragment>
                   ))}
@@ -426,6 +445,7 @@ export function CourtPage({ game }: { game: Game }) {
               <T w={8} size={14} style={{ textAlign: "center" }}>
                 {p.name}
               </T>
+              <TennisRank tour={g.tour} side={p} color={muted} />
             </View>
           </Fragment>
         ))}

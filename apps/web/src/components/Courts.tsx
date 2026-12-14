@@ -9,6 +9,7 @@ import {
   type Side,
   pickWinner,
   score,
+  tennisRankLabel,
   upcoming,
   when,
 } from "@vision/model/courts";
@@ -40,6 +41,11 @@ function Mark({ side }: { side: Side }) {
     </span>
   );
 }
+function TennisRank({ tour, side }: { tour: Game["tour"]; side: Side }) {
+  const label = tennisRankLabel(tour, side);
+  return label ? <small className="tennis-rank">{label}</small> : null;
+}
+
 export function Courts({
   sport,
   refresh,
@@ -141,6 +147,7 @@ export function Courts({
                         <span>
                           <Mark side={p} />
                           {p.name}
+                          <TennisRank tour={g.tour} side={p} />
                         </span>
                       </Fragment>
                     ))}
@@ -235,6 +242,7 @@ export function CourtPage({
             <div>
               <Mark side={p} />
               <strong>{p.name}</strong>
+              <TennisRank tour={g.tour} side={p} />
             </div>
           </Fragment>
         ))}

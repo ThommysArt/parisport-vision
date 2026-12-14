@@ -9,6 +9,7 @@ import {
   emptyLibrary,
   toggleSaved,
   schedule,
+  tennisRankLabel,
   dayRange,
   gameDay,
   upcoming,
@@ -135,6 +136,7 @@ test("partial and complete ESPN failures preserve usable fixtures and communicat
   const signal = new AbortController().signal;
   const partial = await schedule("Tennis", "2026-12-13", signal);
   assert.equal(partial.games.length, 1);
+  assert.equal(tennisRankLabel("ATP", partial.games[0].sides[0]), undefined);
   assert.match(partial.warning, /incomplete/);
   mock.mock.mockImplementation(async () =>
     Response.json({ error: "unavailable" }),
@@ -143,6 +145,56 @@ test("partial and complete ESPN failures preserve usable fixtures and communicat
   const failed = await schedule("Tennis", "2026-12-13", signal);
   assert.equal(failed.games.length, 0);
   assert.match(failed.warning, /schedule unavailable/);
+});
+test("ATP and WTA singles ranks stay separate from each other and from draw seeds", async (t) => {
+  await clearFeeds();
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    if (url.includes("/scoreboard")) {
+      const seeded = {
+        ...match,
+        competitors: match.competitors.map((p) => ({
+          ...p,
+          curatedRank: { current: 3 },
+        })),
+      };
+      return Response.json({
+        events: [
+          {
+            ...draw.events[0],
+            groupings: draw.events[0].groupings.map((g) => ({
+              ...g,
+              competitions: [seeded],
+            })),
+          },
+        ],
+      });
+    }
+    const type = url.includes("/atp/") ? "atp" : "wta";
+    return Response.json({
+      rankings: [
+        {
+          type,
+          ranks: [{ current: type === "atp" ? 9 : 26, athlete: { id: "1" } }],
+        },
+      ],
+    });
+  });
+  const { games } = await schedule(
+    "Tennis",
+    "2026-12-13",
+    new AbortController().signal,
+  );
+  assert.deepEqual(
+    Object.fromEntries(
+      games.map((game) => [
+        game.tour,
+        game.sides.map((side) => tennisRankLabel(game.tour, side)),
+      ]),
+    ),
+    { ATP: ["ATP #9", undefined], WTA: ["WTA #26", undefined] },
+  );
+  assert.ok(games.every((game) => game.sides.every((side) => side.seed === 3)));
+  await clearFeeds();
 });
 import { courtReport, footballReport } from "./matchReport.ts";
 test("Final basketball report keeps home ordering, lead reversals, overtime and incidents", () => {
