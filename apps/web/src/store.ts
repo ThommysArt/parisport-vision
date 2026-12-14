@@ -1,3 +1,5 @@
+import { clearFeeds, feedJson, useBrowserFeeds } from "@vision/model/feedCache";
+import { collectSheets, mergeSheets } from "@vision/model/recent";
 import { emptyLibrary, type Library } from "@vision/model/courts";
 import { useSyncExternalStore } from "react";
 import ids from "@vision/model/team-ids.json";
@@ -29,7 +31,8 @@ import {
 import { isoDay, localDay } from "./util";
 
 export type View = "matches" | "slip" | "matchup" | "history" | "settings";
-export type Mode = "games" | "leagues" | "warnings" | "shortlist" | "saved";
+export type Mode =
+  "games" | "leagues" | "warnings" | "shortlist" | "saved" | "results";
 export type Appearance = "system" | "light" | "dark";
 export type DetailTarget =
   | { kind: "game"; game: EventGame; forecast: Forecast }
@@ -272,6 +275,14 @@ export function scheduleDays() {
     return localDay(d);
   });
 }
+export function resultDays() {
+  const date = new Date(state.now);
+  return Array.from({ length: 15 }, (_, i) => {
+    const d = new Date(date);
+    d.setDate(d.getDate() - i);
+    return localDay(d);
+  });
+}
 function utcDays() {
   return Array.from({ length: 21 }, (_, i) => isoDay(Date.now() + i * DAY));
 }
@@ -288,7 +299,10 @@ export function eligibleGames() {
       const model = data!.leagues[game.league];
       if (!model?.teams[game.home] || !model.teams[game.away]) return false;
       const kick = Date.parse(game.at);
-      if (saved) {
+      if (state.mode === "results") {
+        if (!game.score || kick < start - 14 * DAY || kick > state.now)
+          return false;
+      } else if (saved) {
         if (!state.favorites.has(game.id) || kick < start || kick >= end)
           return false;
       } else if (kick < start || kick >= end) return false;
@@ -499,9 +513,21 @@ export function selectGame(id: string) {
   notify();
 }
 export function setMode(mode: Mode) {
+  const wasResults = state.mode === "results";
   state.mode = mode;
-  if (state.mode === "saved") state.day = "all";
-  else if (state.day === "all") state.day = scheduleDays()[0];
+  if (mode === "results") {
+    state.day =
+      resultDays().find((day) =>
+        data?.context.games.some(
+          (g) =>
+            g.score &&
+            localDay(new Date(g.at)) === day &&
+            data?.leagues[g.league]?.teams[g.away] &&
+            data?.leagues[g.league].teams[g.home],
+        ),
+      ) ?? "all";
+  } else if (state.mode === "saved") state.day = "all";
+  else if (wasResults || state.day === "all") state.day = scheduleDays()[0];
   state.league = "";
   notify();
 }
@@ -524,7 +550,8 @@ export function toggleMaterial() {
   applyTheme();
   notify();
 }
-export function clearBrowserData() {
+export async function clearBrowserData() {
+  await clearFeeds();
   for (const key of [
     "pv-courts",
     "pv-favorites",
@@ -549,7 +576,9 @@ export function freshFor(game: EventGame) {
   );
 }
 
+useBrowserFeeds();
 async function getJson(url: string) {
+  if (url.startsWith("https://site.api.espn.com/")) return feedJson(url);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 15000);
   try {
@@ -567,6 +596,21 @@ export async function enrichGame(game: EventGame) {
     const now = Date.now();
     const kick = Date.parse(game.at);
     let changed = false;
+    if (kick > now) {
+      const current = data;
+      void collectSheets(current.context, game, current.asOf, now).then(
+        (fresh) => {
+          if (current !== data || !Object.keys(fresh).length) return;
+          current.context.updates = mergeSheets(
+            current.context.updates,
+            fresh,
+            Date.now(),
+          );
+          forecastCache.clear();
+          notify();
+        },
+      );
+    }
     if (
       kick > now &&
       kick - now <= 6 * DAY &&
@@ -635,8 +679,14 @@ export async function refreshFixtures() {
   if (!data || state.refreshing) return;
   state.refreshing = true;
   notify();
-  state.status = "Refreshing the next 21 days of fixtures and prices";
-  const days = utcDays();
+  state.status =
+    state.mode === "results"
+      ? "Refreshing results"
+      : "Refreshing the next 21 days of fixtures and prices";
+  const days =
+    state.mode === "results"
+      ? Array.from({ length: 15 }, (_, i) => isoDay(Date.now() - i * DAY))
+      : utcDays();
   const fresh: EventGame[] = [];
   const checkedDays: string[] = [];
   let missed = 0;

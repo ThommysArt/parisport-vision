@@ -4,7 +4,7 @@ import press from "@vision/model/press.json";
 import { fit, DAY, type Row } from "@vision/model/fit";
 import type { Results } from "@vision/model/retrain";
 import { attach } from "@vision/model/specialists";
-import { adjusted, type Absence } from "@vision/model/context";
+import { playerPool, adjusted, type Absence } from "@vision/model/context";
 import { worldNames } from "@vision/model/international";
 import type { Context, EventGame } from "@vision/model/feeds";
 import type { Fixture, League, Player } from "@vision/model";
@@ -26,31 +26,6 @@ export type ModelData = {
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
-
-function playerPool(pack: Pack) {
-  const players: Record<string, Player[]> = { ...snapshot.players };
-  for (const [team, p] of Object.entries(pack.teams)) {
-    const pool = p.roster
-      .filter(
-        (x) => x.games >= 3 && x.position !== "G" && x.goals + x.shots > 0,
-      )
-      .map((x) => {
-        const prior = x.career
-          ? Math.min(0.7, (90 * x.career[1]) / Math.max(900, x.career[3]))
-          : 0.1;
-        return {
-          name: x.name,
-          apps: x.games,
-          goals: x.goals,
-          share: Math.min(0.6, (x.goals + prior * 8) / (x.games + 8) / 1.4),
-        };
-      })
-      .sort((a, b) => b.share - a.share)
-      .slice(0, 5);
-    if (pool.length >= 2) players[team] = pool;
-  }
-  return players;
-}
 
 export async function loadModel(
   progress: (message: string) => void = () => {},
@@ -88,7 +63,7 @@ export async function loadModel(
     asOf: snapshot.asOf,
     leagues,
     context,
-    players: playerPool(pack),
+    players: playerPool(pack, snapshot.players),
     metrics: snapshot.metrics,
     trainingRows: Object.values(archive).reduce(
       (n, rows) => n + rows.length,

@@ -12,7 +12,9 @@ const w = dom.window,
   d = w.document;
 const weekly = process.env.WEEKLY === "1";
 const day = 86400000;
-const clock = Date.parse(snapshot.asOf + "T08:00:00Z") + (weekly ? 7 * day : 0);
+// The normal flow runs inside the one-hour schedule cache window.
+const clock =
+  Date.parse(snapshot.asOf) + (weekly ? 7 * day + 8 * 3600000 : 30 * 60000);
 const started = Date.now();
 w.Date.now = () => clock + (Date.now() - started);
 const online = process.env.REPLAY_FEEDS === "1";
@@ -156,23 +158,85 @@ const report = () => console.log(w.location.pathname);
   await tap("Save Team One vs Team Two");
   await tap("Saved");
   await tap("Open Team One vs Team Two");
-  assert.match(d.body.textContent, /Season win records/);
+  assert.match(d.body.textContent, /Median score/);
+  await tap("Choose player · Team One");
+  await tap("Rookie Guard");
+  assert.match(d.body.textContent, /Rookie Guard pts/);
+  await tap("Stats");
+  assert.match(d.body.textContent, /Assisted baskets/);
+  await tap("Simulate");
+  await tap("Fast pace");
+  assert.match(d.body.textContent, /Scenario · Fast pace/);
+  await tap("Baseline");
+  await tap("Tactics");
+  assert.match(d.body.textContent, /Shot profile/);
+  await tap("Markets");
+  assert.match(d.body.textContent, /First half/);
+  await tap("Raise Total points");
+  await tap("Overview");
   await tap("Pin winner · Team One");
+  await tap("Go back");
   await tap("Results");
   assert.match(d.body.textContent, /90–88/);
+  await tap("Open Team One vs Team Two");
+  assert.match(d.body.textContent, /longest unanswered run/);
+  await tap("Players");
+  assert.match(d.body.textContent, /First Guard/);
+  assert.match(d.body.textContent, /22/);
+  await tap("Timeline");
+  assert.match(d.body.textContent, /Technical foul/);
+  await tap("Go back");
   await tap("Tennis");
   await tap("Open Player One vs Player Two");
   assert.match(d.body.textContent, /Current ATP/);
   await tap("Pin winner · Player Two");
+  await tap("Go back");
+  await tap("Results");
+  await tap("Open Player One vs Player Two");
+  assert.match(d.body.textContent, /Games won in each set/);
+  await tap("Go back");
+  await tap("Archive");
+  await tap("With point log");
+  const archived = [...d.querySelectorAll("[aria-label]")].find((el) =>
+    el
+      .getAttribute("aria-label")
+      ?.startsWith("Open Lorenzo Musetti vs Rafael Jodar"),
+  );
+  assert.ok(archived);
+  await tap(archived.getAttribute("aria-label"));
+  await tap("Points");
+  assert.match(d.body.textContent, /S1 · /);
+  await tap("Go back");
+  await tap("Results");
   await tap("Bet slip");
+  await tap("Slip · NBA");
+  assert.match(d.body.textContent, /Basketball builder/);
+  await tap("Slip · Tennis");
+  assert.match(d.body.textContent, /Tennis builder/);
+  await tap("Slip · Mixed");
+  assert.match(d.body.textContent, /All 2 to land/);
   await tap("Remove Player Two");
   await tap("Remove Team One");
+  await tap("Slip · Football");
   await tap("Matches");
   await tap("Football");
   const first = snapshot.fixtures.find(
     (g) => Date.parse(g.at) >= Date.parse(snapshot.asOf),
   );
   assert.ok(first);
+  await tap("Results");
+  const final = JSON.parse(snapshot.context)
+    .games.filter(
+      (g) =>
+        g.score &&
+        snapshot.leagues[g.league]?.teams[g.home] &&
+        snapshot.leagues[g.league]?.teams[g.away],
+    )
+    .sort((a, b) => a.at.localeCompare(b.at))
+    .at(-1);
+  await tap("Open " + final.home + " vs " + final.away);
+  assert.match(d.body.textContent, /Match report/);
+  await tap("Go back");
   await tap("Warnings");
   assert.match(d.body.textContent, /Match centre/);
   await tap("Leagues");
@@ -341,6 +405,15 @@ const report = () => console.log(w.location.pathname);
   await tap("Build slip");
   assert.match(d.body.textContent, /Not enough matches/);
   await tap("Matchup");
+  await tap("Matchup · Tennis");
+  await tap("WTA");
+  await tap("Swap sides");
+  await tap("Run model");
+  assert.match(d.body.textContent, /Hypothetical/);
+  await tap("Tactics");
+  assert.match(d.body.textContent, /Serve & return plan/);
+  await tap("Go back");
+  await tap("Matchup · Football");
   await tap("Run forecast");
   assert.match(d.body.textContent, /Hypothetical/);
   await tap("Go back");

@@ -18,6 +18,7 @@ export type Fixture = {
   at: string;
 };
 export type Player = {
+  bench?: boolean;
   name: string;
   apps: number;
   goals: number;

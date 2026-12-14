@@ -1,8 +1,22 @@
+import { feedJson } from "./feedCache.ts";
 // ESPN scoreboards use a flat NBA schedule and tournament draws for tennis.
 export const sports = ["Football", "Basketball", "Tennis"] as const;
 export type CourtSport = "Basketball" | "Tennis";
 type Tour = "NBA" | "ATP" | "WTA";
-type Side = {
+export type Box = {
+  ast: number;
+  reb: number;
+  three: number;
+  attempts: number;
+  made: number;
+  shots: number;
+  ft: number;
+};
+export type Side = {
+  logo?: string;
+  tiebreaks?: (number | null)[];
+  observed?: Record<string, string>;
+  box?: Box;
   id: string;
   name: string;
   record?: string;
@@ -15,6 +29,11 @@ type Side = {
 };
 export type Game = {
   id: string;
+  notes?: string[];
+  archiveDate?: "Match date" | "Tournament start";
+  major?: boolean;
+  bestOf?: number;
+  neutral?: boolean;
   sport: CourtSport;
   tour: Tour;
   title: string;
@@ -26,25 +45,41 @@ export type Game = {
   sides: [Side, Side];
 };
 export type Library = {
+  sport?: CourtSport;
+  mixed?: boolean;
   saved: Record<string, Game>;
-  picks: Record<string, { game: Game; winner: string }>;
+  picks: Record<
+    string,
+    {
+      game: Game;
+      winner: string;
+      market?: boolean;
+      probability?: number;
+      flagged?: boolean;
+    }
+  >;
 };
 export const emptyLibrary: Library = { saved: {}, picks: {} };
 
 type Competitor = {
   id: string;
-  team?: { displayName: string };
-  athlete?: { displayName: string };
+  team?: { displayName: string; logo?: string };
+  statistics?: { name: string; displayValue: string }[];
+  athlete?: { displayName: string; flag?: { href: string } };
   homeAway?: string;
   records?: { type: string; summary: string }[];
   score?: string;
   curatedRank?: { current: number };
   winner?: boolean;
-  linescores?: { value: number }[];
+  linescores?: { value: number; tiebreak?: number }[];
 };
 type Competition = {
   id: string;
   date: string;
+  notes?: { text: string }[];
+  wasSuspended?: boolean;
+  neutralSite?: boolean;
+  format?: { regulation?: { periods?: number } };
   timeValid?: boolean;
   venue?: { fullName?: string; court?: string };
   round?: { displayName: string };
@@ -62,10 +97,30 @@ type Competition = {
 type Scoreboard = {
   events: {
     name: string;
+    major?: boolean;
     competitions?: Competition[];
     groupings?: { grouping: { slug: string }; competitions: Competition[] }[];
   }[];
 };
+
+function readBox(p: Competitor): Box | undefined {
+  const stats = Object.fromEntries(
+    (p.statistics ?? []).map((x) => [x.name, Number(x.displayValue)]),
+  );
+  const box = {
+    ast: stats.assists,
+    reb: stats.rebounds,
+    three: stats.threePointFieldGoalsMade,
+    attempts: stats.threePointFieldGoalsAttempted,
+    made: stats.fieldGoalsMade,
+    shots: stats.fieldGoalsAttempted,
+    ft: stats.freeThrowsAttempted,
+  };
+  return Object.values(box).every((x) => Number.isFinite(x) && x >= 0) &&
+    box.shots > 0
+    ? box
+    : undefined;
+}
 
 export function parseBoard(tour: Tour, data: Scoreboard): Game[] {
   if (!Array.isArray(data?.events)) throw Error("Missing scoreboard");
@@ -91,6 +146,18 @@ export function parseBoard(tour: Tour, data: Scoreboard): Game[] {
       const sides = c.competitors.map((p): Side => ({
         id: p.id,
         name: (nba ? p.team : p.athlete)?.displayName?.trim() ?? "",
+        logo: nba ? p.team?.logo : p.athlete?.flag?.href,
+        box: nba && status.completed ? readBox(p) : undefined,
+        tiebreaks: p.linescores?.map((l) => l.tiebreak ?? null),
+        observed: status.completed
+          ? Object.fromEntries(
+              (p.statistics ?? [])
+                .filter(
+                  (s) => !s.name.startsWith("avg") && s.displayValue != null,
+                )
+                .map((s) => [s.name, String(s.displayValue)]),
+            )
+          : undefined,
         winner: p.winner,
         record: p.records?.find((r) => r.type === "total")?.summary,
         split: p.records?.find(
@@ -123,6 +190,13 @@ export function parseBoard(tour: Tour, data: Scoreboard): Game[] {
               : "other";
       games.push({
         id: tour + ":" + c.id,
+        notes: [
+          ...(c.wasSuspended ? ["Match was suspended"] : []),
+          ...(c.notes ?? []).map((n) => n.text).filter(Boolean),
+        ],
+        neutral: c.neutralSite,
+        major: event.major,
+        bestOf: c.format?.regulation?.periods,
         sport: nba ? "Basketball" : "Tennis",
         tour,
         title: nba
@@ -166,6 +240,7 @@ export function when(g: Game) {
     day: "numeric",
     month: "short",
   });
+  if (g.archiveDate) return day + " · " + g.archiveDate;
   return (
     day +
     " · " +
@@ -301,29 +376,40 @@ export function pickWinner(
   g: Game,
   winner?: string,
   now = Date.now(),
+  probability?: number,
+  flagged = false,
 ): Library {
   const picks = { ...lib.picks };
   if (!winner || picks[g.id]?.winner === winner) delete picks[g.id];
   else if (upcoming(g, now) && g.sides.some((p) => p.name === winner))
-    picks[g.id] = { game: g, winner };
+    picks[g.id] = { game: g, winner, probability, flagged };
   return { ...lib, picks };
 }
 
 const base = "https://site.api.espn.com/apis/site/v2/sports/";
-async function request(path: string, signal: AbortSignal) {
-  const ctrl = new AbortController();
-  const cancel = () => ctrl.abort();
-  if (signal.aborted) throw Error("Canceled");
-  signal.addEventListener("abort", cancel);
-  const timer = setTimeout(cancel, 12000);
-  try {
-    const response = await fetch(base + path, { signal: ctrl.signal });
-    if (!response.ok) throw Error("ESPN " + response.status);
-    return await response.json();
-  } finally {
-    clearTimeout(timer);
-    signal.removeEventListener("abort", cancel);
-  }
+export function pickEvent(
+  lib: Library,
+  g: Game,
+  label: string,
+  now = Date.now(),
+  probability?: number,
+  flagged = false,
+): Library {
+  if (!upcoming(g, now) || !label) return lib;
+  const picks = { ...lib.picks };
+  if (picks[g.id]?.market && picks[g.id].winner === label) delete picks[g.id];
+  else
+    picks[g.id] = {
+      game: g,
+      winner: label,
+      market: true,
+      probability,
+      flagged,
+    };
+  return { ...lib, picks };
+}
+export async function request(path: string, signal: AbortSignal) {
+  return feedJson(base + path, signal);
 }
 type Rankings = {
   rankings: {

@@ -2,7 +2,7 @@ import { Courts, SportSwitch } from "./courts";
 import { useTheme } from "./theme";
 import { Reveal, useReduced } from "./motion";
 import { useState, useEffect, useMemo } from "react";
-import { View, TextInput, Modal, Pressable } from "react-native";
+import { View, TextInput, Modal, Pressable, ScrollView } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import type { EventGame } from "@vision/model/feeds";
@@ -154,11 +154,14 @@ function Game({
           </View>
           <View style={{ flex: 1, alignItems: "flex-end", gap: 3 }}>
             <Display size={15} color="#121212">
-              {pct(Math.max(...p))}{" "}
-              {["Home", "Draw", "Away"][p.indexOf(Math.max(...p))]}
+              {f.score
+                ? "Match report"
+                : pct(Math.max(...p)) +
+                  " " +
+                  ["Home", "Draw", "Away"][p.indexOf(Math.max(...p))]}
             </Display>
             <T size={10} color="#555">
-              Top outcome
+              {f.score ? "View stats" : "Top outcome"}
             </T>
           </View>
         </View>
@@ -203,14 +206,28 @@ export function Board() {
     const t = setInterval(() => tick(Date.now()), 60000);
     return () => clearInterval(t);
   }, []);
-  const saved = mode === 4;
+  const saved = mode === 4,
+    results = mode === 5;
   const today = localDay(new Date(now)),
-    days = Array.from({ length: 21 }, (_, i) => {
+    days = Array.from({ length: results ? 15 : 21 }, (_, i) => {
       const d = new Date(now);
-      d.setDate(d.getDate() + i);
+      d.setDate(d.getDate() + i - (results ? 14 : 0));
       return localDay(d);
     });
-  const selected = days.includes(date) ? date : today,
+  const recentDay = results
+    ? context.games
+        .filter(
+          (g) =>
+            g.score &&
+            leagues[g.league]?.teams[g.home] &&
+            leagues[g.league]?.teams[g.away],
+        )
+        .map((g) => localDay(new Date(g.at)))
+        .filter((d) => days.includes(d))
+        .sort()
+        .at(-1)
+    : undefined;
+  const selected = days.includes(date) ? date : (recentDay ?? today),
     pos = days.indexOf(selected);
   const q = query.toLowerCase().trim();
   const list = context.games
@@ -218,6 +235,7 @@ export function Board() {
       (g) =>
         leagues[g.league]?.teams[g.home] &&
         leagues[g.league].teams[g.away] &&
+        (!results || !!g.score) &&
         (saved
           ? prefs.favorites.includes(g.id)
           : days.includes(localDay(new Date(g.at)))) &&
@@ -295,7 +313,7 @@ export function Board() {
           label="Open calendar"
           style={s.circle}
           onPress={() => {
-            setMode(0);
+            if (!results) setMode(0);
             search("");
             show(true);
           }}
@@ -310,7 +328,16 @@ export function Board() {
             Match centre
           </T>
           <Display size={52}>
-            {["Matches", "Leagues", "Warnings", "Shortlist", "Saved"][mode]}
+            {
+              [
+                "Matches",
+                "Leagues",
+                "Warnings",
+                "Shortlist",
+                "Saved",
+                "Results",
+              ][mode]
+            }
           </Display>
         </View>
         <T size={13} color={muted} style={{ paddingBottom: 5 }}>
@@ -350,36 +377,44 @@ export function Board() {
         </View>
       </View>
       {!q && (
-        <View
-          style={{
-            flexDirection: "row",
-            gap: 4,
-          }}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 4, flexGrow: 1 }}
         >
-          {["Games", "Leagues", "Warnings", "Shortlist", "Saved"].map(
-            (label, i) => (
-              <Tap
-                key={label}
-                label={label}
-                onPress={() => {
-                  setMode(i);
-                  setFilter("");
-                }}
-                style={{
-                  flex: 1,
-                  paddingVertical: 12,
-                  alignItems: "center",
-                  borderRadius: 24,
-                  backgroundColor: mode === i ? mint : panel,
-                }}
-              >
-                <T size={11} w={8} color={mode === i ? bg : white}>
-                  {label}
-                </T>
-              </Tap>
-            ),
-          )}
-        </View>
+          {(
+            [
+              ["Games", 0],
+              ["Results", 5],
+              ["Leagues", 1],
+              ["Warnings", 2],
+              ["Shortlist", 3],
+              ["Saved", 4],
+            ] as const
+          ).map(([label, i]) => (
+            <Tap
+              key={label}
+              label={label}
+              onPress={() => {
+                if ((i === 5) !== results) setDate("");
+                setMode(i);
+                setFilter("");
+              }}
+              style={{
+                flexGrow: 1,
+                paddingHorizontal: 9,
+                paddingVertical: 12,
+                alignItems: "center",
+                borderRadius: 24,
+                backgroundColor: mode === i ? mint : panel,
+              }}
+            >
+              <T size={11} w={8} color={mode === i ? bg : white}>
+                {label}
+              </T>
+            </Tap>
+          ))}
+        </ScrollView>
       )}
       {across ? (
         <View style={s.between}>
@@ -390,23 +425,25 @@ export function Board() {
         </View>
       ) : (
         <View style={s.row}>
-          <Tap
-            style={{
-              ...s.row,
-              backgroundColor: panel,
-              paddingHorizontal: 13,
-              height: 43,
-              borderRadius: 24,
-            }}
-            onPress={() => (filter ? setFilter("") : setMode(1))}
-          >
-            <Ionicons
-              name={filter ? "close" : "options-outline"}
-              size={18}
-              color={filter ? mint : white}
-            />
-            <T size={13}>{filter ? "Clear" : "Filter"}</T>
-          </Tap>
+          {!results && (
+            <Tap
+              style={{
+                ...s.row,
+                backgroundColor: panel,
+                paddingHorizontal: 13,
+                height: 43,
+                borderRadius: 24,
+              }}
+              onPress={() => (filter ? setFilter("") : setMode(1))}
+            >
+              <Ionicons
+                name={filter ? "close" : "options-outline"}
+                size={18}
+                color={filter ? mint : white}
+              />
+              <T size={13}>{filter ? "Clear" : "Filter"}</T>
+            </Tap>
+          )}
           <View
             style={{
               ...s.between,
@@ -430,7 +467,7 @@ export function Board() {
             <Tap onPress={() => show(true)}>
               <Reveal key={selected} kind="slide">
                 <T size={14} color={mint} w={8}>
-                  {!pos ? "Today" : day(selected + "T12:00:00")}
+                  {selected === today ? "Today" : day(selected + "T12:00:00")}
                 </T>
               </Reveal>
             </Tap>
@@ -442,7 +479,7 @@ export function Board() {
               <Ionicons
                 name="chevron-forward"
                 size={20}
-                color={pos < 20 ? mint : line}
+                color={pos < days.length - 1 ? mint : line}
               />
             </Tap>
           </View>
@@ -481,7 +518,7 @@ export function Board() {
             <Tap
               label={"Filter " + leagues[code].name}
               onPress={() => {
-                if (!saved) {
+                if (!saved && !results) {
                   setFilter(code);
                   setMode(0);
                   search("");
@@ -504,7 +541,7 @@ export function Board() {
               <T color={muted} size={12}>
                 {directory ? rows.length + " matches" : rows.length}
               </T>
-              {!saved && (
+              {!saved && !results && (
                 <Ionicons name="chevron-forward" size={16} color={muted} />
               )}
             </Tap>
@@ -524,28 +561,32 @@ export function Board() {
       {!games.length && (
         <View style={s.box}>
           <T w={8} size={18}>
-            {saved
-              ? "No saved matches"
-              : mode === 3
-                ? "No shortlisted fixtures"
-                : mode === 2
-                  ? "No active warnings"
-                  : q
-                    ? "No results"
-                    : checked[selected]
-                      ? "No scheduled matches"
-                      : "Schedule unavailable"}
+            {results
+              ? "No completed matches"
+              : saved
+                ? "No saved matches"
+                : mode === 3
+                  ? "No shortlisted fixtures"
+                  : mode === 2
+                    ? "No active warnings"
+                    : q
+                      ? "No results"
+                      : checked[selected]
+                        ? "No scheduled matches"
+                        : "Schedule unavailable"}
           </T>
           <Note>
-            {saved
-              ? "Tap the star beside a match to follow it here."
-              : mode === 2
-                ? "No flagged fixtures in this view."
-                : q
-                  ? "Try another team or league."
-                  : "Choose a different day or browse the three-week schedule."}
+            {results
+              ? "Try another matchday or team."
+              : saved
+                ? "Tap the star beside a match to follow it here."
+                : mode === 2
+                  ? "No flagged fixtures in this view."
+                  : q
+                    ? "Try another team or league."
+                    : "Choose a different day or browse the three-week schedule."}
           </Note>
-          {!saved && !q && (
+          {!results && !saved && !q && (
             <Tap
               onPress={() => {
                 setMode(1);
@@ -629,8 +670,8 @@ export function Board() {
               </View>
             ))}
             <Note>
-              {day(days[0] + "T12:00:00")} – {day(days[20] + "T12:00:00")} ·
-              Dots mark matchdays
+              {day(days[0] + "T12:00:00")} –{" "}
+              {day(days[days.length - 1] + "T12:00:00")} · Dots mark matchdays
             </Note>
           </Reveal>
         </Pressable>

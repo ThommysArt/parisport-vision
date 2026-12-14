@@ -1,3 +1,5 @@
+import "./feed-storage";
+import { clearFeeds, feedText } from "@vision/model/feedCache";
 import { useSyncExternalStore } from "react";
 import { AppState, Platform } from "react-native";
 import * as Task from "expo-task-manager";
@@ -6,7 +8,7 @@ import press from "@vision/model/press.json";
 import { news, newsSlugs } from "@vision/model/news";
 import snapshot from "@vision/model/snapshot.json";
 import ids from "@vision/model/team-ids.json";
-import { type Player, type League } from "@vision/model";
+import { type League } from "@vision/model";
 import competitions from "@vision/model/competitions.json";
 import clubs from "@vision/model/club-ids.json";
 import {
@@ -26,8 +28,8 @@ import {
   type Results,
 } from "@vision/model/retrain";
 import { track, type RecordEntry } from "@vision/model/audit";
-import type { Absence } from "@vision/model/context";
-import { completedSheets, type Recent } from "@vision/model/recent";
+import { playerPool, type Absence } from "@vision/model/context";
+import { collectSheets, mergeSheets } from "@vision/model/recent";
 import { conditions, weatherURL } from "@vision/model/conditions";
 import { read, write, remove, usage } from "./storage";
 import scouting from "@vision/model/scouting.json";
@@ -38,25 +40,7 @@ import type { Pack } from "@vision/model/review";
 export const pack: Pack = JSON.parse(scouting.pack);
 
 export const { metrics, asOf } = snapshot;
-export const players: Record<string, Player[]> = { ...snapshot.players };
-for (const [team, p] of Object.entries(pack.teams)) {
-  const pool = p.roster
-    .filter((x) => x.games >= 3 && x.position !== "G" && x.goals + x.shots > 0)
-    .map((x) => {
-      const prior = x.career
-        ? Math.min(0.7, (90 * x.career[1]) / Math.max(900, x.career[3]))
-        : 0.1;
-      return {
-        name: x.name,
-        apps: x.games,
-        goals: x.goals,
-        share: Math.min(0.6, (x.goals + prior * 8) / (x.games + 8) / 1.4),
-      };
-    })
-    .sort((a, b) => b.share - a.share)
-    .slice(0, 5);
-  if (pool.length >= 2) players[team] = pool;
-}
+export const players = playerPool(pack, snapshot.players);
 export const time = (at: string) =>
   new Date(at).toLocaleTimeString("en-GB", {
     hour: "2-digit",
@@ -242,6 +226,7 @@ function hydrate() {
   }));
 }
 export async function get(url: string) {
+  if (url.startsWith("https://site.api.espn.com/")) return feedText(url);
   const ctrl = new AbortController(),
     timer = setTimeout(() => ctrl.abort(), 17000);
   try {
@@ -303,10 +288,7 @@ async function schedule(
         (train || Date.parse(d) === start - DAY) &&
         checked[d] < Date.parse(d) + DAY
       );
-    return (
-      !checked[d] ||
-      age > (Date.parse(d) < start + 2 * DAY ? 1 : train ? 3 : 6) * DAY
-    );
+    return !checked[d] || age >= 3600000;
   });
   let missed = 0;
   await batches(need, async (d) => {
@@ -555,51 +537,19 @@ async function training(mode: string) {
 }
 export async function refreshScouting(id: string) {
   const revision = state.revision;
-  const { games, updates } = state.data.context;
+  const { games } = state.data.context;
   const match = games.find((g) => g.id === id);
   if (!match || Date.parse(match.at) <= Date.now()) return;
-  const requests = games
-    .filter(
-      (g) =>
-        g.score &&
-        g.at.slice(0, 10) >= asOf &&
-        Date.parse(g.at) < Date.now() &&
-        [match.home, match.away].some(
-          (team) =>
-            [g.home, g.away].includes(team) &&
-            !updates?.[team]?.some((s) => s.at === g.at),
-        ),
-    )
-    .slice(-6);
-  if (!requests.length) return;
-  const fresh: Recent = {};
-  await batches(requests, async (g) => {
-    try {
-      const data = completedSheets(
-        JSON.parse(await get(api + "summary?event=" + g.id)),
-        g,
-      );
-      for (const [team, sheet] of Object.entries(data))
-        (fresh[team] ??= []).push(sheet);
-    } catch {
-      /* Keep earlier samples when the provider is unavailable. */
-    }
-  });
+  const fresh = await collectSheets(
+    state.data.context,
+    match,
+    asOf,
+    Date.now(),
+  );
   if (!Object.keys(fresh).length || job || revision !== state.revision) return;
   await lock(async () => {
     const old = state.data;
-    const merged: Recent = { ...old.context.updates };
-    for (const [team, rows] of Object.entries(fresh)) {
-      const byTime = new Map(
-        [...(merged[team] ?? []), ...rows].map((s) => [s.at, s]),
-      );
-      merged[team] = [...byTime.values()]
-        .sort((a, b) => a.at.localeCompare(b.at))
-        .slice(-8);
-    }
-    for (const team in merged)
-      if (Date.now() - Date.parse(merged[team].at(-1)!.at) > 42 * DAY)
-        delete merged[team];
+    const merged = mergeSheets(old.context.updates, fresh, Date.now());
     const data = { ...old, context: { ...old.context, updates: merged } };
     await persist(data);
     update({ data });
@@ -666,7 +616,7 @@ async function automatic(background = false) {
   if (
     !background &&
     (!old.checked[iso(now + 20 * DAY)] ||
-      now - (old.checked[iso(now)] || 0) > DAY)
+      now - (old.checked[iso(now)] || 0) >= 3600000)
   )
     return lock(async () => {
       update({ status: "Updating fixtures" });
@@ -806,6 +756,7 @@ export async function clean(kind: Cleanup) {
       await write("prefs-v2", prefs);
       if (Platform.OS !== "web") await write("prefs-v2", prefs);
     }
+    if (kind === "all" || kind === "cache") await clearFeeds();
     sheetChecks.clear();
     update({ data, prefs, revision: state.revision + 1 });
     return true;

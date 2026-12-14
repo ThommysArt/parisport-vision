@@ -205,12 +205,24 @@ export function eventChoices(game: EventGame, r: Report, fresh: boolean) {
   sides.forEach(({ team, candidates }, i) => {
     add(team + " · 2UP", m.early[i], r.challenger?.early[i]);
     for (const p of candidates)
-      add(team + " · " + p.name + " to score", scorer(p, i ? m.away : m.home));
+      if (!p.bench)
+        add(
+          team + " · " + p.name + " to score",
+          scorer(p, i ? m.away : m.home),
+        );
   });
   for (const { x, y, p } of m.scores) add("Score " + x + "–" + y, p);
   return options;
 }
-export function assess(picks: Pick[]) {
+export function assess(
+  picks: {
+    game: { id: string; home: string; away: string };
+    probability: number;
+    label: string;
+    alternative?: number;
+    decision?: string;
+  }[],
+) {
   if (!picks.length) return;
   const weakest = picks.reduce((a, b) =>
     a.probability <= b.probability ? a : b,
