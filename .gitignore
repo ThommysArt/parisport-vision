@@ -8,3 +8,13 @@ android/
 ios/
 *.tsbuildinfo
 /.court-cache/
+.venv*/
+# Private data packs and generated parameters
+/packages/model/*.json
+!/packages/model/package.json
+!/packages/model/competitions.json
+!/packages/model/countries.json
+!/packages/model/team-ids.json
+!/packages/model/club-ids.json
+/ml/trees-replay.json
+/packages/design/duel.jpg

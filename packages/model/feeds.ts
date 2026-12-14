@@ -1,5 +1,5 @@
 import { countries, globalCodes, tournaments } from "./international.ts";
-import { quotes, type Quote } from "./slip.ts";
+import { quotes, type Quote } from "./quotes.ts";
 import type { Fixture } from "./index.ts";
 export const leagueIds: Record<string, string> = {
   "700": "E0",

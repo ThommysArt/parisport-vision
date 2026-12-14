@@ -10,6 +10,7 @@ const dom = new JSDOM(fs.readFileSync(root + "/index.html", "utf8"), {
 });
 const w = dom.window,
   d = w.document;
+w.__PARISPORT_TEST__ = true;
 w.Date.now = () =>
   Date.parse(require("../packages/model/snapshot.json").asOf + "T08:00:00Z");
 Object.assign(w, {

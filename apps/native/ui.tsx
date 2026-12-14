@@ -4,7 +4,6 @@ import { useState, useRef } from "react";
 import { crestUrl } from "@vision/model/crests";
 import {
   Image,
-  ImageBackground,
   View,
   Text,
   Pressable,
@@ -225,14 +224,11 @@ export function Hero({
   const score =
     "score" in match && Array.isArray(match.score) ? match.score : undefined;
   return (
-    <ImageBackground
-      source={require("../../packages/design/duel.jpg")}
-      resizeMode="cover"
-      imageStyle={{ width: "100%", height: "88%" }}
+    <View
       style={{
         borderRadius: 28,
         overflow: "hidden",
-        backgroundColor: "#101010",
+        backgroundColor: "#293520",
       }}
     >
       <LinearGradient
@@ -322,7 +318,7 @@ export function Hero({
           })}
         </View>
       </LinearGradient>
-    </ImageBackground>
+    </View>
   );
 }
 export function Note({ children }: { children: ReactNode }) {

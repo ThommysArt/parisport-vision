@@ -229,8 +229,7 @@ def build(today):
 
 
 if __name__ == "__main__":
-    build(
-        date.fromisoformat(
-            json.loads(Path("packages/model/snapshot.json").read_text())["asOf"]
-        )
-    )
+    import os
+    from datetime import datetime, timezone
+
+    build(date.fromisoformat(os.environ.get("RELEASE_DAY", str(datetime.now(timezone.utc).date()))))

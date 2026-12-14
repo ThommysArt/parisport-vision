@@ -4,7 +4,7 @@ import historical from "./historical-crests.json";
 // Former league members from ESPN season standings (2015–25) are display-only.
 // Keep them out of the team registry used to resolve current fixtures.
 const badges = new Map<string, string>([
-  ...Object.entries(historical),
+  ...Object.entries(historical as Record<string, string>),
   ...Object.entries(ids).map(([id, name]) => [name, id] as const),
 ]);
 export function crestUrl(name: string) {

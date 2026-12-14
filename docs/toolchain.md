@@ -1,0 +1,9 @@
+# Stable toolchain review · 15 December 2026
+
+Use [Node 26.15.0 LTS](https://nodejs.org/en/download), [pnpm 12.29.0](https://registry.npmjs.org/pnpm/12.29.0), [Python 3.15.3](https://www.python.org/downloads/release/python-3153/) and JDK 17 for Android. The project keeps Expo-generated Gradle, Kotlin, NDK and Android plugin versions together. Python dependencies are pinned from PyPI, including [NumPy 2.5.5](https://pypi.org/project/numpy/2.5.5/), [SciPy 1.18.1](https://pypi.org/project/scipy/1.18.1/) and [lxml 6.2.1](https://pypi.org/project/lxml/6.2.1/).
+
+Checked direct packages against npm latest tags using `pnpm outdated -r` and the [Expo 58.1.3 distribution](https://registry.npmjs.org/expo/58.1.3) using `pnpm --filter native exec expo install --check`. The standalone client uses Vite 8.4.3, plugin-react 6.3.1, Tailwind 4.3.5 and TypeScript 7.0.2. CI tracks stable major releases of checkout, setup-node, setup-python and pnpm/action-setup.
+
+Expo's bundled module versions constrain React Native and Metro config to 0.88.2 (upstream 0.89.0), Gesture Handler to 3.3.x, Reanimated to 4.7.1, Worklets to 0.13.0, SVG to 15.16.0 and React Native Web to 0.21.x. Keep React and React DOM at 19.3.0 across workspaces for the native renderer and shared hooks. Expo flags TypeScript 7 as incompatible with its recommended native 6.0.x range, so native uses 6.0.3. Recheck these together on SDK updates.
+
+No prerelease direct dependencies are selected. Stable Babel and Workbox still pull specifically tagged transitive builds of gensync, Babel's private-property placeholder and preset-modules, and the off-main-thread Rollup plugin. Replacing these outside their parents' ranges would bypass upstream compatibility. The lockfile also retains deprecated transitive glob 11.1.0. pnpm's release-age exceptions are restricted to the four exact recently published versions in the workspace file. Review them on the next lockfile refresh.

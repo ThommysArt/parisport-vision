@@ -8,7 +8,12 @@ import { useState, useEffect } from "react";
 import { useReduced } from "./motion";
 
 import { FloatingTabs, tabs } from "./floating-tabs";
-function NavigationBar({ state, navigation, insets }: BottomTabBarProps) {
+function NavigationBar({
+  state,
+  emitter,
+  navigateToTab,
+  insets,
+}: BottomTabBarProps) {
   const { bg } = useTheme();
   const [hidden, hide] = useState(Keyboard.isVisible?.() ?? false);
   useEffect(() => {
@@ -40,16 +45,16 @@ function NavigationBar({ state, navigation, insets }: BottomTabBarProps) {
         index={state.index}
         select={(i) => {
           const route = state.routes[i];
-          const event = navigation.emit({
+          const event = emitter.emit({
             type: "tabPress",
             target: route.key,
             canPreventDefault: true,
           });
           if (state.index !== i && !event.defaultPrevented)
-            navigation.navigate(route.name, route.params);
+            navigateToTab(route.key);
         }}
         onLongPress={(i) =>
-          navigation.emit({ type: "tabLongPress", target: state.routes[i].key })
+          emitter.emit({ type: "tabLongPress", target: state.routes[i].key })
         }
       />
     </View>

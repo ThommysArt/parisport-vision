@@ -10,6 +10,7 @@ const dom = new JSDOM(fs.readFileSync(root + "/index.html", "utf8"), {
 });
 const w = dom.window,
   d = w.document;
+w.__PARISPORT_TEST__ = true;
 const weekly = process.env.WEEKLY === "1";
 const day = 86400000;
 // The normal flow runs inside the one-hour schedule cache window.

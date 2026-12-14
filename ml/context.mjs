@@ -12,7 +12,7 @@ import ids from "../packages/model/team-ids.json" with { type: "json" };
 const read = (path) => JSON.parse(readFileSync("data/raw/" + path, "utf8"));
 const { days, today } = JSON.parse(readFileSync(0, "utf8"));
 const games = days.flatMap((day) => scoreboard(read(day), ids));
-import { projection } from "../packages/model/context.ts";
+import { projection } from "../packages/model/projection.ts";
 const profiles = {},
   early = {};
 const split = new Date(Date.parse(today) - 7 * 86400000).toISOString();

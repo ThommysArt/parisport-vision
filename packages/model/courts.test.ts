@@ -1,3 +1,5 @@
+import pack from "./snapshot.json" with { type: "json" };
+const synthetic = "testOnly" in pack;
 import { clearFeeds } from "./feedCache.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -264,7 +266,7 @@ test("A tennis report joins historical rates in either draw order only for match
   assert.ok(!recap.notes.some((n) => n.includes("GER,") || n.includes("ITA,")));
   assert.equal(
     recap.rallies.reduce((sum, g) => sum + g.points.length, 0),
-    275,
+    synthetic ? 186 : 275,
   );
   assert.match(recap.events.at(-1)!.text, /Sinner converted match point/);
   assert.ok(
@@ -274,12 +276,12 @@ test("A tennis report joins historical rates in either draw order only for match
   );
   assert.ok(recap.notes.some((n) => n.includes("totals differ")));
   assert.deepEqual(recap.stats.find((x) => x.label === "Points won")?.values, [
-    "128",
-    "140",
+    synthetic ? "85" : "128",
+    synthetic ? "100" : "140",
   ]);
   assert.deepEqual(
     recap.players.map((team) => team[0].cells.ACE),
-    ["17", "15"],
+    synthetic ? ["7", "8"] : ["17", "15"],
   );
   assert.equal(
     courtReport({ ...g, at: "2026-09-11T00:00:00Z" }).rallies.length,

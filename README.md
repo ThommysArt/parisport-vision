@@ -2,6 +2,14 @@
 
 Parisport Vision covers football, NBA basketball and ATP/WTA singles. The trained football model runs on the device. A standalone browser version runs the same model locally. The app includes a release database, local retraining, scenario simulation, a specialist reviewer and before-kickoff evaluation. The packaged data works offline. Fresh fixtures, news, weather, prices, lineups and live events require a connection. No API key, account or paid service is required. The app does not place bets.
 
+## License and forecast limits
+
+Original code is available under [Apache-2.0](LICENSE). See [NOTICE](NOTICE) and [third-party rights](THIRD_PARTY.md) for exceptions, credits and distribution limits. Real sports data, trained packs, third-party assets and trademarks are outside the code license.
+
+**Predictions are experimental.** Inputs can be incomplete, stale or wrong. No accuracy, result, winning bet or profit is guaranteed. This project provides information only and gives no betting or financial advice. Wagers can lose the entire stake. Check sources independently and follow applicable laws. The software is provided as is. Sections 7–9 of the license describe the warranty disclaimer and limits on liability, subject to applicable law and written agreements. These terms cannot eliminate every legal obligation.
+
+**Before upgrading a source checkout, [back up your local pack](docs/local-data.md).** The public source requires separately obtained or rebuilt data to run. No pack is fetched during install. Existing installations keep their data. The features and evaluation figures below describe the December 2026 private reference pack. Public CI uses isolated synthetic test cases that cannot run as normal client forecasts.
+
 ## Basketball and tennis
 
 In **Matches**, choose Basketball or Tennis. Search by team, player or tournament, filter by local date, and switch between Schedule, Results, Saved and Archive. In the tennis Archive, choose **With point log** to browse the 802 charted matches. Open a fixture for a dedicated match page. Back returns to the list and keeps your filters. In **Matchup**, choose Football, Basketball or Tennis before selecting opponents. Tennis supports ATP or WTA singles, with best of three or five in the ATP lab. History covers football.
@@ -31,7 +39,7 @@ In **Matches**, choose Basketball or Tennis. Search by team, player or tournamen
 - **History** separates monthly backtests, the local 28-day holdout and prospective forecasts. The forecast journal records observations in the last 72 hours, last 24 hours and at lineup confirmation when the app has the relevant data. The first automatic forecast remains frozen for evaluation. Manual scenarios are excluded. History compares reviewer alerts with missed results and the later checkpoints with the original predictions on those same games. Rescheduled matches lose the original entry. Unresolved forecasts expire after 14 days. The report retains 90 days. Opening a past match recalculates with current ratings.
 - **Settings** estimates app-managed storage and shows database counts. Restore bundled data to discard downloads and local fits while retaining history and preferences. Clear history or manual edits independently. Reset app removes the two app-owned stores and restores defaults. Every action requires confirmation. The release database remains installed.
 
-## Data coverage
+## Historical data coverage
 
 The 13 December 2026 release includes 63,309 matches from January 2016, comprising 41,310 domestic results, 10,753 men's international results and 11,246 international club results. The eleven domestic leagues have separate models. National teams and international clubs each use a shared cross-competition pool. The archive covers 295 national sides and 956 clubs in international play, including sparse and historical teams.
 
@@ -68,19 +76,20 @@ The tree replay freezes the weights trained on the 54,923 games before 1 August 
 
 ## Development
 
-Use Node 24.15+ and pnpm 10.33.2. Run from the repository root.
+Use Node 26.15.0 LTS, pnpm 12.29.0 and Python 3.15.3. See [toolchain and compatibility](docs/toolchain.md). Run from the repository root with an authorized pack or follow the [rebuild and isolated test instructions](docs/local-data.md).
 
 ```sh
 pnpm install --frozen-lockfile
-uv venv --python 3.13
+uv venv --python 3.15.3
 uv pip install -r ml/requirements.txt
+pnpm data restore /absolute/private-directory
 pnpm dev
 pnpm web
 ```
 
 `pnpm web` starts the standalone browser app in `apps/web`. It loads the release pack and runs ratings, specialists, trees, context adjustments and market calculations locally in the browser. `pnpm build:web` creates a static production build. The browser version keeps the same matches, review, team news, simulation, markets, bet-slip and history workflows in a responsive page with system, light and dark appearance plus a Material-style fallback. It stores favorites, pinned slip events, manual squad edits, appearance and checked-price timestamps in `localStorage`; it has no native background tasks and depends on provider cross-origin policies for refreshes. Use `pnpm --filter native web` for the Expo web target or `pnpm --filter native android` with the Android SDK and Java 17, or `pnpm --filter native ios` with Xcode on macOS. A native build is needed for OS background tasks. The OS controls execution. Checks also run on startup, resume and hourly while active. Web refreshes depend on provider cross-origin policies.
 
-Serve `apps/web/dist` over HTTPS to enable installation from a supported browser's menu. On iOS, use Safari's Add to Home Screen action. After the first online visit finishes caching the build, the installed app can reopen offline with its packaged data and saved items. Live feeds still need a connection. To try the production PWA locally, run `pnpm build:web` and then `pnpm --filter web preview` on localhost.
+After clearing distribution rights for the included data and assets, serve `apps/web/dist` over HTTPS to enable installation from a supported browser's menu. On iOS, use Safari's Add to Home Screen action. After the first online visit finishes caching the build, the installed app can reopen offline with its packaged data and saved items. Live feeds still need a connection. To try the production PWA locally, run `pnpm build:web` and then `pnpm --filter web preview` on localhost.
 
 ```sh
 pnpm check
@@ -92,7 +101,9 @@ TZ=UTC REPLAY_FEEDS=1 node tests/app.cjs
 
 The last command needs the matching raw cache. Tests cover TypeScript, timing, international forecasts, published fixture parity with SciPy, the exported app in jsdom, training, navigation, slip selection and scoped storage removal. They do not measure OS task delivery, thermal performance or battery use.
 
-## Refreshing the release
+## Refreshing a private release
+
+Review [provider terms](THIRD_PARTY.md) first. Back up the current pack and use a separate checkout. These commands refresh football. See [local data](docs/local-data.md) for court models and optional archives.
 
 ```sh
 pnpm refresh
