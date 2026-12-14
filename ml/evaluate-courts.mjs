@@ -20,9 +20,12 @@ try {
   for (const file of [
     "nbaFit.ts",
     "nba-fit.json",
+    "atp-serve.json",
+    "wta-serve.json",
     "courtSources.ts",
     "courtModel.ts",
     "courts.ts",
+    "feedCache.ts",
     "passing.json",
   ])
     copyFileSync("packages/model/" + file, join(folder, file));

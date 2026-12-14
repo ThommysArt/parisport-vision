@@ -1,9 +1,10 @@
+import { MatchReport } from "./MatchReport";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button as Action } from "@/components/ui/button";
 import { SelectItem } from "@/components/ui/select";
 import { Star, Shirt } from "lucide-react";
 import { formationRows } from "@vision/model/formation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { Fixture } from "@vision/model";
 import { scorer } from "@vision/model";
 import type { EventGame } from "@vision/model/feeds";
@@ -981,20 +982,44 @@ function Markets({ target }: { target: DetailTarget }) {
   const handicap = state.marketHandicap;
   const spread = handicap - 2.5;
   const lines = [0, 1, 2, 3, 4];
+  const [selectedPlayers, choose] = useState<Record<string, string>>({});
   const scorerRows = r.sides
     .filter((s) => s.candidates.length)
-    .map(({ team, candidates }) => (
-      <div key={team}>
-        <h3>{team}</h3>
-        {candidates.map((p) =>
-          option(
-            p.name,
-            scorer(p, team === f.home ? m.home : m.away),
-            team + " · " + p.name + " to score",
-          ),
-        )}
-      </div>
-    ));
+    .map(({ team, candidates }) => {
+      const player =
+        candidates.find((p) => p.name === selectedPlayers[team]) ??
+        candidates[0];
+      return (
+        <div key={team}>
+          <h3>{team}</h3>
+          <Select
+            aria-label={"Choose player · " + team}
+            value={player.name}
+            onValueChange={(name) =>
+              choose((prev) => ({ ...prev, [team]: name }))
+            }
+          >
+            {candidates.map((p) => (
+              <SelectItem key={p.name} value={p.name}>
+                {p.name}
+                {p.bench ? " · outside XI" : ""}
+              </SelectItem>
+            ))}
+          </Select>
+          {option(
+            player.name,
+            scorer(player, team === f.home ? m.home : m.away),
+            team + " · " + player.name + " to score",
+          )}
+          <p className="note">
+            {player.goals} goals · {player.apps} appearances{" "}
+            {player.bench
+              ? " · Outside starting XI. Estimate only if playing."
+              : ""}
+          </p>
+        </div>
+      );
+    });
   const quotes = game?.quotes?.length
     ? [...game.quotes]
         .map((q) => ({ ...selection(game, m, q), quote: q }))
@@ -1123,52 +1148,71 @@ export function MatchDetail({ target }: { target: DetailTarget }) {
   const started = f.at ? Date.parse(f.at) <= state.now : false;
   return (
     <>
-      <section className="match-photo">
-        <div className="photo-caption">
-          {f.tournament || league?.name || "Match forecast"}
-        </div>
-        {game && (
-          <Action
-            variant="ghost"
-            className="save"
-            aria-label={fav ? "Unsave match" : "Save match"}
-            aria-pressed={fav}
-            onClick={() => toggleFavorite(game.id)}
-          >
-            <Star size={19} fill={fav ? "currentColor" : "none"} />
-          </Action>
-        )}
-        <div className="scoreboard">
-          <div>
-            <TeamMark name={f.home} />
-            {f.home}
-            <small>{number(r.m.home)} xG</small>
-          </div>
-          <div>
-            <strong>
-              {game?.score?.join(" : ") ?? (f.at ? timeLabel(f.at) : "VS")}
-            </strong>
-            <small>{f.at ? dayLabel(f.at) : "Hypothetical"}</small>
-          </div>
-          <div>
-            <TeamMark name={f.away} />
-            {f.away}
-            <small>{number(r.m.away)} xG</small>
-          </div>
-        </div>
-        <div className="outcomes">
-          {r.m.result.map((p, i) => (
-            <div
-              key={i}
-              style={{ minHeight: 50 + 65 * p }}
-              className={p === Math.max(...r.m.result) ? "best" : ""}
+      {game?.score ? (
+        <>
+          <div className="between">
+            <span className="note">
+              {f.tournament || league?.name} · {dayLabel(game.at)}
+            </span>
+            <Action
+              variant="ghost"
+              aria-pressed={fav}
+              aria-label={fav ? "Unsave match" : "Save match"}
+              onClick={() => toggleFavorite(game.id)}
             >
-              <strong>{pct(p)}</strong>
-              {["Home", "Draw", "Away"][i]}
+              <Star size={18} fill={fav ? "currentColor" : "none"} />
+            </Action>
+          </div>
+          <MatchReport key={game.id} game={game} />
+        </>
+      ) : (
+        <section className="match-photo">
+          <div className="photo-caption">
+            {f.tournament || league?.name || "Match forecast"}
+          </div>
+          {game && (
+            <Action
+              variant="ghost"
+              className="save"
+              aria-label={fav ? "Unsave match" : "Save match"}
+              aria-pressed={fav}
+              onClick={() => toggleFavorite(game.id)}
+            >
+              <Star size={19} fill={fav ? "currentColor" : "none"} />
+            </Action>
+          )}
+          <div className="scoreboard">
+            <div>
+              <TeamMark name={f.home} />
+              {f.home}
+              <small>{number(r.m.home)} xG</small>
             </div>
-          ))}
-        </div>
-      </section>
+            <div>
+              <strong>
+                {game?.score?.join(" : ") ?? (f.at ? timeLabel(f.at) : "VS")}
+              </strong>
+              <small>{f.at ? dayLabel(f.at) : "Hypothetical"}</small>
+            </div>
+            <div>
+              <TeamMark name={f.away} />
+              {f.away}
+              <small>{number(r.m.away)} xG</small>
+            </div>
+          </div>
+          <div className="outcomes">
+            {r.m.result.map((p, i) => (
+              <div
+                key={i}
+                style={{ minHeight: 50 + 65 * p }}
+                className={p === Math.max(...r.m.result) ? "best" : ""}
+              >
+                <strong>{pct(p)}</strong>
+                {["Home", "Draw", "Away"][i]}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       {started && <small>Past kickoff · estimates use current ratings</small>}
       <Segmented
         labels={["Review", "Teams", "Simulate", "Markets"]}
@@ -1184,7 +1228,7 @@ export function MatchDetail({ target }: { target: DetailTarget }) {
           <div className="review-grid">
             <Review target={target} />
           </div>
-          <Attack target={target} />
+          {!game?.score && <Attack target={target} />}
         </>
       ) : state.matchTab === 1 ? (
         <Teams target={target} />

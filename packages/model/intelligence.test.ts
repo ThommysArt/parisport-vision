@@ -352,3 +352,43 @@ test("Persistent chance deficits adjust rates and preserve opponent identities",
   assert.equal(r.expert?.teams[0].opponents[0].name, match.away);
   assert.equal(r.expert?.teams[1].opponents[0].venue, "A");
 });
+test("A substitute keeps minutes and finishing stats without becoming a starter", () => {
+  const game = context.games.find((g) => g.score)!;
+  const roster = Array.from({ length: 13 }, (_, i) => ({
+    starter: i < 11,
+    athlete: { displayName: "Player " + i, id: String(i) },
+    stats:
+      i === 11
+        ? [
+            { name: "subIns", value: 1 },
+            { name: "totalGoals", value: 1 },
+          ]
+        : [],
+  }));
+  const summary = {
+    header: {
+      id: game.id,
+      competitions: [{ status: { type: { completed: true } } }],
+    },
+    rosters: [{ team: { id: game.homeId }, roster }],
+    keyEvents: [
+      {
+        type: { type: "substitution" },
+        participants: [roster[0], roster[11]],
+        clock: { value: 3600 },
+      },
+    ],
+  };
+  const sheet = completedSheets(summary, game)[game.home];
+  const players = recentProfile(
+    [sheet],
+    undefined,
+    Date.parse(sheet.at) + DAY,
+  )!.roster;
+  assert.equal(players.length, 12);
+  const sub = players.find((p) => p.name === "Player 11")!;
+  assert.equal(sub.minutes, 30);
+  assert.equal(sub.goals, 1);
+  assert.equal(sub.starts, 0);
+  assert.equal(players.find((p) => p.name === "Player 0")?.minutes, 60);
+});

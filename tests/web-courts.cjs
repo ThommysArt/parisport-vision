@@ -10,8 +10,10 @@ const dom = new JSDOM(fs.readFileSync(root + "/index.html", "utf8"), {
 });
 const w = dom.window,
   d = w.document;
+w.Date.now = () =>
+  Date.parse(require("../packages/model/snapshot.json").asOf + "T08:00:00Z");
 Object.assign(w, {
-  fetch: async (url) => feed(url, Date.now()),
+  fetch: async (url) => feed(url, w.Date.now()),
   matchMedia: () => ({
     matches: false,
     addEventListener() {},
@@ -28,6 +30,13 @@ Object.assign(w, {
   TextDecoder,
 });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function expectText(pattern) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (pattern.test(d.body.textContent)) return;
+    await wait(50);
+  }
+  assert.match(d.body.textContent, pattern);
+}
 async function tap(label) {
   for (let i = 0; i < 200; i++) {
     const el = [...d.querySelectorAll("button")].find(
@@ -56,26 +65,35 @@ async function tap(label) {
   await tap("Save Team One vs Team Two");
   await tap("Saved");
   await tap("Open Team One vs Team Two");
-  assert.match(d.body.textContent, /Median score/);
+  await expectText(/Median score/);
   await tap("Stats");
-  assert.match(d.body.textContent, /Assisted baskets/);
+  await expectText(/Assisted baskets/);
   await tap("Simulate");
   await tap("Fast pace");
-  assert.match(d.body.textContent, /Scenario · Fast pace/);
+  await expectText(/Scenario · Fast pace/);
   await tap("Baseline");
   await tap("Events");
-  assert.match(d.body.textContent, /First half/);
+  await expectText(/First half/);
   await tap("Raise Total points");
   await tap("Overview");
   await tap("Pin winner · Team One");
   await tap("Results");
-  assert.match(d.body.textContent, /90–88/);
+  await expectText(/90–88/);
+  await tap("Open Team One vs Team Two");
+  await expectText(/longest unanswered run/);
+  await tap("Players");
+  await expectText(/First Guard/);
+  await expectText(/22 PTS/);
+  await tap("Timeline");
+  await expectText(/Technical foul/);
   await tap("Tennis");
   await tap("Open Player One vs Player Two");
-  assert.match(d.body.textContent, /Current ATP/);
+  await expectText(/Current ATP/);
   await tap("Pin winner · Player Two");
   await tap("Results");
-  assert.match(d.body.textContent, /6–3\s+6–2/);
+  await tap("Open Player One vs Player Two");
+  await expectText(/Games won in each set/);
+  await expectText(/6–3\s+6–2/);
   await tap("Bet slip");
   assert.equal(
     d.querySelector('nav [aria-current="page"]').getAttribute("aria-label"),
@@ -88,7 +106,10 @@ async function tap(label) {
   assert.ok(library.saved["NBA:12"]);
   await tap("Matches");
   await tap("Football");
-  assert.match(d.body.textContent, /Warnings/);
+  await expectText(/Warnings/);
+  await tap("Results");
+  await expectText(/Match report/);
+  assert.ok(d.querySelector(".game-report"));
   console.log(
     "Standalone sport switch, results, saves, picks and SectionBar passed",
   );

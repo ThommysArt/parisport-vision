@@ -1,3 +1,5 @@
+import atpPrior from "./atp-serve.json" with { type: "json" };
+import wtaPrior from "./wta-serve.json" with { type: "json" };
 import { predictScore } from "./nbaFit.ts";
 import passing from "./passing.json" with { type: "json" };
 import { type Game, upcoming } from "./courts.ts";
@@ -138,7 +140,54 @@ function basketball(g: Game, out: Analysis, scenario: number, report?: Report) {
         };
       })
       .sort((a, b) => b.impact - a.impact);
-    const leader = players.find((p) => p.status?.toLowerCase() !== "out");
+    const squad = report?.squad?.[i];
+    const leader = players.find(
+      (p) =>
+        p.status?.toLowerCase() !== "out" &&
+        (!squad?.length || squad.some((x) => x.id === p.games[0].id)),
+    );
+    const pick = report?.selected?.[i];
+    let focus = pick ? players.find((p) => p.games[0].id === pick) : leader;
+    const logs = pick ? report?.logs?.[pick] : undefined;
+    if (logs?.length) {
+      focus = {
+        name: logs[0].name,
+        pts: avg(logs.map((p) => p.pts)),
+        games: logs,
+        status: injuries?.find((x) => x.id === pick)?.status,
+        assists: avg(logs.map((p) => p.ast)),
+        minutes: avg(logs.map((p) => p.minutes)),
+        active: 1,
+        reb: avg(logs.map((p) => p.reb)),
+        threes: avg(logs.map((p) => p.three)),
+        impact: 0,
+      };
+    }
+    if (
+      focus?.status?.toLowerCase() === "out" ||
+      (scenario === i + 1 && focus?.games[0].id === leader?.games[0].id)
+    )
+      focus = undefined;
+    if (pick && !focus && logs)
+      out.warnings.push(
+        g.sides[i].name +
+          " · selected player unavailable or no playing history.",
+      );
+    if (focus && pick)
+      out.context.push(
+        focus.name +
+          " · " +
+          focus.games.length +
+          (focus.games.length === 1 ? " game · " : " games · ") +
+          fmt(focus.minutes) +
+          " min · " +
+          fmt(focus.pts) +
+          " pts · " +
+          fmt(focus.assists) +
+          " ast · " +
+          fmt(focus.reb) +
+          " reb per appearance",
+      );
     const missing = players.filter(
       (p) =>
         p.status?.toLowerCase() === "out" ||
@@ -171,26 +220,24 @@ function basketball(g: Game, out: Analysis, scenario: number, report?: Report) {
       );
     if (scenario === i + 1 && !leader)
       out.warnings.push("No rotation data for this scenario.");
-    out.players[i] = players
-      .slice(0, 7)
-      .map(
-        (p) =>
-          p.name +
-          " · " +
-          fmt(p.pts) +
-          " PTS · " +
-          fmt(p.assists) +
-          " AST · " +
-          fmt(p.reb) +
-          " REB · " +
-          fmt(p.threes) +
-          " 3PM · " +
-          fmt(p.minutes) +
-          " min · " +
-          p.games.length +
-          " GP" +
-          (p.status ? " · " + p.status : ""),
-      );
+    out.players[i] = players.map(
+      (p) =>
+        p.name +
+        " · " +
+        fmt(p.pts) +
+        " PTS · " +
+        fmt(p.assists) +
+        " AST · " +
+        fmt(p.reb) +
+        " REB · " +
+        fmt(p.threes) +
+        " 3PM · " +
+        fmt(p.minutes) +
+        " min · " +
+        p.games.length +
+        " GP" +
+        (p.status ? " · " + p.status : ""),
+    );
     return {
       tracking,
       n: r.length,
@@ -205,7 +252,7 @@ function basketball(g: Game, out: Analysis, scenario: number, report?: Report) {
       share: ratio(ast, made),
       shots,
       loss,
-      leader: scenario === i + 1 ? undefined : leader,
+      leader: focus,
     };
   });
   const field = (label: string, f: (s: (typeof sides)[number]) => string) =>
@@ -263,6 +310,7 @@ function basketball(g: Game, out: Analysis, scenario: number, report?: Report) {
     assists = [[], []] as number[][],
     halves = [[], []] as number[][],
     stars = [[], []] as number[][];
+  const playerRandom = [generator(g.id + "-home"), generator(g.id + "-away")];
   const qMean = rows.map((r, i) => {
     const periods = [0, 1, 2, 3].map(
       (q) => avg(r.map((x) => x.side.periods[q] ?? 28)) + 28,
@@ -331,10 +379,14 @@ function basketball(g: Game, out: Analysis, scenario: number, report?: Report) {
             Math.round(
               ((0.4 * player.pts +
                 0.6 *
-                  player.games[Math.floor(rng() * player.games.length)].pts) *
+                  player.games[
+                    Math.floor(playerRandom[i]() * player.games.length)
+                  ].pts) *
                 pts) /
                 s.points +
-                normal() * 4,
+                (playerRandom[i]() + playerRandom[i]() - 1) *
+                  Math.sqrt(player.pts + 1) *
+                  2,
             ),
           ),
         );
@@ -373,7 +425,11 @@ function basketball(g: Game, out: Analysis, scenario: number, report?: Report) {
     line(out, name + " threes", threes[i]);
     line(out, name + " assists", assists[i]);
     const star = sides[i].leader;
-    if (star && star.games.length >= 3) {
+    if (star && star.games.length) {
+      if (star.games.length < 3)
+        out.warnings.push(
+          star.name + " · less than three appearances. Low confidence.",
+        );
       range(out, star.name + " pts", stars[i]);
       line(out, star.name + " pts if active", stars[i]);
     }
@@ -459,7 +515,29 @@ function tennis(g: Game, out: Analysis, scenario: number) {
     const all = stats?.all,
       spec = stats?.[surface];
     const val = (k: number) => (all?.[k] ?? 0) + (spec?.[k] ?? 0);
-    const serve = (val(4) + val(5) + base * 350) / (val(2) + 350),
+    const [height, ageAt, stamp, first, appearances] = stats?.bio ?? [];
+    const yearsSince = (ymd: number) => {
+      const s = String(ymd);
+      return Math.max(
+        0,
+        (Date.parse(g.at) -
+          Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6))) /
+          31557600000,
+      );
+    };
+    const age = ageAt && stamp ? ageAt + yearsSince(stamp) : undefined,
+      experience = first ? yearsSince(first) : undefined;
+    const priors: Record<string, number> =
+      g.tour === "ATP" ? atpPrior : wtaPrior;
+    const cohorts = [
+      height ? "cm" + Math.floor(height / 5) : "",
+      age ? "age" + Math.floor(age / 3) : "",
+      experience != null ? "years" + Math.min(8, Math.floor(experience)) : "",
+    ].filter((k) => priors[k] != null);
+    const prior = cohorts.length
+      ? avg(cohorts.map((k) => priors[k]))
+      : priors.base;
+    const serve = (val(4) + val(5) + prior * 350) / (val(2) + 350),
       ret = (val(9) + (1 - base) * 350) / (val(8) + 350);
     const trend = avg(
       recent.map((x) => sum(x.side.periods) - sum(x.opp.periods)),
@@ -483,6 +561,10 @@ function tennis(g: Game, out: Analysis, scenario: number) {
     );
     return {
       all,
+      height,
+      age,
+      experience,
+      appearances,
       elo,
       n: all?.[0] ?? 0,
       surface: spec?.[0] ?? 0,
@@ -502,11 +584,20 @@ function tennis(g: Game, out: Analysis, scenario: number) {
   });
   const field = (label: string, f: (s: (typeof sides)[number]) => string) =>
     out.metrics.push({ label, values: sides.map((s) => f(s)) });
-  field("Season Elo", (s) => (s.n ? String(s.elo) : "—"));
+  field("Height", (s) => (s.height ? s.height + " cm" : "—"));
+  field("Age at match", (s) => (s.age ? fmt(s.age) : "—"));
+  field("Years observed", (s) =>
+    s.experience != null ? fmt(s.experience) + "+" : "—",
+  );
+  field("Matches since 2016", (s) =>
+    s.appearances ? String(s.appearances) : "—",
+  );
+  field("Tour Elo", (s) => (s.n ? String(s.elo) : "—"));
   field("Tour rank", (s) => String(s.rank ?? "—"));
   field(
-    "Matches / surface",
-    (s) => s.n + " / " + (surface === "All surfaces" ? "—" : s.surface),
+    "Weighted matches / surface",
+    (s) =>
+      fmt(s.n) + " / " + (surface === "All surfaces" ? "—" : fmt(s.surface)),
   );
   field("Games in last 4d", (s) => String(s.workload));
   for (const [label, k] of [
@@ -659,7 +750,7 @@ function tennis(g: Game, out: Analysis, scenario: number) {
     line(out, name + " games", games[i]);
   }
   out.context.push(
-    "Simulated serve points, alternating servers, deuce and tie-breaks. Surface matches count twice. Break-point performance gets more weight in major and title matches.",
+    "Simulated serve points, alternating servers, deuce and tie-breaks. Prior seasons decay annually. Years observed start at the first recorded match since 2016. Surface matches count twice. Break-point performance gets more weight in major and title matches.",
   );
 }
 export function analyze(
@@ -690,9 +781,9 @@ export function analyze(
   else tennis(g, out, scenario);
   if (out.wins.length) {
     const validation = {
-      NBA: "305 games · mean total error 15.2 points",
-      ATP: "341 matches · mean total error 5.1 games",
-      WTA: "204 matches · mean total error 5.0 games",
+      NBA: "305 games · mean total error 15.1 points",
+      ATP: "364 matches · mean total error 5.2 games",
+      WTA: "227 matches · mean total error 5.0 games",
     };
     out.context.push(
       "2026 historical check · " +

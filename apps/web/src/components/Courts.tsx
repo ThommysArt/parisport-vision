@@ -1,3 +1,4 @@
+import { MatchReport } from "./MatchReport";
 import { Fragment, useState } from "react";
 import { Star, X } from "lucide-react";
 import {
@@ -184,122 +185,164 @@ export function Courts({
                       onChange={d.changeSection}
                     />
                   )}
-                  {(!a || d.section === 0 || d.section === 3) && (
-                    <>
-                      {a && d.section === 3 && (
-                        <div className="court-options">
-                          {d.options.map((o, i) => (
-                            <Button
-                              key={o}
-                              aria-pressed={d.scenario === i}
-                              variant={d.scenario === i ? "primary" : undefined}
-                              onClick={() => d.simulate(i)}
-                            >
-                              {o}
-                            </Button>
-                          ))}
-                        </div>
-                      )}
-                      {a && d.scenario > 0 && (
-                        <Badge>Scenario · {d.options[d.scenario]}</Badge>
-                      )}
-                      {d.percent && (
-                        <div className="court-split">
-                          {d.percent.map((v, i) => (
-                            <div key={i}>
-                              <strong>{v}%</strong> {g.sides[i].name}
+                  {a &&
+                    nba &&
+                    d.section !== 1 &&
+                    d.choices.some((p) => p.length > 0) && (
+                      <div className="court-events">
+                        {d.choices.map((pool, i) =>
+                          pool.length ? (
+                            <div key={i} className="min-w-0">
+                              <span className="note">{g.sides[i].name}</span>
+                              <Select
+                                aria-label={
+                                  "Choose player · " + g.sides[i].name
+                                }
+                                value={d.players[i] || "auto"}
+                                onValueChange={(id) =>
+                                  d.choose(i, id === "auto" ? "" : id)
+                                }
+                              >
+                                <SelectItem value="auto">
+                                  Auto · lead scorer
+                                </SelectItem>
+                                {pool.map((x) => (
+                                  <SelectItem key={x.id} value={x.id}>
+                                    {x.name}
+                                    {x.status ? " · " + x.status : ""}
+                                  </SelectItem>
+                                ))}
+                              </Select>
                             </div>
-                          ))}
-                          <div className="court-track">
-                            <span style={{ width: d.percent[0] + "%" }} />
+                          ) : null,
+                        )}
+                      </div>
+                    )}
+                  {d.selecting && (
+                    <p role="status">Checking player game logs…</p>
+                  )}
+                  {g.state === "final" && <MatchReport key={g.id} game={g} />}
+                  {g.state !== "final" &&
+                    (!a || d.section === 0 || d.section === 3) && (
+                      <>
+                        {a && d.section === 3 && (
+                          <div className="court-options">
+                            {d.options.map((o, i) => (
+                              <Button
+                                key={o}
+                                aria-pressed={d.scenario === i}
+                                variant={
+                                  d.scenario === i ? "primary" : undefined
+                                }
+                                onClick={() => d.simulate(i)}
+                              >
+                                {o}
+                              </Button>
+                            ))}
                           </div>
-                        </div>
-                      )}
-                      {a?.score && (
-                        <div className="between">
-                          <h2>{nba ? "Median score" : "Most likely sets"}</h2>
-                          <h2>{a.score}</h2>
-                        </div>
-                      )}
-                      {!!a?.flow.length && (
-                        <div className="court-flow">
-                          <p className="note">
-                            {nba
-                              ? "Lead after quarter · grey = tied"
-                              : "Set winner · grey = not played"}
-                          </p>
-                          {a.flow.map((f) => (
-                            <div key={f.label}>
-                              <span>{f.label}</span>
-                              <strong>{Math.round(f.left * 100)}%</strong>
-                              <span className="course">
-                                <span style={{ width: f.left * 100 + "%" }} />
-                                <span style={{ width: f.right * 100 + "%" }} />
-                              </span>
-                              <strong>{Math.round(f.right * 100)}%</strong>
+                        )}
+                        {a && d.scenario > 0 && (
+                          <Badge>Scenario · {d.options[d.scenario]}</Badge>
+                        )}
+                        {d.percent && (
+                          <div className="court-split">
+                            {d.percent.map((v, i) => (
+                              <div key={i}>
+                                <strong>{v}%</strong> {g.sides[i].name}
+                              </div>
+                            ))}
+                            <div className="court-track">
+                              <span style={{ width: d.percent[0] + "%" }} />
                             </div>
-                          ))}
-                        </div>
-                      )}
-                      {!!a?.ranges.length && (
-                        <div>
-                          <div className="court-values note">
-                            <span>Projection</span>
-                            <span>Low</span>
-                            <span>Mid</span>
-                            <span>High</span>
                           </div>
-                          {a.ranges.map((r) => (
-                            <div key={r.label} className="court-values">
-                              <span>{r.label}</span>
-                              {r.band.map((v, i) => (
-                                <strong key={i}>{v}</strong>
-                              ))}
+                        )}
+                        {a?.score && (
+                          <div className="between">
+                            <h2>{nba ? "Median score" : "Most likely sets"}</h2>
+                            <h2>{a.score}</h2>
+                          </div>
+                        )}
+                        {!!a?.flow.length && (
+                          <div className="court-flow">
+                            <p className="note">
+                              {nba
+                                ? "Lead after quarter · grey = tied"
+                                : "Set winner · grey = not played"}
+                            </p>
+                            {a.flow.map((f) => (
+                              <div key={f.label}>
+                                <span>{f.label}</span>
+                                <strong>{Math.round(f.left * 100)}%</strong>
+                                <span className="course">
+                                  <span style={{ width: f.left * 100 + "%" }} />
+                                  <span
+                                    style={{ width: f.right * 100 + "%" }}
+                                  />
+                                </span>
+                                <strong>{Math.round(f.right * 100)}%</strong>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        {!!a?.ranges.length && (
+                          <div>
+                            <div className="court-values note">
+                              <span>Projection</span>
+                              <span>Low</span>
+                              <span>Mid</span>
+                              <span>High</span>
                             </div>
-                          ))}
-                        </div>
-                      )}
-                      {!d.snapshot && <p className="note">{d.explanation}</p>}
-                      {a?.context.map((t) => (
-                        <p className="note" key={t}>
-                          {t}
-                        </p>
-                      ))}
-                      {d.loadingPlayers && (
-                        <p role="status">
-                          Checking rotations and availability…
-                        </p>
-                      )}
-                      {a?.warnings.map((t) => (
-                        <p key={t} className="court-warning">
-                          {t}
-                        </p>
-                      ))}
-                      {!a?.wins.length &&
-                        g.sides.map((p, i) => (
-                          <p key={p.id} className="note">
-                            {p.name} · {d.stats[i].notes}
+                            {a.ranges.map((r) => (
+                              <div key={r.label} className="court-values">
+                                <span>{r.label}</span>
+                                {r.band.map((v, i) => (
+                                  <strong key={i}>{v}</strong>
+                                ))}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        {!d.snapshot && <p className="note">{d.explanation}</p>}
+                        {a?.context.map((t) => (
+                          <p className="note" key={t}>
+                            {t}
                           </p>
                         ))}
-                      {d.canPick && !d.scenario && (
-                        <div className="court-options">
-                          {g.sides.map((p) => (
-                            <Button
-                              key={p.id}
-                              variant={
-                                d.winner === p.name ? "primary" : undefined
-                              }
-                              onClick={() => d.pick(p.name)}
-                            >
-                              {d.winner === p.name
-                                ? "Remove from slip"
-                                : "Pin winner · " + p.name}
-                            </Button>
+                        {d.loadingPlayers && (
+                          <p role="status">
+                            Checking rotations and availability…
+                          </p>
+                        )}
+                        {a?.warnings.map((t) => (
+                          <p key={t} className="court-warning">
+                            {t}
+                          </p>
+                        ))}
+                        {!a?.wins.length &&
+                          g.sides.map((p, i) => (
+                            <p key={p.id} className="note">
+                              {p.name} · {d.stats[i].notes}
+                            </p>
                           ))}
-                        </div>
-                      )}
-                    </>
-                  )}
+                        {d.canPick && !d.scenario && (
+                          <div className="court-options">
+                            {g.sides.map((p) => (
+                              <Button
+                                key={p.id}
+                                variant={
+                                  d.winner === p.name ? "primary" : undefined
+                                }
+                                onClick={() => d.pick(p.name)}
+                              >
+                                {d.winner === p.name
+                                  ? "Remove from slip"
+                                  : "Pin winner · " + p.name}
+                              </Button>
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    )}
                   {a && (d.section === 1 || d.section === 3) && (
                     <>
                       <div>

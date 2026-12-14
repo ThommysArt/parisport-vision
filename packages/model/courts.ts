@@ -1,3 +1,4 @@
+import { feedJson } from "./feedCache.ts";
 // ESPN scoreboards use a flat NBA schedule and tournament draws for tennis.
 export const sports = ["Football", "Basketball", "Tennis"] as const;
 export type CourtSport = "Basketball" | "Tennis";
@@ -13,6 +14,8 @@ export type Box = {
 };
 export type Side = {
   logo?: string;
+  tiebreaks?: (number | null)[];
+  observed?: Record<string, string>;
   box?: Box;
   id: string;
   name: string;
@@ -26,6 +29,7 @@ export type Side = {
 };
 export type Game = {
   id: string;
+  notes?: string[];
   major?: boolean;
   bestOf?: number;
   neutral?: boolean;
@@ -55,11 +59,13 @@ type Competitor = {
   score?: string;
   curatedRank?: { current: number };
   winner?: boolean;
-  linescores?: { value: number }[];
+  linescores?: { value: number; tiebreak?: number }[];
 };
 type Competition = {
   id: string;
   date: string;
+  notes?: { text: string }[];
+  wasSuspended?: boolean;
   neutralSite?: boolean;
   format?: { regulation?: { periods?: number } };
   timeValid?: boolean;
@@ -130,6 +136,16 @@ export function parseBoard(tour: Tour, data: Scoreboard): Game[] {
         name: (nba ? p.team : p.athlete)?.displayName?.trim() ?? "",
         logo: nba ? p.team?.logo : p.athlete?.flag?.href,
         box: nba && status.completed ? readBox(p) : undefined,
+        tiebreaks: p.linescores?.map((l) => l.tiebreak ?? null),
+        observed: status.completed
+          ? Object.fromEntries(
+              (p.statistics ?? [])
+                .filter(
+                  (s) => !s.name.startsWith("avg") && s.displayValue != null,
+                )
+                .map((s) => [s.name, String(s.displayValue)]),
+            )
+          : undefined,
         winner: p.winner,
         record: p.records?.find((r) => r.type === "total")?.summary,
         split: p.records?.find(
@@ -162,6 +178,10 @@ export function parseBoard(tour: Tour, data: Scoreboard): Game[] {
               : "other";
       games.push({
         id: tour + ":" + c.id,
+        notes: [
+          ...(c.wasSuspended ? ["Match was suspended"] : []),
+          ...(c.notes ?? []).map((n) => n.text).filter(Boolean),
+        ],
         neutral: c.neutralSite,
         major: event.major,
         bestOf: c.format?.regulation?.periods,
@@ -365,19 +385,7 @@ export function pickEvent(
   return { ...lib, picks };
 }
 export async function request(path: string, signal: AbortSignal) {
-  const ctrl = new AbortController();
-  const cancel = () => ctrl.abort();
-  if (signal.aborted) throw Error("Canceled");
-  signal.addEventListener("abort", cancel);
-  const timer = setTimeout(cancel, 12000);
-  try {
-    const response = await fetch(base + path, { signal: ctrl.signal });
-    if (!response.ok) throw Error("ESPN " + response.status);
-    return await response.json();
-  } finally {
-    clearTimeout(timer);
-    signal.removeEventListener("abort", cancel);
-  }
+  return feedJson(base + path, signal);
 }
 type Rankings = {
   rankings: {

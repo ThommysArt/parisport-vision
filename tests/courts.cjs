@@ -1,5 +1,75 @@
 // Deterministic ESPN-shaped responses for both exported clients.
 module.exports = function courtFeed(url, clock) {
+  const reserve = { id: "42", displayName: "Rookie Guard" };
+  if (url.endsWith("/roster"))
+    return Response.json({
+      athletes: url.includes("/mock-0/") ? [reserve] : [],
+    });
+  if (url.endsWith("/injuries")) return Response.json({ injuries: [] });
+  if (url.endsWith("/gamelog"))
+    return Response.json({
+      names: [
+        "minutes",
+        "points",
+        "assists",
+        "totalRebounds",
+        "threePointFieldGoalsMade-threePointFieldGoalsAttempted",
+      ],
+      events: { past: { gameDate: new Date(clock - 86400000).toISOString() } },
+      seasonTypes: [
+        {
+          categories: [
+            {
+              events: [
+                { eventId: "past", stats: ["31", "17", "5", "3", "2-5"] },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  if (url.includes("/summary?event="))
+    return Response.json({
+      header: {
+        id: new URL(url).searchParams.get("event"),
+        competitions: [{ status: { type: { completed: true } } }],
+      },
+      boxscore: {
+        players: [
+          {
+            team: { id: "mock-0" },
+            statistics: [
+              {
+                names: ["MIN", "PTS", "3PT", "REB", "AST"],
+                athletes: [
+                  {
+                    athlete: { id: "77", displayName: "First Guard" },
+                    starter: true,
+                    stats: ["34", "22", "2-7", "5", "9"],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      plays: [
+        {
+          id: "1",
+          period: { number: 1 },
+          clock: { displayValue: "11:20" },
+          scoringPlay: true,
+          homeScore: 3,
+          awayScore: 0,
+        },
+        {
+          id: "2",
+          period: { number: 1 },
+          clock: { displayValue: "10:42" },
+          text: "Technical foul",
+        },
+      ],
+    });
   const tennis = url.includes("/tennis/");
   const tour = url.includes("/atp/") ? "atp" : "wta";
   if (url.endsWith("/rankings"))

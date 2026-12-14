@@ -1,5 +1,7 @@
 import { eventLines, analyze, scenarios, surfaces } from "./courtModel.ts";
 import {
+  rotation,
+  playerLog,
   healthNews,
   history,
   scout,
@@ -53,6 +55,31 @@ export function useCourts(
     });
     return () => controller.abort();
   }, [today, retry, sport, refresh]);
+  useEffect(() => {
+    if (feed.loading) return;
+    const live = feed.games.some(
+      (g) =>
+        g.state === "live" ||
+        (g.state === "scheduled" &&
+          g.timed &&
+          Date.parse(g.at) <= Date.now() + 30000 &&
+          Date.parse(g.at) > Date.now() - 6 * 3600000),
+    );
+    const next = Math.min(
+      3600000,
+      ...feed.games
+        .filter(
+          (g) =>
+            g.state === "scheduled" && g.timed && Date.parse(g.at) > Date.now(),
+        )
+        .map((g) => Date.parse(g.at) - Date.now()),
+    );
+    const timer = setTimeout(
+      () => reload((n) => n + 1),
+      live ? 30000 : Math.max(1000, next),
+    );
+    return () => clearTimeout(timer);
+  }, [feed]);
   const index = new Map(feed.games.map((g) => [g.id, g]));
   const saved = Object.values(library.saved)
     .filter((g) => g.sport === sport)
@@ -78,6 +105,8 @@ export function useCourts(
   const selectedGame = games.some((g) => g.id === open)
     ? index.get(open)
     : undefined;
+  const [players, setPlayers] = useState<string[]>(["", ""]);
+  const [logs, updateLogs] = useState<NonNullable<Report["logs"]>>({});
   const [report, setReport] = useState<{ game: Game; data: Report }>();
   const [changes, changeLines] = useState<Record<string, number>>({});
   const [news, setNews] = useState<{ game: Game; items?: string[] }>();
@@ -104,12 +133,38 @@ export function useCourts(
     return () => controller.abort();
   }, [active, feed.games]);
   const scouting = active && report?.game === active ? report.data : undefined;
+  const choices = useMemo(
+    () => (scouting ? [0, 1].map((i) => rotation(scouting, i)) : [[], []]),
+    [scouting],
+  );
+  useEffect(() => {
+    if (!active || !scouting) return;
+    const controller = new AbortController();
+    players.forEach((id, i) => {
+      const p = choices[i].find((x) => x.id === id);
+      if (!p || !id || logs[id]) return;
+      playerLog(p, active, controller.signal)
+        .catch(() => [])
+        .then((rows) => {
+          if (!controller.signal.aborted)
+            updateLogs((prev) => ({ ...prev, [id]: rows }));
+        });
+    });
+    return () => controller.abort();
+  }, [active, scouting, players, choices]);
   const analysis = useMemo(
     () =>
       active
-        ? analyze(active, feed.games, Date.now(), scenario, scouting, 1200)
+        ? analyze(
+            active,
+            feed.games,
+            Date.now(),
+            scenario,
+            scouting ? { ...scouting, selected: players, logs } : undefined,
+            1200,
+          )
         : undefined,
-    [active, feed.games, scenario, scouting],
+    [active, feed.games, scenario, scouting, players, logs],
   );
   function details(g: Game) {
     const snapshot = !index.has(g.id);
@@ -117,6 +172,11 @@ export function useCourts(
     const prediction = analysis?.wins.length ? analysis : undefined;
     return {
       ...fallback,
+      players,
+      choices,
+      selecting: players.some((id) => id && !logs[id]),
+      choose: (i: number, id: string) =>
+        setPlayers((prev) => prev.map((v, j) => (i === j ? id : v))),
       analysis:
         analysis && news?.game === active && news?.items?.length
           ? { ...analysis, warnings: [...news.items, ...analysis.warnings] }
@@ -150,7 +210,11 @@ export function useCourts(
         ? library.picks[g.id].winner
         : undefined,
       snapshot,
-      canPick: !snapshot && !feed.loading && upcoming(g, now),
+      canPick:
+        !players.some((id) => id && !logs[id]) &&
+        !snapshot &&
+        !feed.loading &&
+        upcoming(g, now),
       winner: library.picks[g.id]?.winner,
       pick: (name: string) => save(pickWinner(library, g, name)),
     };
@@ -166,6 +230,8 @@ export function useCourts(
     search,
     open,
     expand: (id: string) => {
+      setPlayers(["", ""]);
+      updateLogs({});
       changeLines({});
       simulate(0);
       changeSection(0);

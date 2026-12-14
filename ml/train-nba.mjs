@@ -1,11 +1,23 @@
 // Fit a standardized ridge regression on prior regular-season games only.
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import data from "../packages/model/court-data.json" with { type: "json" };
 import { features } from "../packages/model/nbaFit.ts";
-import { history } from "../packages/model/courtSources.ts";
+import { join } from "node:path";
+const archive = JSON.parse(
+  readFileSync(
+    join(process.env.COURT_CACHE || ".court-cache", "nba-history.json"),
+    "utf8",
+  ),
+);
+const teams = new Map();
+function read([id, points, ast, reb, three, attempts, made, shots, ft]) {
+  return { id, points, box: { ast, reb, three, attempts, made, shots, ft } };
+}
 const examples = [];
 const cutoff = data.year + "-10-01";
-for (const [id, [at, a, b]] of Object.entries(data.NBA.games)) {
+for (const [id, [at, a, b]] of Object.entries(archive).sort(
+  (a, b) => Date.parse(a[1][0]) - Date.parse(b[1][0]),
+)) {
   if (at >= cutoff) continue;
   const game = {
     id: "NBA:" + id,
@@ -13,7 +25,16 @@ for (const [id, [at, a, b]] of Object.entries(data.NBA.games)) {
     sides: [a, b].map(([id]) => ({ id })),
     tour: "NBA",
   };
-  const rows = history(game, [], Date.parse(at));
+  const sides = [read(a), read(b)];
+  const rows = sides.map((side, i) => {
+    const prior = (teams.get(side.id) ?? [])
+      .filter((r) => Date.parse(at) - Date.parse(r.game.at) < 100 * 86400000)
+      .slice(0, 15);
+    const opp = sides[1 - i];
+    side.winner = side.points > opp.points;
+    teams.set(side.id, [{ game, side, opp }, ...prior]);
+    return prior;
+  });
   if (rows.some((r) => r.length < 4)) continue;
   for (let i = 0; i < 2; i++)
     examples.push([features(game, rows, i), i ? b[1] : a[1]]);

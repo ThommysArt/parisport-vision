@@ -1,3 +1,5 @@
+import { MatchReport } from "./match-report";
+import { PlayerChoice } from "./player-choice";
 import { Fragment, useState } from "react";
 import { Reveal } from "./motion";
 import { Image, ScrollView, TextInput, View } from "react-native";
@@ -321,197 +323,229 @@ export function Courts({
                     choose={d.changeSection}
                   />
                 )}
-                {(!a || d.section === 0 || d.section === 3) && (
-                  <>
-                    {a && d.section === 3 && (
-                      <ScrollView
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        contentContainerStyle={{ gap: 6 }}
-                      >
-                        {d.options.map((o, i) => (
-                          <Tap
-                            key={o}
-                            selected={d.scenario === i}
-                            style={{
-                              padding: 12,
-                              borderRadius: 18,
-                              backgroundColor: d.scenario === i ? mint : bg,
-                            }}
-                            onPress={() => d.simulate(i)}
-                          >
-                            <T size={12} color={d.scenario === i ? bg : white}>
-                              {o}
-                            </T>
-                          </Tap>
-                        ))}
-                      </ScrollView>
-                    )}
-                    {a && d.scenario > 0 && (
-                      <T color={mint}>Scenario · {d.options[d.scenario]}</T>
-                    )}
-                    {d.percent && (
-                      <>
-                        <View style={s.between}>
-                          {d.percent.map((v, i) => (
-                            <View
-                              key={i}
+                {a &&
+                  nba &&
+                  d.section !== 1 &&
+                  d.choices.map((pool, i) =>
+                    pool.length ? (
+                      <PlayerChoice
+                        key={i}
+                        team={g.sides[i].name}
+                        value={d.players[i]}
+                        select={(id) => d.choose(i, id)}
+                        items={[
+                          { value: "", label: "Auto · lead scorer" },
+                          ...pool.map((x) => ({
+                            value: x.id,
+                            label: x.name + (x.status ? " · " + x.status : ""),
+                          })),
+                        ]}
+                      />
+                    ) : null,
+                  )}
+                {d.selecting && <Note>Checking player game logs…</Note>}
+                {g.state === "final" && <MatchReport key={g.id} game={g} />}
+                {g.state !== "final" &&
+                  (!a || d.section === 0 || d.section === 3) && (
+                    <>
+                      {a && d.section === 3 && (
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          contentContainerStyle={{ gap: 6 }}
+                        >
+                          {d.options.map((o, i) => (
+                            <Tap
+                              key={o}
+                              selected={d.scenario === i}
                               style={{
-                                flex: 1,
-                                alignItems: i ? "flex-end" : "flex-start",
+                                padding: 12,
+                                borderRadius: 18,
+                                backgroundColor: d.scenario === i ? mint : bg,
                               }}
+                              onPress={() => d.simulate(i)}
                             >
-                              <Display color={mint} size={26}>
-                                {v}%
-                              </Display>
-                              <T size={12}>{g.sides[i].name}</T>
+                              <T
+                                size={12}
+                                color={d.scenario === i ? bg : white}
+                              >
+                                {o}
+                              </T>
+                            </Tap>
+                          ))}
+                        </ScrollView>
+                      )}
+                      {a && d.scenario > 0 && (
+                        <T color={mint}>Scenario · {d.options[d.scenario]}</T>
+                      )}
+                      {d.percent && (
+                        <>
+                          <View style={s.between}>
+                            {d.percent.map((v, i) => (
+                              <View
+                                key={i}
+                                style={{
+                                  flex: 1,
+                                  alignItems: i ? "flex-end" : "flex-start",
+                                }}
+                              >
+                                <Display color={mint} size={26}>
+                                  {v}%
+                                </Display>
+                                <T size={12}>{g.sides[i].name}</T>
+                              </View>
+                            ))}
+                          </View>
+                          <View
+                            style={{
+                              height: 7,
+                              backgroundColor: other,
+                              borderRadius: 5,
+                              overflow: "hidden",
+                            }}
+                          >
+                            <View
+                              style={{
+                                backgroundColor: mint,
+                                width: (d.percent[0] + "%") as `${number}%`,
+                                height: 7,
+                              }}
+                            />
+                          </View>
+                        </>
+                      )}
+                      {a?.score && (
+                        <View style={s.between}>
+                          <Display size={20}>
+                            {nba ? "Median score" : "Most likely sets"}
+                          </Display>
+                          <Display size={24}>{a.score}</Display>
+                        </View>
+                      )}
+                      {!!a?.flow.length && (
+                        <View style={{ gap: 6 }}>
+                          <T size={12} color={muted}>
+                            {nba
+                              ? "Lead after quarter · grey = tied"
+                              : "Set winner · grey = not played"}
+                          </T>
+                          {a.flow.map((f) => (
+                            <View key={f.label} style={s.row}>
+                              <T size={11} style={{ width: 22 }}>
+                                {f.label}
+                              </T>
+                              <T size={11} color={mint} style={{ width: 33 }}>
+                                {Math.round(f.left * 100)}%
+                              </T>
+                              <View
+                                style={{
+                                  flex: 1,
+                                  borderRadius: 5,
+                                  overflow: "hidden",
+                                  height: 8,
+                                  flexDirection: "row",
+                                  backgroundColor: line,
+                                  justifyContent: "space-between",
+                                }}
+                              >
+                                <View
+                                  style={{
+                                    backgroundColor: mint,
+                                    flex: f.left,
+                                  }}
+                                />
+                                <View
+                                  style={{
+                                    flex: Math.max(0, 1 - f.left - f.right),
+                                  }}
+                                />
+                                <View
+                                  style={{
+                                    backgroundColor: other,
+                                    flex: f.right,
+                                  }}
+                                />
+                              </View>
+                              <T
+                                size={11}
+                                color={other}
+                                style={{ width: 33, textAlign: "right" }}
+                              >
+                                {Math.round(f.right * 100)}%
+                              </T>
                             </View>
                           ))}
                         </View>
-                        <View
-                          style={{
-                            height: 7,
-                            backgroundColor: other,
-                            borderRadius: 5,
-                            overflow: "hidden",
-                          }}
-                        >
-                          <View
-                            style={{
-                              backgroundColor: mint,
-                              width: (d.percent[0] + "%") as `${number}%`,
-                              height: 7,
-                            }}
-                          />
-                        </View>
-                      </>
-                    )}
-                    {a?.score && (
-                      <View style={s.between}>
-                        <Display size={20}>
-                          {nba ? "Median score" : "Most likely sets"}
-                        </Display>
-                        <Display size={24}>{a.score}</Display>
-                      </View>
-                    )}
-                    {!!a?.flow.length && (
-                      <View style={{ gap: 6 }}>
-                        <T size={12} color={muted}>
-                          {nba
-                            ? "Lead after quarter · grey = tied"
-                            : "Set winner · grey = not played"}
-                        </T>
-                        {a.flow.map((f) => (
-                          <View key={f.label} style={s.row}>
-                            <T size={11} style={{ width: 22 }}>
-                              {f.label}
-                            </T>
-                            <T size={11} color={mint} style={{ width: 33 }}>
-                              {Math.round(f.left * 100)}%
-                            </T>
-                            <View
-                              style={{
-                                flex: 1,
-                                borderRadius: 5,
-                                overflow: "hidden",
-                                height: 8,
-                                flexDirection: "row",
-                                backgroundColor: line,
-                                justifyContent: "space-between",
-                              }}
-                            >
-                              <View
-                                style={{ backgroundColor: mint, flex: f.left }}
-                              />
-                              <View
-                                style={{
-                                  flex: Math.max(0, 1 - f.left - f.right),
-                                }}
-                              />
-                              <View
-                                style={{
-                                  backgroundColor: other,
-                                  flex: f.right,
-                                }}
-                              />
-                            </View>
-                            <T
-                              size={11}
-                              color={other}
-                              style={{ width: 33, textAlign: "right" }}
-                            >
-                              {Math.round(f.right * 100)}%
-                            </T>
-                          </View>
-                        ))}
-                      </View>
-                    )}
-                    {!!a?.ranges.length && (
-                      <View>
-                        {[
-                          { label: "Projection", band: ["Low", "Mid", "High"] },
-                          ...a.ranges,
-                        ].map((r) => (
-                          <View key={r.label} style={row}>
-                            <T size={12} style={{ flex: 1 }}>
-                              {r.label}
-                            </T>
-                            {r.band.map((v, i) => (
-                              <T
-                                key={i}
-                                size={13}
-                                color={i === 1 ? mint : white}
-                                style={{ width: 38, textAlign: "right" }}
-                              >
-                                {v}
+                      )}
+                      {!!a?.ranges.length && (
+                        <View>
+                          {[
+                            {
+                              label: "Projection",
+                              band: ["Low", "Mid", "High"],
+                            },
+                            ...a.ranges,
+                          ].map((r) => (
+                            <View key={r.label} style={row}>
+                              <T size={12} style={{ flex: 1 }}>
+                                {r.label}
                               </T>
-                            ))}
-                          </View>
-                        ))}
-                      </View>
-                    )}
-                    {!d.snapshot && <Note>{d.explanation}</Note>}
-                    {a?.context.map((t) => (
-                      <Note key={t}>{t}</Note>
-                    ))}
-                    {d.loadingPlayers && (
-                      <Note>Checking rotations and availability…</Note>
-                    )}
-                    {a?.warnings.map((t) => (
-                      <T key={t} color={amber} size={12}>
-                        {t}
-                      </T>
-                    ))}
-                    {!a?.wins.length &&
-                      g.sides.map((p, i) => (
-                        <Note key={p.id}>
-                          {p.name} · {d.stats[i].notes}
-                        </Note>
+                              {r.band.map((v, i) => (
+                                <T
+                                  key={i}
+                                  size={13}
+                                  color={i === 1 ? mint : white}
+                                  style={{ width: 38, textAlign: "right" }}
+                                >
+                                  {v}
+                                </T>
+                              ))}
+                            </View>
+                          ))}
+                        </View>
+                      )}
+                      {!d.snapshot && <Note>{d.explanation}</Note>}
+                      {a?.context.map((t) => (
+                        <Note key={t}>{t}</Note>
                       ))}
-                    {d.canPick && !d.scenario && (
-                      <View style={s.row}>
-                        {g.sides.map((p) => (
-                          <Tap
-                            key={p.id}
-                            style={{
-                              padding: 10,
-                              flex: 1,
-                              borderRadius: 14,
-                              backgroundColor: bg,
-                            }}
-                            onPress={() => d.pick(p.name)}
-                          >
-                            <T color={mint} size={13}>
-                              {d.winner === p.name
-                                ? "Remove from slip"
-                                : "Pin winner · " + p.name}
-                            </T>
-                          </Tap>
+                      {d.loadingPlayers && (
+                        <Note>Checking rotations and availability…</Note>
+                      )}
+                      {a?.warnings.map((t) => (
+                        <T key={t} color={amber} size={12}>
+                          {t}
+                        </T>
+                      ))}
+                      {!a?.wins.length &&
+                        g.sides.map((p, i) => (
+                          <Note key={p.id}>
+                            {p.name} · {d.stats[i].notes}
+                          </Note>
                         ))}
-                      </View>
-                    )}
-                  </>
-                )}
+                      {d.canPick && !d.scenario && (
+                        <View style={s.row}>
+                          {g.sides.map((p) => (
+                            <Tap
+                              key={p.id}
+                              style={{
+                                padding: 10,
+                                flex: 1,
+                                borderRadius: 14,
+                                backgroundColor: bg,
+                              }}
+                              onPress={() => d.pick(p.name)}
+                            >
+                              <T color={mint} size={13}>
+                                {d.winner === p.name
+                                  ? "Remove from slip"
+                                  : "Pin winner · " + p.name}
+                              </T>
+                            </Tap>
+                          ))}
+                        </View>
+                      )}
+                    </>
+                  )}
                 {a && (d.section === 1 || d.section === 3) && (
                   <>
                     <View>

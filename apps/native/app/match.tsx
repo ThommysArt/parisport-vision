@@ -1,3 +1,5 @@
+import { MatchReport } from "../match-report";
+import { PlayerChoice } from "../player-choice";
 import { DAY } from "@vision/model/fit";
 import { useTheme } from "../theme";
 import { eventChoices } from "@vision/model/slip";
@@ -93,6 +95,7 @@ export default function Match() {
       void refreshScouting(params.id);
     }
   }, [params.id]);
+  const [selectedPlayers, choose] = useState<Record<string, string>>({});
   const [tab, select] = useState(0);
   const [total, setTotal] = useState(2),
     [handicap, setHandicap] = useState(1);
@@ -189,8 +192,15 @@ export default function Match() {
           { maxWidth: 640, width: "100%", alignSelf: "center" },
         ]}
       >
-        <Back title="Match forecast" onPress={back} />
-        <Hero match={f} m={m} />
+        <Back
+          title={game?.score ? "Match report" : "Match forecast"}
+          onPress={back}
+        />
+        {game?.score ? (
+          <MatchReport key={game.id} game={game} />
+        ) : (
+          <Hero match={f} m={m} />
+        )}
         <Note>
           {Date.parse(f.at) <= Date.now()
             ? "Past kickoff · These estimates use current ratings and are not live odds. "
@@ -206,12 +216,14 @@ export default function Match() {
         {tab === 0 && (
           <>
             <Review report={report} />
-            <Attack
-              fatigue={report.fatigue}
-              id={params.id}
-              match={f}
-              rates={[m.home, m.away]}
-            />
+            {!game?.score && (
+              <Attack
+                fatigue={report.fatigue}
+                id={params.id}
+                match={f}
+                rates={[m.home, m.away]}
+              />
+            )}
           </>
         )}
         {tab === 1 && <Teams report={report} match={f} />}
@@ -275,24 +287,38 @@ export default function Match() {
             </View>
             {sides
               .filter((s) => s.candidates.length)
-              .map(({ team, candidates }, i) => (
-                <View key={team} style={s.box}>
-                  <T size={19} w={8}>
-                    Anytime scorer · {team}
-                  </T>
-                  {candidates.map((p) =>
-                    option(
-                      p.name,
-                      scorer(p, team === home ? m.home : m.away),
-                      team + " · " + p.name + " to score",
-                    ),
-                  )}
-                  <Note>
-                    Experimental estimates assume the player appears. Playing
-                    time is uncertain.
-                  </Note>
-                </View>
-              ))}
+              .map(({ team, candidates }) => {
+                const player =
+                  candidates.find((p) => p.name === selectedPlayers[team]) ??
+                  candidates[0];
+                return (
+                  <View key={team} style={s.box}>
+                    <T size={18}>Anytime scorer</T>
+                    <PlayerChoice
+                      team={team}
+                      items={candidates.map((p) => ({
+                        value: p.name,
+                        label: p.name + (p.bench ? " · outside XI" : ""),
+                      }))}
+                      value={player.name}
+                      select={(name) =>
+                        choose((prev) => ({ ...prev, [team]: name }))
+                      }
+                    />
+                    {option(
+                      player.name,
+                      scorer(player, team === home ? m.home : m.away),
+                      team + " · " + player.name + " to score",
+                    )}
+                    <Note>
+                      {player.goals} goals · {player.apps} appearances ·{" "}
+                      {player.bench
+                        ? "Outside starting XI. Estimate only if playing."
+                        : "Conditional on playing."}
+                    </Note>
+                  </View>
+                );
+              })}
             <View style={s.box}>
               <T size={19} w={8}>
                 2UP · Early payout

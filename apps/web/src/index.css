@@ -2687,3 +2687,95 @@ body .about-grid .about-card {
 .court-flow .course span:last-child {
   background: var(--blue);
 }
+.game-report {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--panel);
+}
+.court-detail .game-report {
+  border: 0;
+  padding: 0;
+}
+.report-score {
+  display: grid;
+  grid-template-columns: 1fr minmax(20%, auto) 1fr;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.report-score strong:first-child,
+.report-event strong {
+  color: var(--mint);
+}
+.report-score strong:last-child {
+  color: var(--blue);
+}
+.report-score h2 {
+  font-size: clamp(18px, 4vw, 27px);
+  max-width: 180px;
+}
+.report-chart {
+  display: flex;
+  gap: 3px;
+  margin: 6px 0;
+}
+.report-chart > div {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+.report-chart > div > div {
+  display: flex;
+  height: 35px;
+  background: var(--panel-2);
+}
+.report-chart > div > div:first-child {
+  align-items: end;
+  border-bottom: 1px solid var(--bg);
+}
+.report-chart span {
+  width: 100%;
+  border-radius: 3px;
+  background: var(--mint);
+}
+.report-chart > div > div:nth-child(2) span {
+  background: var(--blue);
+}
+.report-chart small {
+  font-size: 9px;
+  color: var(--muted);
+}
+.report-event,
+[data-slot="button"].report-player {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  white-space: normal;
+  height: auto;
+  width: 100%;
+  border-bottom: 1px solid var(--line);
+  gap: 7px;
+  text-align: left;
+  align-items: center;
+  padding: 8px 0;
+  font-size: 12px;
+}
+.report-event {
+  grid-template-columns: 58px 1fr;
+}
+.report-player strong {
+  text-align: right;
+  font-size: 11px;
+}
+.report-player small {
+  display: block;
+  color: var(--muted);
+  grid-column: 1/-1;
+}
+.game-report .segmented {
+  width: 100%;
+}

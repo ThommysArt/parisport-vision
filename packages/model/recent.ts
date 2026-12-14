@@ -1,11 +1,12 @@
-import type { EventGame } from "./feeds.ts";
+import { feedJson } from "./feedCache.ts";
+import { api, type Context, type EventGame } from "./feeds.ts";
 import type { Profile, Athlete } from "./review.ts";
 import { DAY } from "./fit.ts";
 
 export type TeamUpdate = {
   at: string;
   formation: string;
-  players: [string, string, number, number, number, number][];
+  players: [string, string, number, number, number, number, boolean?][];
   stats: (number | null)[];
 };
 export type Recent = Record<string, TeamUpdate[]>;
@@ -25,7 +26,7 @@ const source = [
   "saves",
   "totalLongBalls",
 ];
-// Use a complete XI only. Do not retain raw provider responses on the device.
+// Require a confirmed XI. Older stored rows without a starter flag contain starters only.
 export function completedSheets(
   data: any,
   g: EventGame,
@@ -51,21 +52,40 @@ export function completedSheets(
       !starters.every((x: any) => x.athlete?.displayName)
     )
       continue;
-    const players: TeamUpdate["players"] = starters.map((p: any) => {
+    const appeared = t.roster.filter(
+      (p: any) =>
+        p.athlete?.displayName &&
+        (p.starter ||
+          p.stats?.some(
+            (stat: any) =>
+              ["appearances", "subIns"].includes(stat.name) && stat.value > 0,
+          )),
+    );
+    const players: TeamUpdate["players"] = appeared.map((p: any) => {
       const stat = (k: string) =>
         Number(p.stats?.find((x: any) => x.name === k)?.value) || 0;
-      const sub = data.keyEvents?.find(
-        (e: any) =>
-          e.type?.type === "substitution" &&
-          e.participants?.some((q: any) => q.athlete?.id === p.athlete.id),
-      );
+      const changes = (data.keyEvents ?? [])
+        .filter(
+          (e: any) =>
+            p.athlete.id &&
+            ["substitution", "second-yellow-card", "red-card"].includes(
+              e.type?.type,
+            ) &&
+            e.participants?.some((q: any) => q.athlete?.id === p.athlete.id),
+        )
+        .map((e: any) => Math.min(90, Math.round(e.clock?.value / 60)))
+        .filter(Number.isFinite)
+        .sort((a: number, b: number) => a - b);
+      const start = p.starter ? 0 : (changes.shift() ?? 90);
+      const end = changes.shift() ?? 90;
       return [
         p.athlete.displayName,
         p.position?.abbreviation || "—",
-        Math.min(90, Math.round((sub?.clock?.value ?? 5400) / 60)),
+        Math.max(0, end - start),
         stat("totalGoals"),
         stat("goalAssists"),
         stat("totalShots"),
+        !!p.starter,
       ];
     });
     sheets[team] = {
@@ -95,7 +115,11 @@ export function recentProfile(
     if (i > 0)
       rotations.push(
         sheet.players.filter(
-          ([name]) => !valid[i - 1].players.some(([n]) => n === name),
+          ([name, , , , , , started = true]) =>
+            started &&
+            !valid[i - 1].players.some(
+              ([n, , , , , , priorStart = true]) => n === name && priorStart,
+            ),
         ).length,
       );
     for (const [
@@ -105,6 +129,7 @@ export function recentProfile(
       goals,
       assists,
       shots,
+      started = true,
     ] of sheet.players) {
       const p = pool.get(name) ?? {
         name,
@@ -126,9 +151,9 @@ export function recentProfile(
       p.assists += assists;
       p.shots += shots;
       p.games++;
-      p.starts++;
+      if (started) p.starts++;
       p.last = sheet.at.slice(0, 10);
-      p.chance += 0.8 ** (valid.length - i - 1);
+      if (started) p.chance += 0.8 ** (valid.length - i - 1);
       if (at - Date.parse(sheet.at) < 14 * DAY) p.load += minutes;
       pool.set(name, p);
     }
@@ -160,4 +185,64 @@ export function recentProfile(
       )),
   );
   return profile;
+}
+
+export async function collectSheets(
+  context: Context,
+  match: EventGame,
+  asOf: string,
+  now: number,
+) {
+  const queue = context.games
+    .filter(
+      (g) =>
+        g.score &&
+        g.at.slice(0, 10) >= asOf &&
+        Date.parse(g.at) < now &&
+        [match.home, match.away].some(
+          (team) =>
+            [g.home, g.away].includes(team) &&
+            !context.updates?.[team]?.some((s) => s.at === g.at),
+        ),
+    )
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .slice(0, 6);
+  const fresh: Recent = {};
+  await Promise.all(
+    Array.from({ length: 2 }, async () => {
+      while (queue.length) {
+        const g = queue.shift()!;
+        try {
+          const sheets = completedSheets(
+            await feedJson(api + "summary?event=" + encodeURIComponent(g.id)),
+            g,
+          );
+          for (const [team, sheet] of Object.entries(sheets))
+            (fresh[team] ??= []).push(sheet);
+        } catch {
+          /* Partial results still improve the team profile. */
+        }
+      }
+    }),
+  );
+  return fresh;
+}
+export function mergeSheets(
+  previous: Recent | undefined,
+  fresh: Recent,
+  now: number,
+) {
+  const merged = { ...previous };
+  for (const [team, rows] of Object.entries(fresh)) {
+    const byTime = new Map(
+      [...(merged[team] ?? []), ...rows].map((s) => [s.at, s]),
+    );
+    merged[team] = [...byTime.values()]
+      .sort((a, b) => a.at.localeCompare(b.at))
+      .slice(-8);
+  }
+  for (const team in merged)
+    if (now - Date.parse(merged[team].at(-1)?.at ?? "") > 42 * DAY)
+      delete merged[team];
+  return merged;
 }

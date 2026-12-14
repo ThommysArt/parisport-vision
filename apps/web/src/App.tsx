@@ -33,6 +33,7 @@ import {
   filteredGames,
   slipModel,
   scheduleDays,
+  resultDays,
   toggleFavorite,
   selectGame,
   setMode,
@@ -148,7 +149,9 @@ function GameCard({
             <small>{dayLabel(game.at)}</small>
           </span>
           <span>
-            {p ? (
+            {game.score ? (
+              "Match report"
+            ) : p ? (
               <>
                 1 · X · 2<small>{p.map((x) => pct(x)).join(" ")}</small>
               </>
@@ -178,12 +181,13 @@ function Matches() {
     }
   }, [selectedGame?.id, state.selected]);
   if (!data) return null;
-  const days = scheduleDays();
+  const days = state.mode === "results" ? resultDays() : scheduleDays();
   const leagues = Object.entries(data.leagues).sort((a, b) =>
     a[1].name.localeCompare(b[1].name),
   );
   const modes: [Mode, string][] = [
     ["games", "Games"],
+    ["results", "Results"],
     ["leagues", "Leagues"],
     ["warnings", "Warnings"],
     ["shortlist", "Shortlist"],
@@ -242,7 +246,7 @@ function Matches() {
                       {shortDay(d)}
                     </SelectItem>
                   ))}
-                  <SelectItem value="all">All 21 days</SelectItem>
+                  <SelectItem value="all">All {days.length} days</SelectItem>
                 </Select>
               </Field>
               <Field label="Competition">
@@ -316,15 +320,17 @@ function Matches() {
               })
             ) : (
               <div className="empty">
-                {state.mode === "saved"
-                  ? "No saved matches in the schedule. Tap the star beside a match to follow it here."
-                  : state.mode === "warnings"
-                    ? "No active warnings in this view."
-                    : state.mode === "shortlist"
-                      ? "No shortlisted fixtures. The form favorite’s estimated risk of failing to win is below 40%."
-                      : state.query
-                        ? "No results. Try another team or league."
-                        : "No scheduled matches. Choose a different day or browse the three-week schedule."}
+                {state.mode === "results"
+                  ? "No completed matches for this selection. Try another date or refresh results."
+                  : state.mode === "saved"
+                    ? "No saved matches in the schedule. Tap the star beside a match to follow it here."
+                    : state.mode === "warnings"
+                      ? "No active warnings in this view."
+                      : state.mode === "shortlist"
+                        ? "No shortlisted fixtures. The form favorite’s estimated risk of failing to win is below 40%."
+                        : state.query
+                          ? "No results. Try another team or league."
+                          : "No scheduled matches. Choose a different day or browse the three-week schedule."}
               </div>
             )}
           </div>

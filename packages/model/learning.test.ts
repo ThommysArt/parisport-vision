@@ -249,3 +249,31 @@ test("Prospective comparison freezes both forecasts and never adds finished game
     0,
   );
 });
+test("Football keeps all eligible scorer choices and flags players outside the starting XI", () => {
+  const fixture = {
+    league: "SP1",
+    home: "Real Madrid",
+    away: "Barcelona",
+    at: data.asOf + "T16:00Z",
+    lineups: [["Player 6"], []],
+  };
+  const squad = Array.from({ length: 14 }, (_, i) => ({
+    name: "Player " + i,
+    share: 0.05,
+    goals: 2,
+    apps: 5,
+  }));
+  const r = adjusted(
+    data.leagues.SP1,
+    fixture,
+    { ...context, squads: {}, games: [] },
+    { "Real Madrid": squad },
+    [{ team: fixture.home, name: "Player 3", reason: "Out", defender: false }],
+    cut * DAY,
+  );
+  const p = r.sides[0].candidates;
+  assert.equal(p.length, 13);
+  assert.equal(p[0].name, "Player 6");
+  assert.ok(!p[0].bench && p.slice(1).every((x) => x.bench));
+  assert.ok(!p.some((x) => x.name === "Player 3"));
+});

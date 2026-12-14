@@ -150,3 +150,63 @@ for (const tour of ["ATP", "WTA"] as const)
       assert.equal(analyze(g, [], now).lines.length, 0);
     },
   );
+test("Selecting a reserve changes player lines without moving team probabilities", () => {
+  const g = game("NBA");
+  const p = {
+    name: "Bench guard",
+    id: "42",
+    pts: 15,
+    ast: 5,
+    reb: 4,
+    three: 2,
+    minutes: 23,
+  };
+  const report = {
+    rosters: [[], []],
+    sample: [0, 0],
+    injuries: [[], []],
+    logs: { "42": [p, p, p] },
+  };
+  const baseline = analyze(g, [], now, 0, report, 400);
+  const chosen = analyze(
+    g,
+    [],
+    now,
+    0,
+    { ...report, selected: ["42", ""] },
+    400,
+  );
+  assert.deepEqual(chosen.wins, baseline.wins);
+  assert.ok(chosen.ranges.some((x) => x.label === "Bench guard pts"));
+  assert.ok(!baseline.ranges.some((x) => x.label === "Bench guard pts"));
+  const absent = analyze(
+    g,
+    [],
+    now,
+    0,
+    {
+      ...report,
+      selected: ["42", ""],
+      injuries: [[{ ...p, status: "Out", date: asOf }], []],
+    },
+    400,
+  );
+  assert.ok(!absent.ranges.some((x) => x.label === "Bench guard pts"));
+});
+test("Age, height and observed career are reported for known tour players", () => {
+  for (const tour of ["ATP", "WTA"] as const) {
+    const a = analyze(game(tour), [], now, 0, undefined, 100);
+    for (const label of [
+      "Age at match",
+      "Height",
+      "Years observed",
+      "Matches since 2016",
+    ]) {
+      const values = a.metrics.find((m) => m.label === label)?.values;
+      assert.ok(
+        values?.some((v) => v !== "—"),
+        tour + " " + label,
+      );
+    }
+  }
+});

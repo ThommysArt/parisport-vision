@@ -8,7 +8,7 @@ import {
   type Player,
 } from "./index.ts";
 import type { Context, Play } from "./feeds.ts";
-import { review } from "./review.ts";
+import { review, type Pack, type Profile } from "./review.ts";
 import { DAY } from "./fit.ts";
 
 export type Absence = {
@@ -36,6 +36,37 @@ export const sameName = (a: string, b: string) =>
   normalize(a) === normalize(b) ||
   normalize(a).endsWith(" " + normalize(b)) ||
   normalize(b).endsWith(" " + normalize(a));
+
+export function scoringPool(profile: Profile): Player[] {
+  return profile.roster
+    .filter((p) => p.games > 0)
+    .map((p) => {
+      const fallback =
+        p.position === "G"
+          ? 0.001
+          : /^(D|CB|LB|RB|CD)/.test(p.position)
+            ? 0.035
+            : 0.1;
+      const prior = p.career?.[3]
+        ? Math.min(0.7, (90 * p.career[1]) / Math.max(900, p.career[3]))
+        : fallback;
+      return {
+        name: p.name,
+        apps: p.games,
+        goals: p.goals,
+        share: Math.min(0.65, (p.goals + prior * 8) / (p.games + 8) / 1.4),
+      };
+    })
+    .sort((a, b) => b.share - a.share);
+}
+export function playerPool(pack: Pack, fallback: Record<string, Player[]>) {
+  const players = { ...fallback };
+  for (const [team, profile] of Object.entries(pack.teams)) {
+    const pool = scoringPool(profile);
+    if (pool.length) players[team] = pool;
+  }
+  return players;
+}
 
 export function adjusted(
   model: League,
@@ -253,15 +284,25 @@ export function adjusted(
         });
       }
     }
-    const candidates = (players[team] || [])
-      .filter(
-        (p) =>
-          !isOut(p.name) && (!sheet || sheet.some((n) => sameName(n, p.name))),
-      )
+    // Build the market from the entire observed roster, including substitutes.
+    const pool = profile?.roster.length
+      ? scoringPool(profile)
+      : [...(players[team] ?? [])];
+    // A short run of starting XIs should never hide observed substitutes.
+    for (const source of [local, prior]) {
+      if (!source || source === profile) continue;
+      for (const player of scoringPool(source))
+        if (!pool.some((p) => normalize(p.name) === normalize(player.name)))
+          pool.push(player);
+    }
+    const candidates = pool
+      .filter((p) => !isOut(p.name))
       .map((p) => ({
         ...p,
+        bench: !!sheet && !sheet.some((n) => sameName(n, p.name)),
         share: p.share * (1 + Math.min(0.22, (scorers[p.name] || 0) * 0.05)),
-      }));
+      }))
+      .sort((a, b) => Number(a.bench) - Number(b.bench) || b.share - a.share);
     return {
       team,
       profile,

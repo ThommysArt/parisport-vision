@@ -1,3 +1,4 @@
+import { feedJson } from "./feedCache.ts";
 import data from "./court-data.json" with { type: "json" };
 import { request, type Game, type Side } from "./courts.ts";
 
@@ -87,7 +88,7 @@ export function history(g: Game, feed: Game[], now: number) {
   );
 }
 type Row = ReturnType<typeof history>[number][number];
-type Player = {
+export type Player = {
   name: string;
   id: string;
   pts: number;
@@ -97,7 +98,11 @@ type Player = {
   minutes: number;
 };
 type Injury = { id: string; name: string; status: string; date: string };
+export type Choice = { id: string; name: string; status?: string };
 export type Report = {
+  squad?: Choice[][];
+  selected?: (string | undefined)[];
+  logs?: Record<string, Player[]>;
   rosters: Player[][][];
   injuries: (Injury[] | undefined)[];
   sample: number[];
@@ -156,6 +161,22 @@ export async function scout(
   rows: Row[][],
   signal: AbortSignal,
 ): Promise<Report> {
+  const squad = Promise.all(
+    g.sides.map(async (s) => {
+      try {
+        const data: { athletes: { id: string; displayName: string }[] } =
+          await request(
+            "basketball/nba/teams/" + encodeURIComponent(s.id) + "/roster",
+            signal,
+          );
+        return data.athletes
+          .filter((p) => p.id && p.displayName)
+          .map((p) => ({ id: p.id, name: p.displayName }));
+      } catch {
+        return [];
+      }
+    }),
+  );
   const injuries = request("basketball/nba/injuries", signal)
     .then((d: InjuryFeed) =>
       g.sides.map((s) => {
@@ -201,6 +222,7 @@ export async function scout(
   );
   return {
     rosters,
+    squad: await squad,
     injuries: await injuries,
     sample: rosters.map((r) => r.length),
   };
@@ -239,4 +261,57 @@ export async function healthNews(g: Game, signal: AbortSignal) {
   } catch {
     return undefined;
   }
+}
+export function rotation(report: Report, i: number) {
+  const pool = new Map<string, Choice>();
+  const current = report.squad?.[i];
+  for (const p of current?.length ? current : report.rosters[i].flat()) {
+    const status = report.injuries[i]?.find((x) => x.id === p.id)?.status;
+    pool.set(p.id, { id: p.id, name: p.name, status });
+  }
+  return [...pool.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+type Logs = {
+  names: string[];
+  events: Record<string, { gameDate: string }>;
+  seasonTypes: {
+    categories: { events?: { eventId: string; stats: string[] }[] }[];
+  }[];
+};
+export async function playerLog(p: Choice, g: Game, signal: AbortSignal) {
+  const data: Logs = await feedJson(
+    "https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/" +
+      encodeURIComponent(p.id) +
+      "/gamelog",
+    signal,
+  );
+  const seen = new Set<string>();
+  return data.seasonTypes
+    .flatMap((s) => s.categories.flatMap((c) => c.events ?? []))
+    .flatMap((e) => {
+      const at = Date.parse(data.events[e.eventId]?.gameDate);
+      if (
+        !Number.isFinite(at) ||
+        at >= Math.min(Date.now(), Date.parse(g.at)) ||
+        seen.has(e.eventId)
+      )
+        return [];
+      seen.add(e.eventId);
+      const get = (k: string) => parseInt(e.stats[data.names.indexOf(k)], 10);
+      const line = {
+        id: p.id,
+        name: p.name,
+        minutes: get("minutes"),
+        pts: get("points"),
+        ast: get("assists"),
+        reb: get("totalRebounds"),
+        three: get("threePointFieldGoalsMade-threePointFieldGoalsAttempted"),
+      };
+      return line.minutes > 0 &&
+        [line.pts, line.ast, line.reb, line.three].every(Number.isFinite)
+        ? [{ at, line }]
+        : [];
+    })
+    .sort((a, b) => b.at - a.at)
+    .map((x) => x.line);
 }

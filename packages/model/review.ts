@@ -150,23 +150,6 @@ export function review(
       other = profiles[1 - i],
       f = expert?.teams[i];
     const label = s.team + " · ";
-    if (p && p !== pack?.teams[s.team] && p.matches >= 3) {
-      s.candidates = p.roster
-        .filter(
-          (x) =>
-            x.goals > 0 &&
-            !s.out.includes(x.name) &&
-            (!confirmed || confirmed[i].includes(x.name)),
-        )
-        .map((x) => ({
-          name: x.name,
-          goals: x.goals,
-          apps: x.games,
-          share: (x.goals + 1) / (x.games + 10) / 1.4,
-        }))
-        .sort((a, b) => b.share - a.share)
-        .slice(0, 5);
-    }
     const starters = lineup(
       (p?.roster ?? []).filter((x) => !s.out.includes(x.name)),
       confirmed?.[i],
