@@ -4,9 +4,9 @@ import { DAY } from "@vision/model/fit";
 import { useTheme } from "../theme";
 import { eventChoices } from "@vision/model/slip";
 import { Review, Teams, Lab, Segments } from "../intelligence";
-import { useTween } from "../motion";
+
 import { useEffect, useState } from "react";
-import { View, ScrollView, Animated } from "react-native";
+import { View, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { scorer } from "@vision/model";
@@ -22,31 +22,6 @@ import {
   pct,
 } from "../data";
 import { Back, Hero, T, Note, Tap } from "../ui";
-function Chance({ label, p }: { label: string; p: number }) {
-  const { mint, line, s } = useTheme();
-  const value = useTween(Math.min(1, p), 0, 420);
-  return (
-    <View style={{ gap: 6 }}>
-      <View style={s.between}>
-        <T style={{ flex: 1 }}>{label}</T>
-        <T color={mint} w={8}>
-          {pct(p)}
-        </T>
-      </View>
-      <View style={{ height: 5, borderRadius: 3, backgroundColor: line }}>
-        <Animated.View
-          style={{
-            height: 5,
-            borderRadius: 3,
-            transformOrigin: "left center",
-            transform: [{ scaleX: value }],
-            backgroundColor: mint,
-          }}
-        />
-      </View>
-    </View>
-  );
-}
 function Selector({
   value,
   set,
@@ -157,7 +132,12 @@ export default function Match() {
     const active = prefs.pinned?.[matchKey] === key;
     return (
       <View key={key} style={{ gap: 6 }}>
-        <Chance label={label} p={p} />
+        {!pick && (
+          <View style={s.between}>
+            <T size={13}>{label}</T>
+            <T color={mint}>{pct(p)}</T>
+          </View>
+        )}
         {pick && (
           <Tap
             selected={active}
@@ -166,18 +146,38 @@ export default function Match() {
             style={{
               ...s.between,
               backgroundColor: line,
+              overflow: "hidden",
+              minHeight: 46,
               borderRadius: 14,
               padding: 10,
             }}
           >
-            <T size={12} color={mint}>
-              {active
-                ? "✓ In slip · Remove"
-                : prefs.pinned?.[matchKey]
-                  ? "Replace pick"
-                  : "+ Add to slip"}
+            <View
+              pointerEvents="none"
+              style={{
+                position: "absolute",
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: (100 * p + "%") as `${number}%`,
+                backgroundColor: mint,
+                opacity: active ? 0.33 : 0.15,
+              }}
+            />
+            <View style={{ flex: 1 }}>
+              <T size={13}>{label}</T>
+              <T size={11} color={mint}>
+                {active
+                  ? "✓ In slip · Remove"
+                  : prefs.pinned?.[matchKey]
+                    ? "Replace pick"
+                    : "+ Add to slip"}
+              </T>
+            </View>
+            <T size={13}>
+              {pct(p)}
+              {pick.price ? " · " + pick.price.toFixed(2) : ""}
             </T>
-            <T size={12}>{pick.price ? pick.price.toFixed(2) : "Unpriced"}</T>
           </Tap>
         )}
       </View>

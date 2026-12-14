@@ -1,3 +1,13 @@
+import { Segments } from "../../intelligence";
+import { emptyLibrary } from "@vision/model/courts";
+import { preferences } from "../../data";
+import { SportBuilder } from "../../sport-builder";
+import {
+  slipReview,
+  slipMode,
+  modes,
+  selectMode,
+} from "@vision/model/courtSlip";
 import { CourtPicks } from "../../courts";
 import { useTheme } from "../../theme";
 import { useState, useEffect, useMemo } from "react";
@@ -242,9 +252,11 @@ function Results({ filter }: { filter: Criteria }) {
   );
   const [limit, more] = useState(40);
   const [showSlip, view] = useState(false);
-  const all = [...pins, ...picks];
-  const assessment = assess(all);
-  const combined = all.reduce((n, p) => n * p.price, 1);
+  const { all, assessment, combined } = slipReview(
+    [...pins, ...picks],
+    prefs.courts ?? emptyLibrary,
+    now,
+  );
   function toggle(id: string) {
     const current = picks.map((p) => p.game.id);
     if (current.includes(id)) choose(current.filter((k) => k !== id));
@@ -466,6 +478,8 @@ function Slip() {
     build(undefined);
     attempt(false);
   };
+  const lib = prefs.courts ?? emptyLibrary;
+  const mode = slipMode(lib);
   const busy = status === "Refreshing prices";
   const stamp = Math.min(
     ...data.context.games
@@ -474,290 +488,315 @@ function Slip() {
   );
   return (
     <Page title="Bet slip">
+      <Segments
+        labels={modes}
+        prefix="Slip"
+        value={mode}
+        select={(i) => preferences({ courts: selectMode(lib, i) })}
+      />
+      {mode === 3 && (
+        <Note>
+          Mixed slip · active picks from all three sports share one assessment.
+          The odds filter applies to football only.
+        </Note>
+      )}
       <CourtPicks now={now} />
-      <View style={s.box}>
-        <View style={s.between}>
-          <T size={17} w={8}>
-            Decimal odds per pick
-          </T>
-          <Ionicons name="ticket-outline" color={mint} size={22} />
-        </View>
-        <View style={s.row}>
-          <Price
-            label="Minimum"
-            value={min}
-            edit={(v) => {
-              low(v);
-              reset();
-            }}
-          />
-          <T color={muted}>–</T>
-          <Price
-            label="Maximum"
-            value={max}
-            edit={(v) => {
-              high(v);
-              reset();
-            }}
-          />
-        </View>
-        {attempted && !settings && (
-          <Reveal>
-            <T color={amber}>
-              Enter odds from 1.01 to 1000 with up to two decimals. Minimum
-              cannot exceed maximum.
-            </T>
-          </Reveal>
-        )}
-        <View style={s.between}>
-          <View style={{ flex: 1, gap: 4 }}>
-            <T size={16} w={7}>
-              Matches
-            </T>
-            <T size={12} color={muted}>
-              Automatic picks · one per game
-            </T>
-          </View>
-          <View
-            style={{
-              ...s.row,
-              backgroundColor: bg,
-              borderRadius: 26,
-              padding: 4,
-            }}
-          >
-            {([-1, 1] as const)
-              .map((step) => (
-                <Tap
-                  key={step}
-                  disabled={count + step < 1}
-                  style={{
-                    ...s.circle,
-                    width: 38,
-                    height: 38,
-                    backgroundColor: line,
-                  }}
-                  label={step < 0 ? "Fewer matches" : "More matches"}
-                  onPress={() => {
-                    setCount(count + step);
-                    reset();
-                  }}
-                >
-                  <Ionicons
-                    name={step < 0 ? "remove" : "add"}
-                    size={21}
-                    color={white}
-                  />
-                </Tap>
-              ))
-              .reduce((a, b) => (
-                <>
-                  {a}
-                  <Reveal
-                    key={count}
-                    kind="pop"
-                    style={{ minWidth: 32, alignItems: "center" }}
-                  >
-                    <T size={20} w={8}>
-                      {count}
-                    </T>
-                  </Reveal>
-                  {b}
-                </>
-              ))}
-          </View>
-        </View>
-        <Tap
-          label="Date range"
-          style={{
-            ...s.between,
-            backgroundColor: bg,
-            borderRadius: 14,
-            padding: 12,
-          }}
-          onPress={() => show(!open)}
-        >
-          <Ionicons name="calendar-outline" size={19} color={mint} />
-          <T style={{ flex: 1 }}>
-            {from === days[0] && through === from
-              ? "Today"
-              : format(from) +
-                (through !== from ? " – " + format(through) : "")}
-          </T>
-          <T color={mint} size={12}>
-            Date range
-          </T>
-        </Tap>
-        {open && (
-          <>
-            <Note>
-              Choose the first and last day. Tap the same day twice for one
-              date.
-            </Note>
-            <ScrollView horizontal contentContainerStyle={{ gap: 6 }}>
-              {days.map((d) => (
-                <Tap
-                  key={d}
-                  label={"Choose " + d}
-                  selected={d >= from && d <= through}
-                  onPress={() => {
-                    reset();
-                    if (range.length === 1 && range[0] <= d) {
-                      setRange([range[0], d]);
-                      show(false);
-                    } else setRange([d]);
-                  }}
-                  style={{
-                    padding: 12,
-                    borderRadius: 16,
-                    backgroundColor: d >= from && d <= through ? mint : line,
-                  }}
-                >
-                  <T color={d >= from && d <= through ? bg : white}>
-                    {format(d)}
-                  </T>
-                </Tap>
-              ))}
-            </ScrollView>
+      {mode === 1 || mode === 2 ? (
+        <SportBuilder
+          key={mode}
+          sport={mode === 1 ? "Basketball" : "Tennis"}
+          now={now}
+        />
+      ) : (
+        <>
+          <View style={s.box}>
             <View style={s.between}>
-              <Tap
-                onPress={() => {
-                  setRange([]);
+              <T size={17} w={8}>
+                Decimal odds per pick
+              </T>
+              <Ionicons name="ticket-outline" color={mint} size={22} />
+            </View>
+            <View style={s.row}>
+              <Price
+                label="Minimum"
+                value={min}
+                edit={(v) => {
+                  low(v);
                   reset();
-                  show(false);
+                }}
+              />
+              <T color={muted}>–</T>
+              <Price
+                label="Maximum"
+                value={max}
+                edit={(v) => {
+                  high(v);
+                  reset();
+                }}
+              />
+            </View>
+            {attempted && !settings && (
+              <Reveal>
+                <T color={amber}>
+                  Enter odds from 1.01 to 1000 with up to two decimals. Minimum
+                  cannot exceed maximum.
+                </T>
+              </Reveal>
+            )}
+            <View style={s.between}>
+              <View style={{ flex: 1, gap: 4 }}>
+                <T size={16} w={7}>
+                  Matches
+                </T>
+                <T size={12} color={muted}>
+                  Automatic picks · one per game
+                </T>
+              </View>
+              <View
+                style={{
+                  ...s.row,
+                  backgroundColor: bg,
+                  borderRadius: 26,
+                  padding: 4,
                 }}
               >
-                <T color={mint}>Today only</T>
-              </Tap>
+                {([-1, 1] as const)
+                  .map((step) => (
+                    <Tap
+                      key={step}
+                      disabled={count + step < 1}
+                      style={{
+                        ...s.circle,
+                        width: 38,
+                        height: 38,
+                        backgroundColor: line,
+                      }}
+                      label={step < 0 ? "Fewer matches" : "More matches"}
+                      onPress={() => {
+                        setCount(count + step);
+                        reset();
+                      }}
+                    >
+                      <Ionicons
+                        name={step < 0 ? "remove" : "add"}
+                        size={21}
+                        color={white}
+                      />
+                    </Tap>
+                  ))
+                  .reduce((a, b) => (
+                    <>
+                      {a}
+                      <Reveal
+                        key={count}
+                        kind="pop"
+                        style={{ minWidth: 32, alignItems: "center" }}
+                      >
+                        <T size={20} w={8}>
+                          {count}
+                        </T>
+                      </Reveal>
+                      {b}
+                    </>
+                  ))}
+              </View>
+            </View>
+            <Tap
+              label="Date range"
+              style={{
+                ...s.between,
+                backgroundColor: bg,
+                borderRadius: 14,
+                padding: 12,
+              }}
+              onPress={() => show(!open)}
+            >
+              <Ionicons name="calendar-outline" size={19} color={mint} />
+              <T style={{ flex: 1 }}>
+                {from === days[0] && through === from
+                  ? "Today"
+                  : format(from) +
+                    (through !== from ? " – " + format(through) : "")}
+              </T>
+              <T color={mint} size={12}>
+                Date range
+              </T>
+            </Tap>
+            {open && (
+              <>
+                <Note>
+                  Choose the first and last day. Tap the same day twice for one
+                  date.
+                </Note>
+                <ScrollView horizontal contentContainerStyle={{ gap: 6 }}>
+                  {days.map((d) => (
+                    <Tap
+                      key={d}
+                      label={"Choose " + d}
+                      selected={d >= from && d <= through}
+                      onPress={() => {
+                        reset();
+                        if (range.length === 1 && range[0] <= d) {
+                          setRange([range[0], d]);
+                          show(false);
+                        } else setRange([d]);
+                      }}
+                      style={{
+                        padding: 12,
+                        borderRadius: 16,
+                        backgroundColor:
+                          d >= from && d <= through ? mint : line,
+                      }}
+                    >
+                      <T color={d >= from && d <= through ? bg : white}>
+                        {format(d)}
+                      </T>
+                    </Tap>
+                  ))}
+                </ScrollView>
+                <View style={s.between}>
+                  <Tap
+                    onPress={() => {
+                      setRange([]);
+                      reset();
+                      show(false);
+                    }}
+                  >
+                    <T color={mint}>Today only</T>
+                  </Tap>
+                  <Tap
+                    onPress={() => {
+                      setRange([days[0], days[20]]);
+                      reset();
+                      show(false);
+                    }}
+                  >
+                    <T color={mint}>Next 21 days</T>
+                  </Tap>
+                </View>
+              </>
+            )}
+            <Tap
+              selected={major}
+              label="Prioritize major games"
+              style={s.row}
+              onPress={() => {
+                prioritize(!major);
+                reset();
+              }}
+            >
+              <Ionicons
+                name={major ? "checkbox" : "square-outline"}
+                size={22}
+                color={mint}
+              />
+              <T>Prioritize major games and teams</T>
+            </Tap>
+            {major && (
+              <Note>
+                Major tournaments and leading teams first. Reconsider, Wait and
+                Abstain are excluded.
+              </Note>
+            )}
+            <Tap
+              label="Build slip"
+              disabled={!ready || !!status}
+              onPress={() => {
+                Keyboard.dismiss();
+                attempt(true);
+                if (settings)
+                  build({
+                    filter: {
+                      ...settings,
+                      from: range.length ? from : undefined,
+                      through: range.length ? through : undefined,
+                      major,
+                    },
+                    at: Date.now(),
+                  });
+              }}
+              style={{
+                ...s.row,
+                backgroundColor: mint,
+                borderRadius: 16,
+                justifyContent: "center",
+                paddingVertical: 15,
+              }}
+            >
+              <Ionicons name="sparkles" size={18} color={bg} />
+              <T w={8} size={16} color={bg}>
+                {built ? "Rebuild slip" : "Build slip"}
+              </T>
+            </Tap>
+            <View style={s.between}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <T color={muted} size={12}>
+                  DraftKings via ESPN
+                </T>
+                <T size={11} color={muted}>
+                  {Number.isFinite(stamp)
+                    ? "As of " + new Date(stamp).toLocaleString()
+                    : "No cached prices"}
+                </T>
+              </View>
               <Tap
+                label="Refresh prices"
+                disabled={!ready || !!status}
                 onPress={() => {
-                  setRange([days[0], days[20]]);
+                  Keyboard.dismiss();
                   reset();
-                  show(false);
+                  void refreshPrices();
                 }}
+                style={{ ...s.row, paddingVertical: 9 }}
               >
-                <T color={mint}>Next 21 days</T>
+                {busy ? (
+                  <ActivityIndicator color={mint} />
+                ) : (
+                  <Ionicons name="refresh" size={16} color={mint} />
+                )}
+                <T size={13} color={mint}>
+                  {busy ? "Refreshing" : "Refresh"}
+                </T>
               </Tap>
             </View>
-          </>
-        )}
-        <Tap
-          selected={major}
-          label="Prioritize major games"
-          style={s.row}
-          onPress={() => {
-            prioritize(!major);
-            reset();
-          }}
-        >
-          <Ionicons
-            name={major ? "checkbox" : "square-outline"}
-            size={22}
-            color={mint}
-          />
-          <T>Prioritize major games and teams</T>
-        </Tap>
-        {major && (
-          <Note>
-            Major tournaments and leading teams first. Reconsider, Wait and
-            Abstain are excluded.
-          </Note>
-        )}
-        <Tap
-          label="Build slip"
-          disabled={!ready || !!status}
-          onPress={() => {
-            Keyboard.dismiss();
-            attempt(true);
-            if (settings)
-              build({
-                filter: {
-                  ...settings,
-                  from: range.length ? from : undefined,
-                  through: range.length ? through : undefined,
-                  major,
-                },
-                at: Date.now(),
-              });
-          }}
-          style={{
-            ...s.row,
-            backgroundColor: mint,
-            borderRadius: 16,
-            justifyContent: "center",
-            paddingVertical: 15,
-          }}
-        >
-          <Ionicons name="sparkles" size={18} color={bg} />
-          <T w={8} size={16} color={bg}>
-            {built ? "Rebuild slip" : "Build slip"}
-          </T>
-        </Tap>
-        <View style={s.between}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <T color={muted} size={12}>
-              DraftKings via ESPN
-            </T>
-            <T size={11} color={muted}>
-              {Number.isFinite(stamp)
-                ? "As of " + new Date(stamp).toLocaleString()
-                : "No cached prices"}
-            </T>
-          </View>
-          <Tap
-            label="Refresh prices"
-            disabled={!ready || !!status}
-            onPress={() => {
-              Keyboard.dismiss();
-              reset();
-              void refreshPrices();
-            }}
-            style={{ ...s.row, paddingVertical: 9 }}
-          >
-            {busy ? (
-              <ActivityIndicator color={mint} />
-            ) : (
-              <Ionicons name="refresh" size={16} color={mint} />
+            {!!warning && (
+              <T size={12} color={amber}>
+                {warning}
+              </T>
             )}
-            <T size={13} color={mint}>
-              {busy ? "Refreshing" : "Refresh"}
-            </T>
+          </View>
+          <Tap onPress={() => router.navigate("/")} style={s.row}>
+            <Ionicons name="add-circle-outline" color={mint} size={22} />
+            <T color={mint}>Find a match to add</T>
           </Tap>
-        </View>
-        {!!warning && (
-          <T size={12} color={amber}>
-            {warning}
-          </T>
-        )}
-      </View>
-      <Tap onPress={() => router.navigate("/")} style={s.row}>
-        <Ionicons name="add-circle-outline" color={mint} size={22} />
-        <T color={mint}>Find a match to add</T>
-      </Tap>
-      <Note>
-        Pin a specific event from Matches → Markets. Pinned events stay in your
-        slip outside the automatic filters and replace any pick for the same
-        game.
-      </Note>
-      {built ? (
-        <Results key={built.at} filter={built.filter} />
-      ) : Object.keys(prefs.pinned ?? {}).length ? (
-        <Results filter={{ min: Infinity, max: Infinity, count: 0 }} />
-      ) : (
-        <Reveal style={s.box}>
-          <T size={17} w={8}>
-            How picks are ranked
-          </T>
           <Note>
-            Vision checks match results, goal totals and handicaps against your
-            range. Wait and Abstain decisions are excluded. For each match, the
-            builder ranks picks by the lower of the main and form estimates when
-            both exist. Reconsider picks come last.
+            Pin a specific event from Matches → Markets. Pinned events stay in
+            your slip outside the automatic filters and replace any pick for the
+            same game.
           </Note>
-          <Note>
-            Prices are snapshots and may change. The slip is a forecast only.
-          </Note>
-        </Reveal>
+          {built ? (
+            <Results key={built.at} filter={built.filter} />
+          ) : Object.keys(prefs.pinned ?? {}).length ||
+            (lib.mixed && Object.keys(lib.picks).length) ? (
+            <Results filter={{ min: Infinity, max: Infinity, count: 0 }} />
+          ) : (
+            <Reveal style={s.box}>
+              <T size={17} w={8}>
+                How picks are ranked
+              </T>
+              <Note>
+                Vision checks match results, goal totals and handicaps against
+                your range. Wait and Abstain decisions are excluded. For each
+                match, the builder ranks picks by the lower of the main and form
+                estimates when both exist. Reconsider picks come last.
+              </Note>
+              <Note>
+                Prices are snapshots and may change. The slip is a forecast
+                only.
+              </Note>
+            </Reveal>
+          )}
+        </>
       )}
     </Page>
   );

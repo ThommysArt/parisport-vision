@@ -1,3 +1,5 @@
+import { PlayerTable } from "./data-views";
+import { footballRows } from "@vision/model/playerTable";
 import { Pitch } from "./pitch";
 import { useTheme } from "./theme";
 import { useState, useMemo, useEffect } from "react";
@@ -14,10 +16,12 @@ type Report = ReturnType<typeof adjusted>;
 
 export function Segments({
   labels,
+  prefix,
   value,
   select,
 }: {
   labels: string[];
+  prefix?: string;
   value: number;
   select: (i: number) => void;
 }) {
@@ -35,6 +39,7 @@ export function Segments({
       {labels.map((t, i) => (
         <Tap
           key={t}
+          label={prefix ? prefix + " · " + t : undefined}
           selected={i === value}
           style={{
             flex: 1,
@@ -45,7 +50,11 @@ export function Segments({
           }}
           onPress={() => select(i)}
         >
-          <T size={12} w={8} color={i === value ? bg : white}>
+          <T
+            size={labels.length > 4 ? 11 : 12}
+            w={8}
+            color={i === value ? bg : white}
+          >
             {t}
           </T>
         </Tap>
@@ -387,6 +396,15 @@ export function Teams({
               record only.
             </Note>
           )}
+        </View>
+      )}
+      {!!profile?.roster.length && (
+        <View style={s.box}>
+          <T size={17} w={8}>
+            Player stats
+          </T>
+          <Note>Recent appearances · tap a column to sort</Note>
+          <PlayerTable players={footballRows(profile.roster)} />
         </View>
       )}
       <View style={s.box}>

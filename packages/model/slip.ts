@@ -214,7 +214,15 @@ export function eventChoices(game: EventGame, r: Report, fresh: boolean) {
   for (const { x, y, p } of m.scores) add("Score " + x + "–" + y, p);
   return options;
 }
-export function assess(picks: Pick[]) {
+export function assess(
+  picks: {
+    game: { id: string; home: string; away: string };
+    probability: number;
+    label: string;
+    alternative?: number;
+    decision?: string;
+  }[],
+) {
   if (!picks.length) return;
   const weakest = picks.reduce((a, b) =>
     a.probability <= b.probability ? a : b,

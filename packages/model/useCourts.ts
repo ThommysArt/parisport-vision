@@ -1,6 +1,7 @@
 import { eventLines, analyze, scenarios, surfaces } from "./courtModel.ts";
 import {
   rotation,
+  archived,
   playerLog,
   healthNews,
   history,
@@ -24,19 +25,24 @@ import {
   describe,
 } from "./courts.ts";
 
-export const filters = ["Schedule", "Results", "Saved"];
+import { tennisArchive } from "./matchReport.ts";
+export const filters = ["Schedule", "Results", "Saved", "Archive"];
 export function useCourts(
   sport: CourtSport,
   library: Library,
   save: (next: Library) => void,
   refresh = 0,
+  detail?: Game,
 ) {
   const [now, tick] = useState(Date.now);
   const [retry, reload] = useState(0);
   const [filter, setFilter] = useState(0);
   const [date, setDate] = useState("");
   const [query, search] = useState("");
-  const [open, expand] = useState("");
+  const [limit, more] = useState(24);
+  const [charted, onlyPoints] = useState(false);
+  const archive = filter === 3;
+  useEffect(() => more(24), [query, filter, charted, sport, date]);
   const [feed, setFeed] = useState<{
     games: Game[];
     warning: string;
@@ -84,17 +90,27 @@ export function useCourts(
   const saved = Object.values(library.saved)
     .filter((g) => g.sport === sport)
     .map((g) => index.get(g.id) ?? g);
-  const list =
-    filter === 2
+  const list = archive
+    ? sport === "Basketball"
+      ? archived
+      : tennisArchive()
+    : filter === 2
       ? saved
       : feed.games.filter((g) =>
           filter === 1 ? g.state === "final" : g.state !== "final",
         );
-  const days =
-    filter === 2 ? [...new Set(saved.map(gameDay))].sort() : dayRange(today);
+  const days = archive
+    ? [...new Set(list.map(gameDay))].sort().reverse()
+    : filter === 2
+      ? [...new Set(saved.map(gameDay))].sort()
+      : dayRange(today);
   const selected = days.includes(date) ? date : "";
   const games = list.filter(
     (g) =>
+      (!archive ||
+        sport !== "Tennis" ||
+        !charted ||
+        g.archiveDate === "Match date") &&
       (!selected || gameDay(g) === selected) &&
       [g.title, ...g.sides.map((p) => p.name)]
         .join(" ")
@@ -102,9 +118,9 @@ export function useCourts(
         .includes(query.trim().toLowerCase()),
   );
   if (filter === 1) games.reverse();
-  const selectedGame = games.some((g) => g.id === open)
-    ? index.get(open)
-    : undefined;
+  if (archive && sport === "Basketball")
+    games.sort((a, b) => b.at.localeCompare(a.at));
+  const selectedGame = detail ? (index.get(detail.id) ?? detail) : undefined;
   const [players, setPlayers] = useState<string[]>(["", ""]);
   const [logs, updateLogs] = useState<NonNullable<Report["logs"]>>({});
   const [report, setReport] = useState<{ game: Game; data: Report }>();
@@ -167,7 +183,8 @@ export function useCourts(
     [active, feed.games, scenario, scouting, players, logs],
   );
   function details(g: Game) {
-    const snapshot = !index.has(g.id);
+    const hypothetical = g.id.startsWith("lab:");
+    const snapshot = !hypothetical && !g.archiveDate && !index.has(g.id);
     const fallback = describe(g, feed.games, now);
     const prediction = analysis?.wins.length ? analysis : undefined;
     return {
@@ -190,7 +207,7 @@ export function useCourts(
       simulate,
       asOf,
       loadingPlayers: active?.tour === "NBA" && !scouting,
-      sections: ["Overview", "Stats", "Events", "Simulate"],
+      sections: ["Overview", "Stats", "Markets", "Simulate", "Tactics"],
       options: g.tour === "NBA" ? scenarios : surfaces,
       percent: prediction
         ? [
@@ -205,50 +222,75 @@ export function useCourts(
           " simulations · Experimental · Central 80% ranges · Data through " +
           asOf
         : fallback.explanation,
-      event: (label: string) => save(pickEvent(library, g, label)),
+      event: (label: string, p: number) =>
+        save(
+          pickEvent(
+            library,
+            g,
+            label,
+            Date.now(),
+            p,
+            !!analysis?.warnings.length,
+          ),
+        ),
       selectedEvent: library.picks[g.id]?.market
         ? library.picks[g.id].winner
         : undefined,
       snapshot,
       canPick:
         !players.some((id) => id && !logs[id]) &&
+        !hypothetical &&
         !snapshot &&
         !feed.loading &&
         upcoming(g, now),
       winner: library.picks[g.id]?.winner,
-      pick: (name: string) => save(pickWinner(library, g, name)),
+      pick: (name: string) => {
+        const side = g.sides.findIndex((x) => x.name === name);
+        const p =
+          prediction?.wins[side] ??
+          (fallback.percent ? fallback.percent[side] / 100 : undefined);
+        save(
+          pickWinner(
+            library,
+            g,
+            name,
+            Date.now(),
+            p,
+            !prediction || !!analysis?.warnings.length,
+          ),
+        );
+      },
     };
   }
   return {
     ...feed,
-    games,
+    selectedGame,
+    archive,
+    charted,
+    onlyPoints,
+    total: games.length,
+    games: archive ? games.slice(0, limit) : games,
+    more: () => more((n) => n + 24),
+    loading: !archive && feed.loading,
+    warning: archive ? "" : feed.warning,
     now,
     days,
     date: selected,
     setDate,
     query,
     search,
-    open,
-    expand: (id: string) => {
-      setPlayers(["", ""]);
-      updateLogs({});
-      changeLines({});
-      simulate(0);
-      changeSection(0);
-      expand(id);
-    },
     filter,
     change: (i: number) => {
       setFilter(i);
       setDate("");
-      expand("");
     },
     retry: () => reload((n) => n + 1),
     details,
     saved: (g: Game) => !!library.saved[g.id],
     toggle: (g: Game) => save(toggleSaved(library, g)),
-    empty:
-      filter === 2
+    empty: archive
+      ? "No archive matches for this selection."
+      : filter === 2
         ? "No saved matches for this selection."
         : filter === 1
           ? "No completed matches for this selection."

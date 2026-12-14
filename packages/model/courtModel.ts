@@ -52,7 +52,7 @@ export type Analysis = {
   ranges: { label: string; band: number[] }[];
   warnings: string[];
   context: string[];
-  players: string[][];
+  rotation: import("./courtDetail.ts").PlayerRow[][];
   periods: Metric[];
   flow: { label: string; left: number; right: number }[];
   wins: number[];
@@ -220,24 +220,18 @@ function basketball(g: Game, out: Analysis, scenario: number, report?: Report) {
       );
     if (scenario === i + 1 && !leader)
       out.warnings.push("No rotation data for this scenario.");
-    out.players[i] = players.map(
-      (p) =>
-        p.name +
-        " · " +
-        fmt(p.pts) +
-        " PTS · " +
-        fmt(p.assists) +
-        " AST · " +
-        fmt(p.reb) +
-        " REB · " +
-        fmt(p.threes) +
-        " 3PM · " +
-        fmt(p.minutes) +
-        " min · " +
-        p.games.length +
-        " GP" +
-        (p.status ? " · " + p.status : ""),
-    );
+    out.rotation[i] = players.map((p) => ({
+      name: p.name,
+      role: p.status ?? "Recent",
+      cells: {
+        GP: String(p.games.length),
+        MIN: fmt(p.minutes),
+        PTS: fmt(p.pts),
+        AST: fmt(p.assists),
+        REB: fmt(p.reb),
+        "3PM": fmt(p.threes),
+      },
+    }));
     return {
       tracking,
       n: r.length,
@@ -769,7 +763,7 @@ export function analyze(
     ranges: [],
     warnings: [],
     context: [],
-    players: [[], []],
+    rotation: [[], []],
     periods: [],
     flow: [],
     wins: [],

@@ -36,28 +36,30 @@ function read(line: (number | string)[]): Side {
     periods,
   };
 }
-const archived: Game[] = Object.entries(data.NBA.games).map(([id, line]) => {
-  const [date, a, b] = line as [
-    string,
-    (string | number)[],
-    (string | number)[],
-  ];
-  const sides: [Side, Side] = [read(a), read(b)];
-  sides[0].winner = sides[0].points! > sides[1].points!;
-  sides[1].winner = !sides[0].winner;
-  return {
-    id: "NBA:" + id,
-    at: date,
-    tour: "NBA",
-    title: "NBA",
-    sport: "Basketball",
-    sides,
-    state: "final",
-    status: "Final",
-    venue: "",
-    timed: true,
-  };
-});
+export const archived: Game[] = Object.entries(data.NBA.games).map(
+  ([id, line]) => {
+    const [date, a, b] = line as [
+      string,
+      (string | number)[],
+      (string | number)[],
+    ];
+    const sides: [Side, Side] = [read(a), read(b)];
+    sides[0].winner = sides[0].points! > sides[1].points!;
+    sides[1].winner = !sides[0].winner;
+    return {
+      id: "NBA:" + id,
+      at: date,
+      tour: "NBA",
+      title: "NBA",
+      sport: "Basketball",
+      sides,
+      state: "final",
+      status: "Final",
+      venue: "",
+      timed: true,
+    };
+  },
+);
 export function history(g: Game, feed: Game[], now: number) {
   const end = Math.min(Date.parse(g.at), now);
   const all = new Map<string, Game>();

@@ -1,3 +1,4 @@
+import { PlayerTable, Tactics, PointLog } from "./data-views";
 import { View } from "react-native";
 import { useMatchReport } from "@vision/model/useMatchReport";
 import type { Game } from "@vision/model/courts";
@@ -9,12 +10,11 @@ export function MatchReport({ game }: { game: Game | EventGame }) {
   const { s, mint, other, line, muted } = useTheme();
   const {
     r,
+    notes,
     sections,
     section,
     change,
     maximum,
-    expanded,
-    expand,
     loading,
     failed,
     retry,
@@ -81,14 +81,14 @@ export function MatchReport({ game }: { game: Game | EventGame }) {
           <Note>{r.flowTitle}</Note>
         </>
       )}
-      {r.notes.map((t, i) => (
+      {notes.map((t, i) => (
         <Note key={i}>{t}</Note>
       ))}
       {loading && <Note>Loading match data…</Note>}
       {failed && (
         <Tap onPress={retry}>
           <T size={12} color={mint}>
-            Showing available scoreboard data · Retry
+            Showing available data · Retry
           </T>
         </Tap>
       )}
@@ -116,39 +116,19 @@ export function MatchReport({ game }: { game: Game | EventGame }) {
           ))}
         </View>
       )}
+      {sections[section] === "Tactics" && (
+        <Tactics boards={r.boards} names={r.names} />
+      )}
+      {sections[section] === "Points" && <PointLog games={r.rallies} />}
       {sections[section] === "Players" &&
-        r.players.map((team, i) => (
-          <View key={i}>
-            <Display size={19}>{r.names[i]}</Display>
-            {team.map((p, j) => {
-              const key = i + ":" + j;
-              return (
-                <Tap
-                  key={key}
-                  onPress={() => expand(key)}
-                  style={{
-                    paddingVertical: 8,
-                    borderBottomWidth: 1,
-                    borderBottomColor: line,
-                  }}
-                >
-                  <View style={s.between}>
-                    <View style={{ flex: 1 }}>
-                      <T size={12}>{p.name}</T>
-                      <T size={10} color={muted}>
-                        {p.role}
-                      </T>
-                    </View>
-                    <T size={11} style={{ flex: 1.3, textAlign: "right" }}>
-                      {p.line}
-                    </T>
-                  </View>
-                  {key === expanded && <Note>{p.extra}</Note>}
-                </Tap>
-              );
-            })}
-          </View>
-        ))}
+        r.players.map((team, i) =>
+          team.length ? (
+            <View key={i}>
+              <Display size={19}>{r.names[i]}</Display>
+              <PlayerTable players={team} />
+            </View>
+          ) : null,
+        )}
       {sections[section] === "Timeline" && (
         <View>
           {r.events.map((e, i) => (

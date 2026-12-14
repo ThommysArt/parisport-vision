@@ -1,18 +1,17 @@
+import { PlayerTable, Tactics, PointLog } from "./DataViews";
 import type { Game } from "@vision/model/courts";
 import type { EventGame } from "@vision/model/feeds";
 import { useMatchReport } from "@vision/model/useMatchReport";
 import { Button, Segmented } from "./ui";
-import { Button as Action } from "./ui/button";
 
 export function MatchReport({ game }: { game: Game | EventGame }) {
   const {
     r,
+    notes,
     sections,
     section,
     change,
     maximum,
-    expanded,
-    expand,
     loading,
     failed,
     retry,
@@ -49,7 +48,7 @@ export function MatchReport({ game }: { game: Game | EventGame }) {
           <p className="note">{r.flowTitle}</p>
         </div>
       )}
-      {r.notes.map((t, i) => (
+      {notes.map((t, i) => (
         <p key={i} className="note">
           {t}
         </p>
@@ -57,7 +56,7 @@ export function MatchReport({ game }: { game: Game | EventGame }) {
       {loading && <p role="status">Loading match data…</p>}
       {failed && (
         <div className="between">
-          <p className="note">Showing available scoreboard data.</p>
+          <p className="note">Showing available data.</p>
           <Button onClick={retry}>Retry</Button>
         </div>
       )}
@@ -75,31 +74,19 @@ export function MatchReport({ game }: { game: Game | EventGame }) {
           ))}
         </div>
       )}
+      {sections[section] === "Tactics" && (
+        <Tactics boards={r.boards} names={r.names} />
+      )}
+      {sections[section] === "Points" && <PointLog games={r.rallies} />}
       {sections[section] === "Players" &&
-        r.players.map((team, i) => (
-          <div key={i}>
-            <h3>{r.names[i]}</h3>
-            {team.map((p, j) => {
-              const key = i + ":" + j;
-              return (
-                <Action
-                  key={key}
-                  variant="ghost"
-                  className="report-player"
-                  onClick={() => expand(key)}
-                  aria-expanded={key === expanded}
-                >
-                  <span>
-                    {p.name}
-                    <small>{p.role}</small>
-                  </span>
-                  <strong>{p.line}</strong>
-                  {key === expanded && <small>{p.extra}</small>}
-                </Action>
-              );
-            })}
-          </div>
-        ))}
+        r.players.map((team, i) =>
+          team.length ? (
+            <div key={i}>
+              <h3>{r.names[i]}</h3>
+              <PlayerTable players={team} />
+            </div>
+          ) : null,
+        )}
       {sections[section] === "Timeline" &&
         r.events.map((e, i) => (
           <div key={i} className="report-event">

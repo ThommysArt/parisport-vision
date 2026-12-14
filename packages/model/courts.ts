@@ -30,6 +30,7 @@ export type Side = {
 export type Game = {
   id: string;
   notes?: string[];
+  archiveDate?: "Match date" | "Tournament start";
   major?: boolean;
   bestOf?: number;
   neutral?: boolean;
@@ -44,8 +45,19 @@ export type Game = {
   sides: [Side, Side];
 };
 export type Library = {
+  sport?: CourtSport;
+  mixed?: boolean;
   saved: Record<string, Game>;
-  picks: Record<string, { game: Game; winner: string; market?: boolean }>;
+  picks: Record<
+    string,
+    {
+      game: Game;
+      winner: string;
+      market?: boolean;
+      probability?: number;
+      flagged?: boolean;
+    }
+  >;
 };
 export const emptyLibrary: Library = { saved: {}, picks: {} };
 
@@ -228,6 +240,7 @@ export function when(g: Game) {
     day: "numeric",
     month: "short",
   });
+  if (g.archiveDate) return day + " · " + g.archiveDate;
   return (
     day +
     " · " +
@@ -363,11 +376,13 @@ export function pickWinner(
   g: Game,
   winner?: string,
   now = Date.now(),
+  probability?: number,
+  flagged = false,
 ): Library {
   const picks = { ...lib.picks };
   if (!winner || picks[g.id]?.winner === winner) delete picks[g.id];
   else if (upcoming(g, now) && g.sides.some((p) => p.name === winner))
-    picks[g.id] = { game: g, winner };
+    picks[g.id] = { game: g, winner, probability, flagged };
   return { ...lib, picks };
 }
 
@@ -377,11 +392,20 @@ export function pickEvent(
   g: Game,
   label: string,
   now = Date.now(),
+  probability?: number,
+  flagged = false,
 ): Library {
   if (!upcoming(g, now) || !label) return lib;
   const picks = { ...lib.picks };
   if (picks[g.id]?.market && picks[g.id].winner === label) delete picks[g.id];
-  else picks[g.id] = { game: g, winner: label, market: true };
+  else
+    picks[g.id] = {
+      game: g,
+      winner: label,
+      market: true,
+      probability,
+      flagged,
+    };
   return { ...lib, picks };
 }
 export async function request(path: string, signal: AbortSignal) {

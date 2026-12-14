@@ -1,16 +1,28 @@
+import extras from "./result-supplements.json" with { type: "json" };
 import { api, commentary, type EventGame } from "./feeds.ts";
 import { type Game } from "./courts.ts";
 import { feedJson } from "./feedCache.ts";
 import tennisIndex from "./tennis-reports.json" with { type: "json" };
+import {
+  chart,
+  chartDate,
+  otherCharts,
+  meetings,
+  type Board,
+  type RallyGame,
+  type PlayerRow,
+} from "./courtDetail.ts";
 import { normalize } from "./courtSources.ts";
 
 type Pair = [number, number];
 type Row = { label: string; values: string[] };
-type Performance = { name: string; role: string; line: string; extra: string };
+type Performance = PlayerRow & { line: string; extra: string };
 export type MatchReport = {
   names: string[];
   score: string;
   headline: string;
+  boards: Board[];
+  rallies: RallyGame[];
   notes: string[];
   flow: { label: string; values: Pair }[];
   flowTitle: string;
@@ -22,6 +34,8 @@ const empty = (names: string[], score: string): MatchReport => ({
   names,
   score,
   headline: "",
+  boards: [],
+  rallies: [],
   flowTitle: "",
   notes: [],
   stats: [],
@@ -60,8 +74,11 @@ type Play = {
   text?: string;
   shortText?: string;
   scoringPlay?: boolean;
+  shootingPlay?: boolean;
+  pointsAttempted?: number;
+  coordinate?: { x: number; y: number };
   team?: { id: string };
-  participants?: { athlete?: { displayName?: string } }[];
+  participants?: { athlete?: { id?: string; displayName?: string } }[];
 };
 type Summary = {
   header?: {
@@ -79,7 +96,7 @@ type Summary = {
         names: string[];
         labels?: string[];
         athletes: {
-          athlete: { displayName: string };
+          athlete: { id?: string; displayName: string };
           starter: boolean;
           didNotPlay?: boolean;
           reason?: string;
@@ -92,7 +109,7 @@ type Summary = {
     team: { id: string };
     formation?: string;
     roster: {
-      athlete: { displayName: string };
+      athlete: { id?: string; displayName: string };
       starter: boolean;
       position?: { abbreviation: string };
       stats?: Stat[];
@@ -249,10 +266,112 @@ function addEvent(r: MatchReport, p: Play, nba = false) {
   if (!r.events.some((e) => e.time === time && e.text === text))
     r.events.push({ time, text });
 }
+type Domestic = [string, number[], string, (string | null)[][]];
+type NbaReport = {
+  scores: number[];
+  players: string[][][];
+  late: number[];
+  second: number[];
+  bench: number[];
+  lead: number[];
+  stats: Record<string, (string | null)[]>;
+  streak: number[];
+  periods: Record<string, Pair>;
+};
+let domestic: Record<string, Domestic> | undefined,
+  archive: Record<string, NbaReport> | undefined;
+function supplement(r: MatchReport, g: Game, full: boolean) {
+  archive ??= JSON.parse(extras.nba);
+  const record = archive?.[g.id.slice(4)];
+  if (!record || record.scores.some((score, i) => score !== g.sides[i].points))
+    return;
+  if (!full)
+    for (const [label, pair] of Object.entries(record.stats)) {
+      if (!r.stats.some((s) => s.label.toLowerCase() === label.toLowerCase()))
+        row(r, label, pair);
+    }
+  row(r, "2nd half incl. OT", record.second);
+  row(r, "Clutch points", record.late);
+  row(r, "Bench points", record.bench);
+  row(r, "Longest run", record.streak);
+  r.notes.push(
+    "Ball Exclusives season archive · clutch scoring in the last five minutes of Q4 or OT with a pre-shot margin of five or less.",
+  );
+  const columns = [
+    "MIN",
+    "PTS",
+    "REB",
+    "AST",
+    "3PT",
+    "FG",
+    "FT",
+    "STL",
+    "BLK",
+    "TO",
+    "OREB",
+    "DREB",
+    "PF",
+    "+/-",
+  ];
+  record.players.forEach((players, i) => {
+    if (r.players[i].length) return;
+    r.players[i] = players.map(([name, pos, starter, ...stats]) => ({
+      name,
+      role: pos + " · " + (Number(starter) ? "Starter" : "Bench"),
+      cells: Object.fromEntries(stats.map((v, j) => [columns[j], v])),
+      line: stats[1] + " PTS",
+      extra: "",
+    }));
+  });
+  if (!full && Object.keys(record.periods).length) {
+    r.flow = Object.entries(record.periods).map(([time, values]) => ({
+      label: time.startsWith("OT") ? time : "Q" + time,
+      values,
+    }));
+    r.flowTitle = "Points by four-minute stretch · OT by period";
+    row(r, "Peak lead", record.lead);
+    if (record.bench.length)
+      r.boards.push({
+        title: "Scoring rotation",
+        caption: "Ball Exclusives · archived contributions",
+        metrics: [
+          {
+            label: "Starting five points",
+            values: record.scores.map((n, i) => String(n - record.bench[i])),
+          },
+          { label: "Bench points", values: record.bench.map(String) },
+          { label: "Clutch points", values: record.late.map(String) },
+        ],
+      });
+  }
+}
 export function footballReport(g: EventGame, data?: Summary) {
   const r = empty([g.home, g.away], g.score?.join(" – ") ?? "");
   const ids = [g.homeId, g.awayId];
   r.headline = "Full time";
+  domestic ??= JSON.parse(extras.football);
+  const found = domestic?.[[g.league, g.home, g.away].join("|")];
+  if (
+    found &&
+    Math.abs(Date.parse(g.at) - Date.parse(found[0])) < 36 * 3600000 &&
+    found[1].every((v, i) => g.score?.[i] === v)
+  ) {
+    r.notes.push(
+      ["Football-Data.co.uk", found[2] ? "Referee · " + found[2] : ""]
+        .filter(Boolean)
+        .join(" · "),
+    );
+    [
+      "Half-time",
+      "Expected goals (xG)",
+      "SHOTS",
+      "ON GOAL",
+      "Corner Kicks",
+      "Fouls",
+      "Yellow Cards",
+      "Red Cards",
+    ].forEach((label, i) => row(r, label, found[3][i]));
+  }
   if (!data) {
     for (const [i, name, m] of g.goals)
       r.events.push({
@@ -359,6 +478,27 @@ export function footballReport(g: EventGame, data?: Summary) {
             ];
       r.players[i].push({
         name: p.athlete.displayName,
+        cells: Object.fromEntries(
+          [
+            ["totalGoals", "G"],
+            ["goalAssists", "A"],
+            ["totalShots", "SH"],
+            ["shotsOnTarget", "SOT"],
+            ["saves", "SV"],
+            ["shotsFaced", "Faced"],
+            ["goalsConceded", "GA"],
+            ["foulsCommitted", "FC"],
+            ["foulsSuffered", "FS"],
+            ["yellowCards", "YC"],
+            ["redCards", "RC"],
+            ["ownGoals", "OG"],
+            ["offsides", "OFF"],
+            ["totalPasses", "Pass"],
+            ["accuratePasses", "Acc"],
+            ["totalTackles", "TKL"],
+            ["interceptions", "INT"],
+          ].flatMap(([k, l]) => (n(k) != null ? [[l, String(n(k))]] : [])),
+        ),
         role: [p.position?.abbreviation, p.starter ? "XI" : "Sub"]
           .filter(Boolean)
           .join(" · "),
@@ -375,8 +515,89 @@ export function footballReport(g: EventGame, data?: Summary) {
   });
   return r;
 }
-type Rates = [string, string, (number | null)[], (number | null)[]];
+type Rates = [
+  string,
+  string,
+  number[],
+  number[],
+  string,
+  number,
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+  string[],
+  string[],
+  string[],
+  string[],
+];
 let rates: Record<string, Record<string, Rates[]>> | undefined;
+let archiveGames: Game[] | undefined;
+export function tennisArchive() {
+  if (archiveGames) return archiveGames;
+  rates ??= JSON.parse(tennisIndex.rates);
+  const games: Game[] = [];
+  for (const tour of ["ATP", "WTA"] as const) {
+    const used = new Set<string>();
+    for (const [key, entries] of Object.entries(rates![tour])) {
+      for (const row of entries) {
+        const [win, lose, event, num, score] = row[16];
+        const sets = [...score.matchAll(/(\d+)-(\d+)(?:\((\d+)\))?/g)];
+        if (!sets.length) continue;
+        const side = (name: string, i: number) => ({
+          name,
+          id: normalize(name),
+          winner: i === 0,
+          periods: sets.map((x) => +x[1 + i]),
+          tiebreaks: sets.map((x) =>
+            x[3] && Math.max(+x[1], +x[2]) === 7
+              ? +x[i + 1] === 7
+                ? Math.max(7, +x[3] + 2)
+                : +x[3]
+              : null,
+          ),
+        });
+        const date = chartDate(
+          tour,
+          key,
+          row[0],
+          entries.map((x) => x[0]),
+        );
+        if (date) used.add(date + key);
+        const day = date ?? row[0];
+        const title = row[13][0];
+        games.push({
+          id: ["archive", tour, event, num].join(":"),
+          tour,
+          sport: "Tennis",
+          sides: [side(win, 0), side(lose, 1)],
+          state: "final",
+          status: row[12] || "Final",
+          timed: false,
+          at:
+            day.slice(0, 4) +
+            "-" +
+            day.slice(4, 6) +
+            "-" +
+            day.slice(6) +
+            "T12:00:00Z",
+          title: [tour, title, row[11], date ? "Points" : ""]
+            .filter(Boolean)
+            .join(" · "),
+          venue: row[4],
+          major: /Wimbledon|Australian Open|Roland Garros|US Open/i.test(title),
+          archiveDate: date ? "Match date" : "Tournament start",
+        });
+      }
+    }
+    games.push(...otherCharts(tour, used));
+  }
+  archiveGames = games.sort((a, b) => b.at.localeCompare(a.at));
+  return archiveGames;
+}
 function tennisReport(g: Game, r: MatchReport) {
   const [a, b] = g.sides;
   const n = Math.min(a.periods.length, b.periods.length);
@@ -431,15 +652,177 @@ function tennisReport(g: Game, r: MatchReport) {
     .sort()
     .join("|");
   rates ??= JSON.parse(tennisIndex.rates);
-  const matches = rates?.[g.tour]?.[key]?.filter(([day]) => {
-    const dt = Date.UTC(+day.slice(0, 4), +day.slice(4, 6) - 1, +day.slice(6));
-    const gap = Date.parse(g.at) - dt;
-    return gap >= -86400000 && gap < 17 * 86400000;
-  });
+  const matches = rates?.[g.tour]?.[key]?.filter(
+    ([day, , , , , , , , , , , , , , , , info]) => {
+      if (g.id.startsWith("archive:"))
+        return g.id === ["archive", g.tour, info[2], info[3]].join(":");
+      if (g.id.startsWith("chart:")) return false;
+      const dt = Date.UTC(
+        +day.slice(0, 4),
+        +day.slice(4, 6) - 1,
+        +day.slice(6),
+      );
+      const gap = Date.parse(g.at) - dt;
+      return gap >= -86400000 && gap < 17 * 86400000;
+    },
+  );
   if (matches?.length === 1) {
-    const [, name, first, second] = matches[0];
+    const [
+      day,
+      name,
+      first,
+      second,
+      surface,
+      minutes,
+      indoor,
+      hand1,
+      hand2,
+      rank1,
+      rank2,
+      round,
+      ending,
+      [event, drawSize, bestOf],
+      bio1,
+      bio2,
+    ] = matches[0];
     const lines =
       name === normalize(a.name) ? [first, second] : [second, first];
+    const ordered = (x: string, y: string) =>
+      name === normalize(a.name) ? [x, y] : [y, x];
+    r.notes.unshift(
+      [
+        event,
+        surface,
+        indoor === "I" ? "Indoor" : indoor === "O" ? "Outdoor" : "",
+        round === "F" ? "Final" : round,
+        minutes ? Math.floor(minutes / 60) + "h " + (minutes % 60) + "m" : "",
+        ending,
+        drawSize ? "Draw of " + drawSize : "",
+        bestOf ? "Best of " + bestOf : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    );
+    row(r, "Rank at event", ordered(rank1, rank2));
+    [
+      "Nation",
+      "Age at event",
+      "Height (cm)",
+      "Ranking points",
+      "Entry",
+      "Event seed",
+      "First season observed",
+      "Prior matches since 2016",
+    ].forEach((label, i) => {
+      if (i === 5 && g.sides.every((s) => s.seed != null)) return;
+      row(
+        r,
+        label,
+        ordered(bio1[i], bio2[i]).map((v) =>
+          i === 1 && v ? Number(v).toFixed(1) : v,
+        ),
+      );
+    });
+    row(
+      r,
+      "Plays",
+      ordered(hand1, hand2).map((h) =>
+        h === "R" ? "Right" : h === "L" ? "Left" : "—",
+      ),
+    );
+    const metric = (
+      label: string,
+      read: (l: number[], opp: number[]) => string | number | undefined,
+    ) =>
+      row(
+        r,
+        label,
+        lines.map((l, i) => read(l, lines[1 - i])),
+      );
+    metric("Points won", (l) => l[9] + l[10]);
+    metric("Aces", (l) => l[11]);
+    metric("Double faults", (l) => l[12]);
+    metric("First serves in", (l) => l[15] + "/" + l[16]);
+    metric("1st serve points", (l) => l[17] + "/" + l[15]);
+    metric("2nd serve points", (l) => l[18] + "/" + (l[16] - l[15]));
+    metric("Serve points", (l) => l[9] + "/" + l[16]);
+    metric("Return points", (l, q) => l[10] + "/" + q[16]);
+    metric("Breaks saved", (l) => l[13] + "/" + l[14]);
+    metric("Breaks converted", (_, q) => q[14] - q[13] + "/" + q[14]);
+    metric("Holds", (l) =>
+      l[19] ? l[19] - l[14] + l[13] + "/" + l[19] : undefined,
+    );
+    metric("Dominance ratio", (l, q) =>
+      l[16] > l[9]
+        ? (l[10] / q[16] / (1 - l[9] / l[16])).toFixed(2)
+        : undefined,
+    );
+    for (const [i, l] of lines.entries())
+      r.players[i].push({
+        name: r.names[i],
+        role: "Singles",
+        line: "",
+        extra: "",
+        cells: {
+          PTS: String(l[9] + l[10]),
+          ACE: String(l[11]),
+          DF: String(l[12]),
+          "1st%": String(l[0]),
+          "1st W%": String(l[1]),
+          "2nd W%": String(l[2]),
+          "Ret W": String(l[10]),
+          "BP saved": l[13] + "/" + l[14],
+        },
+      });
+    const diff = lines.map((l, i) => l[10] - lines[1 - i][10]);
+    if (diff[0])
+      r.notes.push(
+        r.names[diff[0] > 0 ? 0 : 1] +
+          " won " +
+          Math.abs(diff[0]) +
+          " more return points.",
+      );
+    const win = (v: number) => (Number.isFinite(v) ? v.toFixed(1) + "%" : "—");
+    const serve = lines.map((l) => l[1] - l[2]);
+    r.boards.push({
+      title: "Service pressure",
+      caption:
+        "The drop from first to second serve shows where returns made the most difference.",
+      metrics: [
+        {
+          label: "First serve edge",
+          values: serve.map((n, i) =>
+            lines[i][2] == null ? "—" : n.toFixed(1) + " pp",
+          ),
+        },
+        {
+          label: "2nd returns won",
+          values: [...lines]
+            .reverse()
+            .map((l) => (l[2] == null ? "—" : win(100 - l[2]))),
+        },
+        {
+          label: "BP per return game",
+          values: [...lines]
+            .reverse()
+            .map((l) => (l[19] ? (l[14] / l[19]).toFixed(2) : "—")),
+        },
+        {
+          label: "Breaks conceded",
+          values: lines.map((l) => String(l[14] - l[13])),
+        },
+        ...meetings(
+          g,
+          Date.UTC(+day.slice(0, 4), +day.slice(4, 6) - 1, +day.slice(6)),
+        ),
+      ],
+      zones: ["First ball won", "Second ball won", "Lost on serve"].map(
+        (label, i) => ({
+          label,
+          values: lines.map((l) => [l[17], l[18], l[16] - l[9]][i] / l[16]),
+        }),
+      ),
+    });
     [
       "First serve in",
       "1st serve won",
@@ -475,8 +858,83 @@ function tennisReport(g: Game, r: MatchReport) {
       );
     }
     r.notes.push("Serve and return rates · TennisMyLife match archive");
-  } else if (!g.sides.some((s) => Object.keys(s.observed ?? {}).length))
+  }
+  const detail =
+    g.archiveDate === "Tournament start" ? undefined : chart(g, key);
+  if (
+    !detail &&
+    matches?.length !== 1 &&
+    !g.sides.some((s) => Object.keys(s.observed ?? {}).length)
+  )
     r.notes.push("Serve and return statistics unavailable for this match.");
+  if (detail) {
+    r.rallies = detail.games;
+    if (matches?.length !== 1) {
+      r.notes.push("Statistics reconstructed from the charted points.");
+      const count = (label: string, i: number) =>
+        detail.counts[label]?.[i] ?? 0;
+      for (const field of [
+        "Charted points won",
+        "Serves",
+        "First serves",
+        "First serve points",
+        "Second serves",
+        "Second serve points",
+        "Return points",
+        "Break chances",
+        "Breaks taken",
+        "Ace",
+        "Double fault",
+        "Winner",
+        "Unforced error",
+        "Forced error",
+      ])
+        row(
+          r,
+          field,
+          [0, 1].map((i) => count(field, i)),
+        );
+      r.names.forEach((name, i) =>
+        r.players[i].push({
+          name,
+          role: "Charted",
+          line: "",
+          extra: "",
+          cells: {
+            PTS: String(count("Charted points won", i)),
+            ACE: String(count("Ace", i)),
+            DF: String(count("Double fault", i)),
+            W: String(count("Winner", i)),
+            UE: String(count("Unforced error", i)),
+            "BP won":
+              count("Breaks taken", i) + "/" + count("Break chances", i),
+          },
+        }),
+      );
+    }
+    r.boards.unshift(detail.board, detail.pressure);
+    r.events.push(...detail.turns);
+    r.notes.push(
+      "Point log · Tennis Abstract Match Charting Project · CC BY-NC-SA 4.0",
+    );
+    const points = detail.games.reduce((n, x) => n + x.points.length, 0);
+    if (
+      matches?.length === 1 &&
+      points !== matches[0][2][16] + matches[0][3][16]
+    )
+      r.notes.push(
+        "Chart and TennisMyLife totals differ. Point log uses the charted sample.",
+      );
+  } else if (!r.boards.length) {
+    const metrics = meetings(g, Date.parse(g.at) - 17 * 86400000);
+    if (metrics.length)
+      r.boards.push({
+        title: "Previous meetings",
+        caption:
+          "Historical results before this tournament window. Serve placement unavailable.",
+        metrics,
+      });
+  }
 }
 export function courtReport(g: Game, data?: Summary) {
   const r = empty(
@@ -504,7 +962,10 @@ export function courtReport(g: Game, data?: Summary) {
       label: i < 4 ? "Q" + (i + 1) : "OT" + (i - 3),
       values: [g.sides[0].periods[i], g.sides[1].periods[i]],
     });
-  if (!data) return r;
+  if (!data) {
+    supplement(r, g, false);
+    return r;
+  }
   validate(data, g.id.slice(4));
   const ids = g.sides.map((s) => s.id);
   extra(r, data, ids);
@@ -518,6 +979,7 @@ export function courtReport(g: Game, data?: Summary) {
           .filter((x) => x[1] != null);
         r.players[i].push({
           name: p.athlete.displayName,
+          cells: Object.fromEntries(fields),
           role: p.didNotPlay ? "DNP" : p.starter ? "Starter" : "Bench",
           line: p.didNotPlay
             ? p.reason || "Did not play"
@@ -528,6 +990,90 @@ export function courtReport(g: Game, data?: Summary) {
           extra: fields.map(([l, x]) => l + " " + x).join(" · "),
         });
       }
+  }
+  const shots = ["At rim", "Short two", "Long two", "Three"];
+  const attempts = ids.map(() => shots.map(() => [0, 0]));
+  const links = ids.map(() => new Map<string, number>());
+  const players = new Map(
+    data.boxscore?.players?.flatMap((t) =>
+      t.statistics.flatMap((s) =>
+        s.athletes.map((a) => [a.athlete.id, a.athlete.displayName] as const),
+      ),
+    ),
+  );
+  for (const p of data.plays ?? []) {
+    const i = ids.indexOf(String(p.team?.id));
+    if (
+      i < 0 ||
+      !p.shootingPlay ||
+      !p.pointsAttempted ||
+      p.pointsAttempted === 1
+    )
+      continue;
+    const distance = Number(
+      p.text?.match(/(\d+)-foot/)?.[1] ??
+        (p.coordinate ? Math.hypot(p.coordinate.x - 25, p.coordinate.y) : NaN),
+    );
+    const zone =
+      p.pointsAttempted === 3
+        ? 3
+        : distance <= 4
+          ? 0
+          : distance <= 10
+            ? 1
+            : distance <= 28
+              ? 2
+              : -1;
+    if (zone >= 0) {
+      attempts[i][zone][1]++;
+      if (p.scoringPlay) attempts[i][zone][0]++;
+    }
+    if (p.scoringPlay && /assists/i.test(p.text ?? "")) {
+      const [finisher, passer] =
+        p.participants?.map((q) => players.get(q.athlete?.id)) ?? [];
+      if (finisher && passer) {
+        const key = passer + " → " + finisher;
+        links[i].set(key, (links[i].get(key) ?? 0) + 1);
+      }
+    }
+  }
+  const tally = attempts.map((row) => total(row.map((x) => x[1])));
+  if (tally.some(Boolean) || r.players.some((t) => t.length)) {
+    const board: Board = {
+      title: "Shot selection & rotation",
+      caption:
+        "Classified field goals · at rim ≤4 ft, short two ≤10 ft. Connections count assisted makes.",
+      zones: shots.map((label, j) => ({
+        label,
+        values: attempts.map((list, i) => list[j][1] / Math.max(1, tally[i])),
+      })),
+      metrics: shots.map((label, j) => ({
+        label,
+        values: attempts.map((list) => (list[j][1] ? list[j].join("/") : "—")),
+      })),
+    };
+    for (const role of ["Starter", "Bench"])
+      board.metrics.push({
+        label: role + " points",
+        values: r.players.map((t) =>
+          t.some((p) => p.role === role && p.cells.PTS != null)
+            ? String(
+                total(
+                  t
+                    .filter((p) => p.role === role)
+                    .map((p) => Number(p.cells.PTS ?? 0)),
+                ),
+              )
+            : "—",
+        ),
+      });
+    const sorted = links.map((m) => [...m].sort((a, b) => b[1] - a[1]));
+    for (let j = 0; j < Math.max(...sorted.map((l) => l.length)); j++)
+      board.metrics.push({
+        label: "Assist link " + (j + 1),
+        values: sorted.map((l) => (l[j] ? l[j][0] + " ×" + l[j][1] : "—")),
+      });
+    r.boards.push(board);
   }
   let margin = 0,
     lastLead = 0,
@@ -592,6 +1138,7 @@ export function courtReport(g: Game, data?: Summary) {
     r.flowTitle = "Points by four-minute stretch · OT by period";
     r.flow = [...buckets].map(([label, values]) => ({ label, values }));
   }
+  supplement(r, g, !!buckets.size);
   return r;
 }
 export async function fetchReport(g: Game | EventGame, signal: AbortSignal) {

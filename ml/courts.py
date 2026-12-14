@@ -38,6 +38,7 @@ def write(path, data):
 def tennis(tour):
     history = []
     match_rates = {}
+    h2h = defaultdict(list)
     for season in range(2016, year + 1):
         file = str(season) + ("_wta" if tour == "WTA" else "") + ".csv"
         data = get(
@@ -96,6 +97,9 @@ def tennis(tour):
                 height[name] = round(float(row[key + "_ht"]))
             if row[key + "_age"] and 12 < float(row[key + "_age"]) < 65:
                 age[name] = [float(row[key + "_age"]), int(day)]
+        pairing = [row["winner_name"], row["loser_name"]]
+        if not re.search("RET|W/O|DEF", row["score"]):
+            h2h[tuple(sorted(pairing))].append((day, pairing[0], row["surface"]))
         if not row["w_svpt"] or not row["l_svpt"]:
             continue
 
@@ -155,10 +159,52 @@ def tennis(tour):
                     rate(service_games - breaks, service_games)
                     if 0 <= breaks <= service_games
                     else None,
+                    won,
+                    returned,
+                    num(p + "ace"),
+                    num(p + "df"),
+                    num(p + "bpSaved"),
+                    num(p + "bpFaced"),
+                    first,
+                    total,
+                    num(p + "1stWon"),
+                    num(p + "2ndWon"),
+                    service_games,
                 ]
 
             match_rates.setdefault(key, []).append(
-                [day, clean(names[0]), summary("w_"), summary("l_")]
+                [
+                    day,
+                    clean(names[0]),
+                    summary("w_"),
+                    summary("l_"),
+                    row["surface"],
+                    num("minutes"),
+                    row["indoor"],
+                    row["winner_hand"],
+                    row["loser_hand"],
+                    row["winner_rank"],
+                    row["loser_rank"],
+                    row["round"],
+                    row["score"].split()[-1]
+                    if re.search("RET|W/O|DEF", row["score"])
+                    else "",
+                    [row["tourney_name"], row["draw_size"], row["best_of"]],
+                    *[
+                        [
+                            row[p + "_ioc"],
+                            row[p + "_age"],
+                            row[p + "_ht"],
+                            row[p + "_rank_points"],
+                            row[p + "_entry"],
+                            row[p + "_seed"],
+                            str(first[names[i]])[:4],
+                            str(matches[names[i]] - 1),
+                        ]
+                        for i, p in enumerate(("winner", "loser"))
+                    ],
+                    [*names, row["tourney_id"], row["match_num"], row["score"]],
+                ]
             )
         # No later opponent ratings enter this update. Do not treat retirements as form.
         if not any(k in row["score"] for k in ("RET", "W/O", "DEF")):
@@ -215,7 +261,18 @@ def tennis(tour):
         },
     )
     write(cache / (tour + "-counts.json"), counts)
-    return snapshot()
+    active = snapshot()
+    pairs = {}
+    for (a, b), rows in h2h.items():
+        if a in active and b in active:
+            pairs[a + "|" + b] = [
+                [date, int(winner == b), court[0:1]] for date, winner, court in rows
+            ]
+    write(
+        root / ("packages/model/" + tour.lower() + "-pairs.json"),
+        {"pairs": json.dumps(pairs, separators=(",", ":"))},
+    )
+    return active
 
 
 def nba_history():

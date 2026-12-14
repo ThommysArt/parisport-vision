@@ -1,4 +1,14 @@
-import { Courts, CourtPicks } from "./components/Courts";
+import { SportBuilder } from "./components/SportBuilder";
+import { saveCourts } from "./store";
+import {
+  slipReview,
+  slipMode,
+  modes,
+  selectMode,
+} from "@vision/model/courtSlip";
+import { CourtLab } from "./components/CourtLab";
+import type { Game } from "@vision/model/courts";
+import { Courts, CourtPicks, CourtPage } from "./components/Courts";
 import { sports } from "@vision/model/courts";
 import {
   Table,
@@ -13,7 +23,7 @@ import { Button as Action } from "@/components/ui/button";
 import { SelectItem } from "@/components/ui/select";
 import { useEffect, useState } from "react";
 import benchmark from "@vision/model/benchmark.json";
-import { assess, type Criteria, type Pick } from "@vision/model/slip";
+import { rank, type Criteria, type Pick } from "@vision/model/slip";
 import type { EventGame } from "@vision/model/feeds";
 import { loadModel, type Forecast, type ModelData } from "./model";
 import {
@@ -453,9 +463,11 @@ function slipResults(ranked: Ranked, filter: Criteria) {
   const chosen = state.slip.chosen ?? automatic;
   const picks = top.filter((p) => chosen.includes(p.game.id));
   const full = picks.length >= limit && limit < top.length + 1;
-  const all = [...pins, ...picks];
-  const assessment = assess(all);
-  const combined = all.reduce((n, p) => n * p.price, 1);
+  const { all, assessment, combined } = slipReview(
+    [...pins, ...picks],
+    state.courts,
+    state.now,
+  );
   const missing = Object.entries(state.pinned).filter(
     ([id]) => !pins.some((p) => p.game.id === id),
   );
@@ -784,7 +796,7 @@ function Slip() {
         </div>
         {state.warning ? <p className="note warn">{state.warning}</p> : null}
       </Panel>
-      {!ranked && Object.keys(state.pinned).length ? (
+      {!ranked && !state.courts.mixed && Object.keys(state.pinned).length ? (
         <Panel>
           <h2>Pinned picks</h2>
           {Object.entries(state.pinned).map(([id, label]) => {
@@ -821,7 +833,25 @@ function Slip() {
           for that match.
         </p>
       )}
-      {ranked && filter ? slipResults(ranked, filter) : null}
+      {ranked && filter
+        ? slipResults(ranked, filter)
+        : state.courts.mixed
+          ? slipResults(
+              rank(
+                data,
+                data.players,
+                state.changes,
+                {
+                  min: Infinity,
+                  max: Infinity,
+                  count: 0,
+                  pinned: state.pinned,
+                },
+                state.now,
+              ),
+              { min: Infinity, max: Infinity, count: 0 },
+            )
+          : null}
     </div>
   );
 }
@@ -1251,7 +1281,52 @@ function SectionBar() {
 export default function App() {
   useStoreVersion();
   const data = getData();
-  const [sport, select] = useState(0);
+  const [page, showPage] = useState<Game | undefined>(
+    () => history.state?.court,
+  );
+  const [sport, select] = useState(() =>
+    page ? sports.indexOf(page.sport) : 0,
+  );
+  const [lab, selectLab] = useState(0);
+  function openPage(g: Game) {
+    history.pushState(
+      { court: g, view: state.view, scroll: window.scrollY },
+      "",
+      "#match/" + encodeURIComponent(g.id),
+    );
+    showPage(g);
+    window.scrollTo(0, 0);
+  }
+  useEffect(() => {
+    function pop() {
+      const game = history.state?.court as Game | undefined;
+      if (game) {
+        if (game.id.startsWith("lab:")) {
+          selectLab(sports.indexOf(game.sport));
+          state.view = "matchup";
+        } else {
+          select(sports.indexOf(game.sport));
+          state.view = "matches";
+        }
+      }
+      showPage(game);
+      notify();
+    }
+    window.addEventListener("popstate", pop);
+    if (history.state?.court) pop();
+    return () => window.removeEventListener("popstate", pop);
+  }, []);
+  useEffect(() => {
+    if (page && state.view !== history.state?.view) {
+      showPage(undefined);
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+  }, [state.view, page]);
+  const closePage = () => {
+    const y = history.state?.scroll ?? 0;
+    history.back();
+    setTimeout(() => window.scrollTo(0, y), 100);
+  };
   const [refresh, reload] = useState(0);
   const court = state.view === "matches" ? sports[sport] : "Football";
   const [ready, setReady] = useState(!!data);
@@ -1346,34 +1421,90 @@ export default function App() {
         </div>
       )}
       <main id="view" key={state.view}>
-        {state.view !== "matches" && (
-          <h1 className="page-title">
-            {views.find(([k]) => k === state.view)?.[1]}
-          </h1>
+        {page && (
+          <CourtPage
+            key={page.id}
+            game={page}
+            refresh={refresh}
+            close={closePage}
+          />
         )}
-        {state.view === "matches" ? (
-          <>
-            <div className="sport-switch">
-              <Segmented labels={[...sports]} value={sport} onChange={select} />
-            </div>
-            {court === "Football" ? (
-              <Matches />
-            ) : (
-              <Courts key={court} sport={court} refresh={refresh} />
-            )}
-          </>
-        ) : state.view === "slip" ? (
-          <>
-            <CourtPicks />
-            <Slip />
-          </>
-        ) : state.view === "matchup" ? (
-          <Matchup />
-        ) : state.view === "history" ? (
-          <History />
-        ) : (
-          <Settings />
-        )}
+        <div hidden={!!page} className="view-body">
+          {state.view !== "matches" && (
+            <h1 className="page-title">
+              {views.find(([k]) => k === state.view)?.[1]}
+            </h1>
+          )}
+          {state.view === "matches" ? (
+            <>
+              <div className="sport-switch">
+                <Segmented
+                  labels={[...sports]}
+                  value={sport}
+                  onChange={select}
+                />
+              </div>
+              {court === "Football" ? (
+                <Matches />
+              ) : (
+                <Courts
+                  key={court}
+                  sport={court}
+                  refresh={refresh}
+                  openPage={openPage}
+                />
+              )}
+            </>
+          ) : state.view === "slip" ? (
+            <>
+              <div className="sport-switch">
+                <Segmented
+                  labels={modes}
+                  value={slipMode(state.courts)}
+                  onChange={(i) => saveCourts(selectMode(state.courts, i))}
+                />
+              </div>
+              {state.courts.mixed && (
+                <p className="note">
+                  Mixed slip · all three sports share one assessment. The odds
+                  filter applies to football only.
+                </p>
+              )}
+              <CourtPicks />
+              {state.courts.sport ? (
+                <SportBuilder
+                  key={state.courts.sport}
+                  sport={state.courts.sport}
+                />
+              ) : (
+                <Slip />
+              )}
+            </>
+          ) : state.view === "matchup" ? (
+            <>
+              <div className="sport-switch">
+                <Segmented
+                  labels={[...sports]}
+                  value={lab}
+                  onChange={selectLab}
+                />
+              </div>
+              {lab === 0 ? (
+                <Matchup />
+              ) : (
+                <CourtLab
+                  key={lab}
+                  basketball={lab === 1}
+                  openPage={openPage}
+                />
+              )}
+            </>
+          ) : state.view === "history" ? (
+            <History />
+          ) : (
+            <Settings />
+          )}
+        </div>
       </main>
       <SectionBar />
     </div>

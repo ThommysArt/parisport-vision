@@ -1,3 +1,5 @@
+import { PlayerTable } from "./DataViews";
+import { footballRows } from "@vision/model/playerTable";
 import { MatchReport } from "./MatchReport";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button as Action } from "@/components/ui/button";
@@ -648,6 +650,13 @@ function Teams({ target }: { target: DetailTarget }) {
           notify();
         }}
       />
+      {!!profile?.roster.length && (
+        <Panel>
+          <h3>Player stats</h3>
+          <p className="note">Recent appearances · select a column to sort</p>
+          <PlayerTable players={footballRows(profile.roster)} />
+        </Panel>
+      )}
       {!!rows.length && (
         <Panel>
           <div className="between">
@@ -915,6 +924,12 @@ function PinButton({
   return (
     <Action
       variant="ghost"
+      style={{
+        backgroundImage:
+          "linear-gradient(90deg, var(--pick-fill) " +
+          pick.probability * 100 +
+          "%, transparent 0)",
+      }}
       className={`pin ${active ? "active" : ""}`}
       onClick={() =>
         pinEvent(game.id, state.pinned[game.id] === label ? undefined : label)

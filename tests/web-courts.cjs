@@ -72,38 +72,74 @@ async function tap(label) {
   await tap("Fast pace");
   await expectText(/Scenario · Fast pace/);
   await tap("Baseline");
-  await tap("Events");
+  await tap("Tactics");
+  assert.match(d.body.textContent, /Shot profile/);
+  await tap("Markets");
   await expectText(/First half/);
   await tap("Raise Total points");
   await tap("Overview");
   await tap("Pin winner · Team One");
+  await tap("← Basketball");
   await tap("Results");
   await expectText(/90–88/);
   await tap("Open Team One vs Team Two");
   await expectText(/longest unanswered run/);
   await tap("Players");
   await expectText(/First Guard/);
-  await expectText(/22 PTS/);
+  assert.ok(d.querySelector('td[aria-label="First Guard PTS 22"]'));
   await tap("Timeline");
   await expectText(/Technical foul/);
+  await tap("← Basketball");
   await tap("Tennis");
   await tap("Open Player One vs Player Two");
   await expectText(/Current ATP/);
   await tap("Pin winner · Player Two");
+  await tap("← Tennis");
   await tap("Results");
   await tap("Open Player One vs Player Two");
   await expectText(/Games won in each set/);
   await expectText(/6–3\s+6–2/);
+  await tap("← Tennis");
+  await tap("Archive");
+  await tap("With point log");
+  const archived = [...d.querySelectorAll("[aria-label]")].find((el) =>
+    el
+      .getAttribute("aria-label")
+      ?.startsWith("Open Lorenzo Musetti vs Rafael Jodar"),
+  );
+  assert.ok(archived);
+  await tap(archived.getAttribute("aria-label"));
+  await tap("Points");
+  assert.match(d.body.textContent, /S1 · /);
+  await tap("← Tennis");
+  await tap("Results");
   await tap("Bet slip");
+  await tap("NBA");
+  assert.match(d.body.textContent, /Basketball builder/);
+  await tap("Tennis");
+  assert.match(d.body.textContent, /Tennis builder/);
+  await tap("Mixed");
+  assert.match(d.body.textContent, /All 2 to land/);
   assert.equal(
     d.querySelector('nav [aria-current="page"]').getAttribute("aria-label"),
     "Bet slip",
   );
   await tap("Remove Player Two");
   await tap("Remove Team One");
+  await tap("Football");
   const library = JSON.parse(w.localStorage.getItem("pv-courts"));
   assert.deepEqual(library.picks, {});
   assert.ok(library.saved["NBA:12"]);
+  await tap("Matchup");
+  await tap("Tennis");
+  await tap("WTA");
+  await tap("Swap sides");
+  await tap("Run model");
+  assert.match(d.body.textContent, /Hypothetical/);
+  await tap("Tactics");
+  assert.match(d.body.textContent, /Serve & return plan/);
+  await tap("← Matchup");
+  await tap("Football");
   await tap("Matches");
   await tap("Football");
   await expectText(/Warnings/);

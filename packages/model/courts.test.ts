@@ -207,6 +207,37 @@ test("A tennis report joins historical rates in either draw order only for match
   const rates = (game: typeof g) =>
     courtReport(game).stats.find((s) => s.label === "Service points won")
       ?.values;
+  const recap = courtReport(g);
+  assert.equal(recap.rallies.length, 45);
+  assert.ok(!recap.notes.some((n) => n.includes("GER,") || n.includes("ITA,")));
+  assert.equal(
+    recap.rallies.reduce((sum, g) => sum + g.points.length, 0),
+    275,
+  );
+  assert.match(recap.events.at(-1)!.text, /Sinner converted match point/);
+  assert.ok(
+    recap.boards.some(
+      (b) => b.title === "Pressure by set" && b.metrics.length === 8,
+    ),
+  );
+  assert.ok(recap.notes.some((n) => n.includes("totals differ")));
+  assert.deepEqual(recap.stats.find((x) => x.label === "Points won")?.values, [
+    "128",
+    "140",
+  ]);
+  assert.deepEqual(
+    recap.players.map((team) => team[0].cells.ACE),
+    ["17", "15"],
+  );
+  assert.equal(
+    courtReport({ ...g, at: "2026-09-11T00:00:00Z" }).rallies.length,
+    0,
+  );
+  const reverse = courtReport({ ...g, sides: [g.sides[1], g.sides[0]] });
+  assert.deepEqual(
+    reverse.rallies.map((x) => x.values),
+    recap.rallies.map((x) => x.values.toReversed()),
+  );
   const direct = rates(g);
   assert.ok(direct?.every((v) => v.endsWith("%")));
   assert.deepEqual(
@@ -293,4 +324,106 @@ test("Football report keeps incidents, normalized passing, pressure and player c
   assert.equal(r.events.length, 2);
   assert.equal(r.stats.find((x) => x.label === "Pass Pct")?.values[0], "94.0%");
   assert.equal(r.players[0][0].line, "1 G");
+});
+
+import { courtGroups, selectMode, slipReview, slipMode } from "./courtSlip.ts";
+import { opponents, hypothetical } from "./courtDetail.ts";
+import { playerTable } from "./playerTable.ts";
+import supplements from "./result-supplements.json" with { type: "json" };
+test("Mixed is opt-in and excludes started and unpriced legacy probabilities", () => {
+  const lib = pickWinner(
+    pickWinner(emptyLibrary, nba, "A", now, 0.6),
+    tennis,
+    "B",
+    now,
+    0.75,
+    true,
+  );
+  assert.equal(slipReview([], lib, now).all.length, 0);
+  const mixed = selectMode(lib, 3);
+  assert.equal(slipMode(mixed), 3);
+  const review = slipReview([], mixed, now);
+  assert.equal(review.all.length, 2);
+  assert.equal(review.combined, 0);
+  assert.equal(review.assessment?.risky.length, 1);
+  assert.ok(Math.abs(review.assessment!.chance - 0.45) < 1e-10);
+  assert.equal(courtGroups(lib, now, "Tennis").eligible.length, 1);
+  assert.equal(courtGroups(lib, Date.parse(nba.at)).eligible.length, 0);
+  assert.equal(
+    courtGroups(pickWinner(emptyLibrary, nba, "B", now), now).eligible.length,
+    0,
+  );
+});
+test("Each matchup pool has distinct opponents and validates the format", () => {
+  for (const tour of ["NBA", "ATP", "WTA"] as const) {
+    const pool = opponents(tour);
+    assert.ok(pool.length >= 30);
+    const match = hypothetical(tour, pool, 5, now);
+    assert.equal(match.tour, tour);
+    assert.equal(match.bestOf, tour === "ATP" ? 5 : 3);
+    assert.throws(() => hypothetical(tour, [pool[0], pool[0]]));
+  }
+});
+test("Supplementary data requires matching scores and preserves the whole scoring line", () => {
+  const [id, entry] = Object.entries(
+    JSON.parse(supplements.nba) as Record<
+      string,
+      { scores: number[]; periods: Record<string, number[]> }
+    >,
+  ).find(([, e]) => Object.keys(e.periods).length)!;
+  const game = structuredClone(nba);
+  game.state = "final";
+  game.id = "NBA:" + id;
+  game.sides.forEach((s, i) => (s.points = entry.scores[i]));
+  const r = courtReport(game);
+  assert.deepEqual(
+    [0, 1].map((i) => r.flow.reduce((a, f) => a + f.values[i], 0)),
+    entry.scores,
+  );
+  assert.ok(r.players.every((t) => t.length > 4));
+  assert.ok(r.stats.some((s) => s.label === "Clutch points"));
+  const table = playerTable(r.players[0], "PTS");
+  assert.ok(
+    Number(table.sorted[0].cells.PTS) >= Number(table.sorted[1].cells.PTS),
+  );
+  game.sides[0].points++;
+  assert.equal(courtReport(game).players[0].length, 0);
+  const [key, [at, score]] = Object.entries(
+    JSON.parse(supplements.football) as Record<string, [string, number[]]>,
+  )[0];
+  const [league, home, away] = key.split("|");
+  const soccer = {
+    id: "1",
+    homeId: "2",
+    awayId: "3",
+    league,
+    home,
+    away,
+    at,
+    score,
+    goals: [],
+    reds: [],
+    pressure: [0, 0],
+  };
+  assert.ok(footballReport(soccer).stats.some((s) => s.label === "Half-time"));
+  assert.equal(footballReport({ ...soccer, at: "2019-01-01" }).stats.length, 0);
+});
+
+import { tennisArchive } from "./matchReport.ts";
+test("Tennis archive separates repeated draws even with the same players and scores", () => {
+  const games = tennisArchive();
+  assert.equal(games.length, new Set(games.map((g) => g.id)).size);
+  const rematches = games.filter(
+    (g) =>
+      g.sides[0].name === "Rafael Jodar" &&
+      g.sides[1].name === "Arthur Fils" &&
+      g.sides[0].periods.join() === "7,6",
+  );
+  assert.equal(rematches.length, 2);
+  for (const game of rematches) {
+    const report = courtReport(game);
+    assert.ok(report.rallies.length);
+    assert.equal(report.players[0].length, 1);
+    assert.ok(report.events.at(-1)?.text.includes("converted match point"));
+  }
 });

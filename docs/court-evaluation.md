@@ -10,6 +10,15 @@ Across 2016–2026, 29,405 ATP and 27,505 WTA rows met the minimum service-point
 
 Completed matches have separate reporting data. The December snapshot includes derived rates for 5,338 tennis matches during 2026. A report uses those rates only for a unique match on the same tour with matching player names and set scores within the tournament date window. Cases with missing or ambiguous data retain the available scoreboard information. Football and NBA reports load provider summaries on demand. Football pressure uses regulation shots, corners and goals in five-minute windows. NBA runs come from play-by-play scoring changes. Neither chart represents a replay of a forecast.
 
+## Completed match sources
+
+The basketball Archive offers 1,041 searchable games. The additional sources below are bundled snapshots from December 14, 2026. A refresh in the app updates ESPN feeds. Regenerating the files below and shipping the result updates the archives. A game outside these archives can have only the data supplied by ESPN. The model's 2016 training start does not imply point-by-point coverage from 2016.
+
+- [TennisMyLife](https://stats.tennismylife.org/tennis-match-database#usage-terms) supplies event context, service counts and player attributes. Prior meetings are limited to active profiles, use dates before the forecast and exclude retirements, walkovers and defaults. Tournament dates can precede play by several days. For completed events we exclude the immediately preceding tournament window from prior meetings.
+- The [Tennis Abstract Match Charting Project](https://github.com/JeffSackmann/tennis_MatchChartingProject) by Jeff Sackmann and volunteer charters supplies 409 men's and 393 women's matches, including some events outside the main tours. Of these, 722 align with the TennisMyLife snapshot and 80 have chart-only reports, giving 5,418 unique reports in the tennis Archive. Chart-only statistics come from the point log. Individual contributors are credited in Tactics. The derived point tapes and stroke counts in `chart-m.json` and `chart-w.json` are adaptations under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). The generator converts shot notation into approximate rally lengths, serve direction, point outcomes and stroke counts. Matches must have ordered points, consistent game scores, a unique date within two days, matching players, tour and set results. The chart and tournament totals remain separate. Pressure points count tie-break points, break points, set points and points from deuce onward once each.
+- [Ball Exclusives](https://ballexclusives.com/data/) supplies NBA box scores, team comparisons, runs, bench and clutch scoring for 354 completed games. The archive uses ESPN event identifiers and may share upstream data with ESPN. Scores and identifiers must agree. The importer validated 353 scoring series against their finals and withheld the remaining series. A four-minute bar is a scoring total for that interval. Overtimes are shown individually.
+- [Football-Data.co.uk](https://www.football-data.co.uk/englandm.php) supplies 668 recent results across eleven league files, including half-time scores, discipline, shots, corners, referees and expected goals where published. The join requires league, ordered teams, a date within 36 hours and the same final score.
+
 ## Time splits and results
 
 The NBA score regression uses 11,976 regular-season games since January 2016 from [the sportsdataverse team box scores](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_nba_team_boxscores) with at least four prior games for each side. The evaluation walks forward through the following season using only earlier finals. Tennis reads annual files from 2016, discounts earlier seasons and freezes serving profiles, age/height/experience priors and Elo before October 1, 2026 and evaluates subsequent tournaments with completed singles scores. Tennis dates refer to tournament starts. Retirements, walkovers and bracketed match tie-breaks are excluded from evaluation.
@@ -29,7 +38,10 @@ The evaluation runs 256 draws per game to bound runtime. The app uses 1,200. The
 From the repository root with Python 3 and Node 24 or newer, run the following for the December snapshot.
 
 ```sh
-COURT_DATE=2026-12-14 python3 ml/courts.py
+export COURT_DATE=2026-12-14
+python3 ml/courts.py
+python3 ml/charting.py
+python3 ml/reports.py
 node ml/train-nba.mjs
 node ml/evaluate-courts.mjs
 pnpm check
