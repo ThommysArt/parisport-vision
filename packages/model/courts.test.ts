@@ -1,6 +1,6 @@
 import pack from "./snapshot.json" with { type: "json" };
 const synthetic = "testOnly" in pack;
-import { clearFeeds } from "./feedCache.ts";
+import { clearFeeds, configureFeeds, type Entry } from "./feedCache.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -206,6 +206,71 @@ test("ATP and WTA singles ranks stay separate from each other and from draw seed
   );
   assert.ok(games.every((game) => game.sides.every((side) => side.seed === 3)));
   await clearFeeds();
+});
+test("NBA refresh keeps today's persisted fixtures through an ESPN failure", async (t) => {
+  const disk = new Map<string, Entry>();
+  const store = {
+    read: async (url: string) => disk.get(url),
+    write: async (entry: Entry) => {
+      disk.set(entry.url, entry);
+    },
+    clear: async () => disk.clear(),
+  };
+  configureFeeds(store);
+  t.after(clearFeeds);
+  let time = Date.parse("2026-12-14T20:01Z");
+  let broken = false;
+  let cleared = false;
+  const today = "2026-12-14";
+  const liveBoard = {
+    events: [
+      {
+        name: "Game",
+        competitions: [
+          {
+            ...match,
+            status: {
+              type: {
+                ...match.status.type,
+                name: "STATUS_IN_PROGRESS",
+                state: "in",
+              },
+            },
+          },
+        ],
+      },
+    ],
+  };
+  t.mock.method(Date, "now", () => time);
+  const fetch = t.mock.method(globalThis, "fetch", async (url: string) => {
+    if (!url.includes("dates=20261214")) return Response.json({ events: [] });
+    if (broken) return Response.json({ message: "Temporarily unavailable" });
+    return Response.json(cleared ? { events: [] } : liveBoard);
+  });
+  const signal = new AbortController().signal;
+  const initial = await schedule("Basketball", today, signal);
+  assert.equal(initial.games[0].state, "live");
+  assert.match(fetch.mock.calls[0].arguments[0], /dates=20261213/);
+  assert.ok([...disk.values()].some((entry) => entry.until === time + 20000));
+
+  // Reset the in-memory cache while leaving the stored entries for the next load.
+  configureFeeds({ ...store, clear: async () => {} });
+  await clearFeeds();
+  configureFeeds(store);
+  time += 30000;
+  broken = true;
+  const calls = fetch.mock.callCount();
+  const cached = await schedule("Basketball", today, signal, true);
+  assert.equal(fetch.mock.callCount(), calls);
+  assert.deepEqual(cached.games, initial.games);
+  const partial = await schedule("Basketball", today, signal);
+  assert.deepEqual(partial.games, initial.games);
+  assert.match(partial.warning, /cached fixtures/);
+
+  broken = false;
+  cleared = true;
+  const recovered = await schedule("Basketball", today, signal);
+  assert.deepEqual(recovered, { games: [], warning: "" });
 });
 import { courtReport, footballReport } from "./matchReport.ts";
 test("Final basketball report keeps home ordering, lead reversals, overtime and incidents", () => {

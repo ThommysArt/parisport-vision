@@ -1,4 +1,4 @@
-import { feedJson } from "./feedCache.ts";
+import { boardJson, feedJson } from "./feedCache.ts";
 // ESPN scoreboards use a flat NBA schedule and tournament draws for tennis.
 export const sports = ["Football", "Basketball", "Tennis"] as const;
 export type CourtSport = "Basketball" | "Tennis";
@@ -459,33 +459,43 @@ export async function schedule(
   sport: CourtSport,
   today: string,
   signal: AbortSignal,
+  cachedOnly = false,
 ) {
   const days = dayRange(today);
   const key = (d: string) => d.replaceAll("-", "");
   const games = new Map<string, Game>();
   const ranks = new Map<string, number>();
   let errors = 0,
-    loaded = 0;
+    loaded = 0,
+    staleBoards = 0;
   async function load(tour: Tour, dates: string) {
     const path =
       tour === "NBA" ? "basketball/nba" : "tennis/" + tour.toLowerCase();
     try {
-      const data = await request(
-        path + "/scoreboard?dates=" + dates + "&limit=200",
+      const { data, stale } = await boardJson(
+        base + path + "/scoreboard?dates=" + dates + "&limit=200",
         signal,
+        cachedOnly,
       );
       for (const game of parseBoard(tour, data))
         if (days.includes(gameDay(game))) games.set(game.id, game);
       loaded++;
+      if (stale) staleBoards++;
     } catch {
       errors++;
     }
   }
   if (sport === "Basketball") {
     // NBA dates are Eastern. Include the adjacent days for local time zones.
-    const queue = dayRange(days[0])
-      .slice(6, 7)
-      .concat(days, dayRange(days.at(-1)!)[8]);
+    // Load both sides of local midnight before the rest of the window.
+    const queue = days
+      .slice(6, 9)
+      .concat(
+        dayRange(days[0])[6],
+        days.slice(0, 6),
+        days.slice(9),
+        dayRange(days.at(-1)!)[8],
+      );
     await Promise.all(
       Array.from({ length: 4 }, async () => {
         while (queue.length && !signal.aborted)
@@ -500,9 +510,10 @@ export async function schedule(
           load(tour, key(days[0]) + "-" + key(days.at(-1)!)),
           (async () => {
             try {
-              const data: Rankings = await request(
-                "tennis/" + slug + "/rankings",
+              const { data }: { data: Rankings } = await boardJson(
+                base + "tennis/" + slug + "/rankings",
                 signal,
+                cachedOnly,
               );
               for (const row of data.rankings.find((r) => r.type === slug)
                 ?.ranks ?? [])
@@ -524,8 +535,12 @@ export async function schedule(
     ),
     warning: !loaded
       ? "ESPN schedule unavailable. Retry or open saved snapshots."
-      : errors
-        ? "Some ESPN data unavailable. Coverage may be incomplete."
-        : "",
+      : staleBoards
+        ? errors
+          ? "Showing cached fixtures. Some ESPN data is still unavailable."
+          : "Showing cached fixtures while ESPN refreshes are unavailable."
+        : errors
+          ? "Some ESPN data unavailable. Coverage may be incomplete."
+          : "",
   };
 }
