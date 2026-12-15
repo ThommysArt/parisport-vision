@@ -43,6 +43,8 @@ export type Game = {
   timed: boolean;
   state: "scheduled" | "live" | "final" | "other";
   status: string;
+  period?: number;
+  clock?: number;
   sides: [Side, Side];
 };
 export type Library = {
@@ -91,6 +93,8 @@ type Competition = {
   venue?: { fullName?: string; court?: string };
   round?: { displayName: string };
   status?: {
+    period?: number;
+    clock?: number;
     type?: {
       name: string;
       state: string;
@@ -187,14 +191,13 @@ export function parseBoard(tour: Tour, data: Scoreboard): Game[] {
       )
         continue;
       if (nba && c.competitors[1].homeAway === "home") sides.reverse();
-      const state =
-        status.name === "STATUS_SCHEDULED"
+      const state = status.completed
+        ? "final"
+        : status.name === "STATUS_SCHEDULED"
           ? "scheduled"
           : status.state === "in"
             ? "live"
-            : status.completed
-              ? "final"
-              : "other";
+            : "other";
       games.push({
         id: tour + ":" + c.id,
         notes: [
@@ -215,6 +218,8 @@ export function parseBoard(tour: Tour, data: Scoreboard): Game[] {
         at: c.date,
         timed: c.timeValid !== false,
         state,
+        period: c.status?.period,
+        clock: c.status?.clock,
         status:
           state === "scheduled"
             ? "Scheduled"
@@ -258,6 +263,9 @@ export function when(g: Game) {
         })
       : "Time TBC")
   );
+}
+export function marketsOpen(g: Game) {
+  return g.state === "scheduled" || g.state === "live";
 }
 export function upcoming(g: Game, now: number) {
   return (
@@ -348,7 +356,7 @@ export function describe(g: Game, games: Game[], now: number) {
     );
     basis = "Recent wins and losses in this window";
   }
-  const eligible = upcoming(g, now);
+  const eligible = marketsOpen(g);
   const first =
     basis && eligible
       ? Math.round(100 / (1 + Math.exp(strengths[1]! - strengths[0]!)))
@@ -361,7 +369,7 @@ export function describe(g: Game, games: Game[], now: number) {
         ". High uncertainty. No comparable data for a percentage."
       : "Insufficient comparable data for a forecast.";
   const explanation = !eligible
-    ? "Pre-match estimates closed."
+    ? "Forecast unavailable for this match."
     : !basis
       ? lean
       : basis + ". Experimental, uncalibrated estimate. High uncertainty.";
@@ -370,6 +378,29 @@ export function describe(g: Game, games: Game[], now: number) {
     percent: first == null ? undefined : [first, 100 - first],
     explanation,
   };
+}
+
+// Keep the probability from the time of selection, even as the match progresses.
+export function reconcileGames(library: Library, games: Game[]): Library {
+  const picks = { ...library.picks };
+  const saved = { ...library.saved };
+  let changed = false;
+  for (const game of games) {
+    const pick = picks[game.id];
+    if (pick && pick.game.state !== "final" && pick.game.state !== game.state) {
+      picks[game.id] = { ...pick, game };
+      changed = true;
+    }
+    if (
+      saved[game.id] &&
+      saved[game.id].state !== "final" &&
+      saved[game.id].state !== game.state
+    ) {
+      saved[game.id] = game;
+      changed = true;
+    }
+  }
+  return changed ? { ...library, picks, saved } : library;
 }
 
 export function toggleSaved(lib: Library, g: Game): Library {
@@ -388,7 +419,7 @@ export function pickWinner(
 ): Library {
   const picks = { ...lib.picks };
   if (!winner || picks[g.id]?.winner === winner) delete picks[g.id];
-  else if (upcoming(g, now) && g.sides.some((p) => p.name === winner))
+  else if (marketsOpen(g) && g.sides.some((p) => p.name === winner))
     picks[g.id] = { game: g, winner, probability, flagged };
   return { ...lib, picks };
 }
@@ -402,7 +433,7 @@ export function pickEvent(
   probability?: number,
   flagged = false,
 ): Library {
-  if (!upcoming(g, now) || !label) return lib;
+  if (!marketsOpen(g) || !label) return lib;
   const picks = { ...lib.picks };
   if (picks[g.id]?.market && picks[g.id].winner === label) delete picks[g.id];
   else

@@ -2,7 +2,7 @@ import atpPrior from "./atp-serve.json" with { type: "json" };
 import wtaPrior from "./wta-serve.json" with { type: "json" };
 import { predictScore } from "./nbaFit.ts";
 import passing from "./passing.json" with { type: "json" };
-import { type Game, upcoming } from "./courts.ts";
+import { type Game, marketsOpen } from "./courts.ts";
 import { history, profile, asOf, type Report } from "./courtSources.ts";
 
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
@@ -57,6 +57,7 @@ export type Analysis = {
   flow: { label: string; left: number; right: number }[];
   wins: number[];
   score: string;
+  live?: string;
   rows: Rows;
   trials: number;
 };
@@ -311,11 +312,45 @@ function basketball(g: Game, out: Analysis, scenario: number, report?: Report) {
     );
     return periods.map((v) => (means[i] * v) / sum(periods));
   });
-  for (let q = 0; q < 4; q++)
-    out.periods.push({
-      label: "Q" + (q + 1) + " points",
-      values: qMean.map((a) => fmt(a[q])),
-    });
+  const period = g.period ?? 0;
+  const seconds = g.clock ?? NaN;
+  const live =
+    g.state === "live" &&
+    Number.isInteger(period) &&
+    period >= 1 &&
+    Number.isFinite(seconds) &&
+    seconds >= 0 &&
+    seconds <= (period > 4 ? 300 : 720) &&
+    g.sides.every((s) => Number.isInteger(s.points) && s.points! >= 0);
+  // A total and clock suffice even when the feed omits the quarter splits.
+  const splits =
+    live &&
+    g.sides.every(
+      (s) =>
+        s.periods.length >= period - 1 &&
+        sum(s.periods.slice(0, period - 1)) <= s.points!,
+    );
+  const remaining = (q: number) =>
+    !live || q + 1 > period ? 1 : q + 1 < period ? 0 : seconds / 720;
+  const observed = (i: number, q: number) => {
+    if (!splits || q + 1 > period) return 0;
+    const side = g.sides[i];
+    return q + 1 < period
+      ? side.periods[q]
+      : side.points! - sum(side.periods.slice(0, q));
+  };
+  if (live) {
+    out.live = "Live score and clock · ";
+    out.warnings.push(
+      "Team scores use the live clock. Player, assists and threes estimates lack live box scores.",
+    );
+  }
+  if (!live || splits)
+    for (let q = 0; q < 4; q++)
+      out.periods.push({
+        label: "Q" + (q + 1) + " points",
+        values: qMean.map((a, i) => fmt(observed(i, q) + a[q] * remaining(q))),
+      });
   const leads = Array.from({ length: 4 }, () => [0, 0]);
   for (let j = 0; j < out.trials; j++) {
     const diff = [0, 0, 0, 0];
@@ -344,12 +379,29 @@ function basketball(g: Game, out: Analysis, scenario: number, report?: Report) {
           ),
         ),
       );
+      if (live)
+        for (let q = 0; q < 4; q++) {
+          const fraction = remaining(q);
+          const mean = qMean[i][q];
+          // Scale scoring variance with time, so short runs still vary.
+          const future = mean * fraction + (qs[q] - mean) * Math.sqrt(fraction);
+          qs[q] = observed(i, q) + Math.max(0, Math.round(future));
+        }
       let cumulative = 0;
       for (let q = 0; q < 4; q++) {
         cumulative += qs[q];
         diff[q] += i ? -cumulative : cumulative;
       }
-      const pts = sum(qs);
+      const pts =
+        live && period > 4
+          ? g.sides[i].points! +
+            Math.max(
+              0,
+              Math.round(
+                (11 * seconds) / 300 + normal() * 3 * Math.sqrt(seconds / 300),
+              ),
+            )
+          : sum(qs) + (live && !splits ? g.sides[i].points! : 0);
       points[i].push(pts);
       halves[i].push(qs[0] + qs[1]);
       assists[i].push(
@@ -395,11 +447,12 @@ function basketball(g: Game, out: Analysis, scenario: number, report?: Report) {
       if (a === b) points[rng() < 0.5 ? 0 : 1][j]++;
     }
   }
-  out.flow = leads.map(([a, b], i) => ({
-    label: "Q" + (i + 1),
-    left: a / out.trials,
-    right: b / out.trials,
-  }));
+  if (!live || splits)
+    out.flow = leads.map(([a, b], i) => ({
+      label: "Q" + (i + 1),
+      left: a / out.trials,
+      right: b / out.trials,
+    }));
   const margins = points[0].map((x, i) => x - points[1][i]),
     totals = points[0].map((x, i) => x + points[1][i]);
   const win = rate(margins, (x) => x > 0);
@@ -407,11 +460,12 @@ function basketball(g: Game, out: Analysis, scenario: number, report?: Report) {
   out.score = points.map(median).join(" : ");
   range(out, "Total points", totals);
   line(out, "Total points", totals);
-  line(
-    out,
-    "First half",
-    halves[0].map((x, i) => x + halves[1][i]),
-  );
+  if (!live || (splits && period <= 2 && (period < 2 || seconds > 0)))
+    line(
+      out,
+      "First half",
+      halves[0].map((x, i) => x + halves[1][i]),
+    );
   for (let i = 0; i < 2; i++) {
     const name = g.sides[i].name;
     range(out, name, points[i]);
@@ -636,6 +690,37 @@ function tennis(g: Game, out: Analysis, scenario: number) {
     ties: number[] = [],
     first: number[] = [],
     stages = Array.from({ length: best }, () => [0, 0]);
+  // Replay completed sets, then resume at the last reported game boundary.
+  const [a, b] = g.sides.map((s) => s.periods);
+  const observed: number[][] = [];
+  if (g.state === "live" && a.length === b.length) {
+    const won = [0, 0];
+    for (let i = 0; i < a.length; i++) {
+      const pair = [a[i], b[i]];
+      const hi = Math.max(...pair),
+        lo = Math.min(...pair);
+      const complete =
+        (hi === 6 && lo <= 4) || (hi === 7 && (lo === 5 || lo === 6));
+      if (
+        !pair.every(Number.isInteger) ||
+        lo < 0 ||
+        (!complete && (hi > 6 || i < a.length - 1)) ||
+        Math.max(...won) > best / 2
+      ) {
+        observed.length = 0;
+        break;
+      }
+      observed.push(pair);
+      if (complete) won[Number(b[i] > a[i])]++;
+    }
+  }
+  const live = observed.length > 0;
+  if (live) {
+    out.live = "Live sets and games · ";
+    out.warnings.push(
+      "Simulations start at the last reported game score. Server and current point score are unknown.",
+    );
+  }
   const scores = new Map<string, number>();
   for (let j = 0; j < out.trials; j++) {
     let server = rng() < 0.5 ? 0 : 1,
@@ -656,8 +741,14 @@ function tennis(g: Game, out: Analysis, scenario: number) {
       return w;
     }
     while (Math.max(...sc) < (best + 1) / 2) {
-      const set = [0, 0];
-      while (Math.max(...set) < 6 || Math.abs(set[0] - set[1]) < 2) {
+      const set = [...(observed[sum(sc)] ?? [0, 0])];
+      gs[0] += set[0];
+      gs[1] += set[1];
+      if (sum(set) === 13) tie++;
+      while (
+        Math.max(...set) < 7 &&
+        (Math.max(...set) < 6 || Math.abs(set[0] - set[1]) < 2)
+      ) {
         const tb = set[0] === 6 && set[1] === 6;
         const need = tb ? (slam && sum(sc) === best - 1 ? 10 : 7) : 4;
         const game = [0, 0];
@@ -713,9 +804,10 @@ function tennis(g: Game, out: Analysis, scenario: number) {
   const total = games[0].map((x, i) => x + games[1][i]),
     pts = points[0].map((x, i) => x + points[1][i]);
   range(out, "Total games", total);
-  range(out, "Total points", pts);
+  const pointLabel = live ? "Remaining points" : "Total points";
+  range(out, pointLabel, pts);
   line(out, "Total games", total);
-  line(out, "Total points", pts);
+  line(out, pointLabel, pts);
   market(
     out,
     "Deciding set",
@@ -737,10 +829,11 @@ function tennis(g: Game, out: Analysis, scenario: number) {
       name + " wins set 1",
       rate(first, (x) => x === i),
     );
-    range(out, name + " aces", aces[i]);
-    line(out, name + " aces", aces[i]);
-    line(out, name + " breaks", breaks[i]);
-    line(out, name + " double faults", doubles[i]);
+    const prefix = name + (live ? " remaining" : "");
+    range(out, prefix + " aces", aces[i]);
+    line(out, prefix + " aces", aces[i]);
+    line(out, prefix + " breaks", breaks[i]);
+    line(out, prefix + " double faults", doubles[i]);
     line(out, name + " games", games[i]);
   }
   out.context.push(
@@ -770,7 +863,7 @@ export function analyze(
     score: "",
     trials,
   };
-  if (!upcoming(g, now)) return out;
+  if (!marketsOpen(g)) return out;
   if (g.tour === "NBA") basketball(g, out, scenario, report);
   else tennis(g, out, scenario);
   if (out.wins.length) {

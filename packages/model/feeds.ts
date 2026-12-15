@@ -21,6 +21,7 @@ export type EventGame = Fixture & {
   homeId: string;
   awayId: string;
   score?: number[];
+  ended?: boolean;
   quotes?: Quote[];
   goals: [number, string, number][];
   reds: [number, string][];
@@ -119,6 +120,9 @@ export function scoreboard(
       goals,
       reds,
       pressure,
+      ...(event.status?.type?.completed || event.status?.type?.state === "post"
+        ? { ended: true }
+        : {}),
       ...(event.status?.type?.state === "pre"
         ? { quotes: quotes(c.odds) }
         : {}),

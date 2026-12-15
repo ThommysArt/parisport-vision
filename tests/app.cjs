@@ -148,7 +148,7 @@ const report = () => console.log(w.location.pathname);
   };
   await tap("Basketball");
   await tap(
-    new Date(clock).toLocaleDateString("en-GB", {
+    new Date(clock + day).toLocaleDateString("en-GB", {
       weekday: "short",
       day: "numeric",
       month: "short",
@@ -160,6 +160,7 @@ const report = () => console.log(w.location.pathname);
   await tap("Saved");
   await tap("Open Team One vs Team Two");
   assert.match(d.body.textContent, /Median score/);
+  assert.match(d.body.textContent, /Live score and clock/);
   await tap("Choose player · Team One");
   await tap("Rookie Guard");
   assert.match(d.body.textContent, /Rookie Guard pts/);

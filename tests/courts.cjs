@@ -114,6 +114,16 @@ module.exports = function courtFeed(url, clock) {
     })),
   }));
   if (!tennis) {
+    const live = competitions[0];
+    live.date = new Date(clock - 5 * 60000).toISOString();
+    live.status = {
+      type: { name: "STATUS_IN_PROGRESS", state: "in", shortDetail: "Q1" },
+      period: 1,
+      clock: 480,
+    };
+    live.competitors.forEach((side, i) => {
+      side.score = i ? "9" : "12";
+    });
     for (let n = 1; n <= 6; n++) {
       const game = structuredClone(competitions[1]);
       game.id = "final-" + n;

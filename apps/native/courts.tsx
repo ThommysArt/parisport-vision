@@ -1,3 +1,4 @@
+import { usePickStatus } from "@vision/model/useCourtSlip";
 import { useRouter } from "expo-router";
 import { Back } from "./ui";
 import { PlayerTable, Tactics } from "./data-views";
@@ -18,7 +19,7 @@ import {
   when,
   score,
   tennisRankLabel,
-  upcoming,
+  marketsOpen,
 } from "@vision/model/courts";
 import { filters, useCourts } from "@vision/model/useCourts";
 import { useTheme } from "./theme";
@@ -739,6 +740,7 @@ export function CourtPage({ game }: { game: Game }) {
         {a && d.section === 2 && (
           <>
             <Note>
+              {g.state === "live" && (a.live ?? "Pre-match baseline · ")}
               {d.scenario
                 ? "Scenario only · Return to Baseline or Auto to pin."
                 : "One pick per match · Simulated lines, no bookmaker prices."}
@@ -847,6 +849,7 @@ export function CourtPage({ game }: { game: Game }) {
 export function CourtPicks({ now }: { now: number }) {
   const { prefs } = useVision();
   const library = prefs.courts ?? emptyLibrary;
+  usePickStatus(library, (courts) => preferences({ courts }), now);
   const { s, mint } = useTheme();
   const picks = Object.values(library.picks).filter(
     (p) => !library.sport || p.game.sport === library.sport,
@@ -877,7 +880,7 @@ export function CourtPicks({ now }: { now: number }) {
               </T>
               <Note>
                 {game.sides.map((p) => p.name).join(" vs ")} · {when(game)}
-                {upcoming(game, now) ? "" : " · Started, excluded"}
+                {marketsOpen(game) ? "" : " · Closed, excluded"}
               </Note>
             </View>
             <Ionicons name="close-circle-outline" color={mint} size={24} />

@@ -244,13 +244,15 @@ export function rank(
       league = data.leagues[g.league];
     if (
       g.score ||
-      !(kick > now && kick <= now + 21 * DAY) ||
+      g.ended ||
+      !(kick <= now + 21 * DAY) ||
+      (kick <= now && !filter.pinned?.[g.id]) ||
       !league?.teams[g.home] ||
       !league.teams[g.away]
     )
       continue;
     const stamp = data.checked[g.at.slice(0, 10)],
-      fresh = !!stamp && now - stamp <= 2 * DAY;
+      fresh = kick > now && !!stamp && now - stamp <= 2 * DAY;
     const pin = filter.pinned?.[g.id];
     if (!pin) {
       if (

@@ -67,6 +67,7 @@ async function tap(label) {
   await tap("Saved");
   await tap("Open Team One vs Team Two");
   await expectText(/Median score/);
+  await expectText(/Live score and clock/);
   await tap("Stats");
   await expectText(/Assisted baskets/);
   await tap("Simulate");

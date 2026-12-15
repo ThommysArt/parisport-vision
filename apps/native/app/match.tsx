@@ -120,11 +120,12 @@ export default function Match() {
   const spread = handicap - 2.5;
   const game = context.games.find((g) => g.id === params.id);
   const picks =
-    tab === 3 && game && !game.score && Date.parse(game.at) > Date.now()
+    tab === 3 && game && !game.score && !game.ended
       ? eventChoices(
           game,
           report,
-          Date.now() - checked[game.at.slice(0, 10)] <= 2 * DAY,
+          Date.parse(game.at) > Date.now() &&
+            Date.now() - checked[game.at.slice(0, 10)] <= 2 * DAY,
         )
       : [];
   const option = (label: string, p: number, key = label) => {
@@ -231,7 +232,7 @@ export default function Match() {
         {tab <= 1 && <TeamNews sides={sides} matchKey={matchKey} />}
         {tab === 3 && (
           <>
-            {params.id && Date.parse(f.at) > Date.now() && (
+            {game && !game.score && !game.ended && (
               <View style={s.box}>
                 <T w={8} size={18}>
                   Add to bet slip

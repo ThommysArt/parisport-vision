@@ -1,3 +1,4 @@
+import { usePickStatus } from "@vision/model/useCourtSlip";
 import { PlayerTable, Tactics } from "./DataViews";
 import { tactics } from "@vision/model/courtDetail";
 import type { Game } from "@vision/model/courts";
@@ -10,7 +11,7 @@ import {
   pickWinner,
   score,
   tennisRankLabel,
-  upcoming,
+  marketsOpen,
   when,
 } from "@vision/model/courts";
 import { filters, useCourts } from "@vision/model/useCourts";
@@ -452,6 +453,7 @@ export function CourtPage({
         {a && d.section === 2 && (
           <>
             <p className="note">
+              {g.state === "live" && (a.live ?? "Pre-match baseline · ")}
               {d.scenario
                 ? "Scenario only · Return to Baseline or Auto to pin."
                 : "One pick per match · Simulated lines, no bookmaker prices."}
@@ -538,6 +540,7 @@ export function CourtPage({
   );
 }
 export function CourtPicks() {
+  usePickStatus(state.courts, saveCourts, state.now);
   const picks = Object.values(state.courts.picks).filter(
     (p) => !state.courts.sport || p.game.sport === state.courts.sport,
   );
@@ -563,7 +566,7 @@ export function CourtPicks() {
               </strong>
               <p className="note">
                 {game.sides.map((p) => p.name).join(" vs ")} · {when(game)}
-                {upcoming(game, state.now) ? "" : " · Started, excluded"}
+                {marketsOpen(game) ? "" : " · Closed, excluded"}
               </p>
             </div>
             <Action

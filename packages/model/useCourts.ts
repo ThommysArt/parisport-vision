@@ -21,7 +21,8 @@ import {
   toggleSaved,
   pickWinner,
   pickEvent,
-  upcoming,
+  marketsOpen,
+  reconcileGames,
   describe,
 } from "./courts.ts";
 
@@ -87,6 +88,10 @@ export function useCourts(
     return () => clearTimeout(timer);
   }, [feed]);
   const index = new Map(feed.games.map((g) => [g.id, g]));
+  useEffect(() => {
+    const next = reconcileGames(library, feed.games);
+    if (next !== library) save(next);
+  }, [feed.games]);
   const saved = Object.values(library.saved)
     .filter((g) => g.sport === sport)
     .map((g) => index.get(g.id) ?? g);
@@ -129,7 +134,11 @@ export function useCourts(
   const [section, changeSection] = useState(0);
   const [scenario, simulate] = useState(0);
   const active =
-    selectedGame && upcoming(selectedGame, now) ? selectedGame : undefined;
+    selectedGame &&
+    (index.has(selectedGame.id) || selectedGame.id.startsWith("lab:")) &&
+    marketsOpen(selectedGame)
+      ? selectedGame
+      : undefined;
   useEffect(() => {
     if (!active) return;
     const controller = new AbortController();
@@ -218,10 +227,13 @@ export function useCourts(
           ? undefined
           : fallback.percent,
       explanation: prediction
-        ? prediction.trials +
+        ? (prediction.live ??
+            (g.state === "live" ? "Pre-match baseline · " : "")) +
+          prediction.trials +
           " simulations · Experimental · Central 80% ranges · Data through " +
           asOf
-        : fallback.explanation,
+        : (g.state === "live" ? "Pre-match baseline · " : "") +
+          fallback.explanation,
       event: (label: string, p: number) =>
         save(
           pickEvent(
@@ -242,7 +254,7 @@ export function useCourts(
         !hypothetical &&
         !snapshot &&
         !feed.loading &&
-        upcoming(g, now),
+        marketsOpen(g),
       winner: library.picks[g.id]?.winner,
       pick: (name: string) => {
         const side = g.sides.findIndex((x) => x.name === name);
