@@ -1678,7 +1678,7 @@ h2,
       #1113 68%,
       #1d2806 100%
     ),
-    url("../../../packages/design/duel.jpg") center 35% / cover;
+    radial-gradient(ellipse at 60% 48%, #425431, #101510 80%);
 }
 .match-photo .save {
   top: 14px;

@@ -1,7 +1,7 @@
 {
   "name": "parisport-vision",
   "private": true,
-  "packageManager": "pnpm@10.33.2",
+  "packageManager": "pnpm@12.29.0",
   "scripts": {
     "dev": "pnpm --filter native start",
     "web": "pnpm --filter web dev",
@@ -9,12 +9,17 @@
     "check": "pnpm --filter native check && pnpm --filter web check && node --test packages/model/*.test.ts",
     "test:web": "node tests/web-courts.cjs",
     "test:app": "TZ=UTC node tests/app.cjs && TZ=UTC WEEKLY=1 node tests/app.cjs",
-    "train": "OPENBLAS_NUM_THREADS=1 .venv/bin/python ml/train.py && .venv/bin/python ml/profiles.py && .venv/bin/python ml/timing.py && .venv/bin/python ml/venues.py && OPENBLAS_NUM_THREADS=1 .venv/bin/python ml/trees.py && node ml/evaluate.mjs",
-    "refresh": ".venv/bin/python ml/download.py && .venv/bin/python ml/archive.py && .venv/bin/python ml/rosters.py && node ml/news.mjs && pnpm train"
+    "train": ".venv/bin/python ml/profiles.py && .venv/bin/python ml/timing.py && OPENBLAS_NUM_THREADS=1 .venv/bin/python ml/train.py && .venv/bin/python ml/venues.py && OPENBLAS_NUM_THREADS=1 .venv/bin/python ml/trees.py && node ml/evaluate.mjs",
+    "refresh": ".venv/bin/python ml/download.py && .venv/bin/python ml/archive.py && .venv/bin/python ml/rosters.py && node ml/news.mjs && pnpm train",
+    "data": "node ml/pack.mjs"
   },
   "devDependencies": {
-    "@resvg/resvg-js": "^2.6.2",
-    "jsdom": "31.2.0",
-    "prettier": "^3.10.2"
+    "@resvg/resvg-js": "2.6.2",
+    "jsdom": "31.3.0",
+    "prettier": "3.10.3"
+  },
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=26.0.0"
   }
 }

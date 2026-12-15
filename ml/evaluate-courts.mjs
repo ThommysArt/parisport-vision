@@ -19,6 +19,7 @@ try {
   bundle.asOf = bundle.year + "-10-01";
   for (const file of [
     "nbaFit.ts",
+    "nbaFeatures.ts",
     "nba-fit.json",
     "atp-serve.json",
     "wta-serve.json",

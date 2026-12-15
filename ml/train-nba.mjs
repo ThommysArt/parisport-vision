@@ -1,7 +1,7 @@
 // Fit a standardized ridge regression on prior regular-season games only.
 import { readFileSync, writeFileSync } from "node:fs";
 import data from "../packages/model/court-data.json" with { type: "json" };
-import { features } from "../packages/model/nbaFit.ts";
+import { features } from "../packages/model/nbaFeatures.ts";
 import { join } from "node:path";
 const archive = JSON.parse(
   readFileSync(

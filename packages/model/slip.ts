@@ -3,47 +3,8 @@ import { adjusted, type Absence } from "./context.ts";
 import { scorer, type League, type Player, type markets } from "./index.ts";
 import { DAY } from "./fit.ts";
 
-type Side = "home" | "away";
-export type Quote = { price: number } & (
-  | { market: "result"; side: Side | "draw" }
-  | { market: "total"; side: "over" | "under"; line: number }
-  | { market: "handicap"; side: Side; line: number }
-);
-
-// Only use a single book's latest listed side and line together. Whole and
-// quarter lines can push or split stakes, so the binary markets exclude them.
-export function quotes(odds: unknown): Quote[] {
-  const book =
-    Array.isArray(odds) && odds.find((b) => b?.provider?.name === "DraftKings");
-  if (!book) return [];
-  const offers: Quote[] = [];
-  function price(raw: unknown) {
-    const n = Number(raw);
-    if (!Number.isFinite(n) || Math.abs(n) < 100) return 0;
-    const value = Math.round((1 + (n > 0 ? n / 100 : -100 / n)) * 100) / 100;
-    return value > 1 && value <= 1000 ? value : 0;
-  }
-  for (const side of ["home", "draw", "away"] as const) {
-    const p = price(book.moneyline?.[side]?.close?.odds);
-    if (p) offers.push({ market: "result", side, price: p });
-  }
-  for (const side of ["over", "under"] as const) {
-    const q = book.total?.[side]?.close;
-    const line = Number(String(q?.line).replace(/^[ou]/i, "")),
-      p = price(q?.odds);
-    if (p && line >= 0.5 && line <= 4.5 && line % 1 === 0.5)
-      offers.push({ market: "total", side, line, price: p });
-  }
-  for (const side of ["home", "away"] as const) {
-    const q = book.pointSpread?.[side]?.close;
-    const line = Number(q?.line),
-      p = price(q?.odds);
-    const homeLine = side === "home" ? line : -line;
-    if (p && homeLine >= -2.5 && homeLine <= 1.5 && Math.abs(line) % 1 === 0.5)
-      offers.push({ market: "handicap", side, line, price: p });
-  }
-  return offers;
-}
+import type { Quote } from "./quotes.ts";
+export { quotes, type Quote } from "./quotes.ts";
 
 export type Criteria = {
   min: number;

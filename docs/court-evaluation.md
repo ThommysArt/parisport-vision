@@ -1,4 +1,6 @@
-# Court model evaluation
+# Historical court model evaluation
+
+This report describes a private December 2026 pack. The public source excludes the data and weights. CI fixtures are invented and have no predictive significance. Review [provider limits](../THIRD_PARTY.md) and [setup](local-data.md) before importing data.
 
 The December 14, 2026 build includes 1,041 NBA game records and derived profiles for 293 ATP and 299 WTA players. The UI shows estimates only for upcoming fixtures. Team IDs and normalized player names are matched within a tour. Unmatched names reduce coverage.
 
@@ -12,7 +14,7 @@ Completed matches have separate reporting data. The December snapshot includes d
 
 ## Completed match sources
 
-The basketball Archive offers 1,041 searchable games. The additional sources below are bundled snapshots from December 14, 2026. A refresh in the app updates ESPN feeds. Regenerating the files below and shipping the result updates the archives. A game outside these archives can have only the data supplied by ESPN. The model's 2016 training start does not imply point-by-point coverage from 2016.
+The basketball Archive offers 1,041 searchable games. The additional sources below are bundled snapshots from December 14, 2026. A refresh in the app updates ESPN feeds. Regenerating the files below for a local build updates the archives. A game outside these archives can have only the data supplied by ESPN. The model's 2016 training start does not imply point-by-point coverage from 2016.
 
 - [TennisMyLife](https://stats.tennismylife.org/tennis-match-database#usage-terms) supplies event context, service counts and player attributes. Prior meetings are limited to active profiles, use dates before the forecast and exclude retirements, walkovers and defaults. Tournament dates can precede play by several days. For completed events we exclude the immediately preceding tournament window from prior meetings.
 - The [Tennis Abstract Match Charting Project](https://github.com/JeffSackmann/tennis_MatchChartingProject) by Jeff Sackmann and volunteer charters supplies 409 men's and 393 women's matches, including some events outside the main tours. Of these, 722 align with the TennisMyLife snapshot and 80 have chart-only reports, giving 5,418 unique reports in the tennis Archive. Chart-only statistics come from the point log. Individual contributors are credited in Tactics. The derived point tapes and stroke counts in `chart-m.json` and `chart-w.json` are adaptations under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). The generator converts shot notation into approximate rally lengths, serve direction, point outcomes and stroke counts. Matches must have ordered points, consistent game scores, a unique date within two days, matching players, tour and set results. The chart and tournament totals remain separate. Pressure points count tie-break points, break points, set points and points from deuce onward once each.
@@ -35,18 +37,19 @@ The evaluation runs 256 draws per game to bound runtime. The app uses 1,200. The
 
 ## Reproduce
 
-From the repository root with Python 3 and Node 24 or newer, run the following for the December snapshot.
+From the repository root with Python 3.15 and Node 26, run the following for the December snapshot.
 
 ```sh
 export COURT_DATE=2026-12-14
 python3 ml/courts.py
 python3 ml/charting.py
 python3 ml/reports.py
+node ml/optional-data.mjs
 node ml/train-nba.mjs
 node ml/evaluate-courts.mjs
 pnpm check
 ```
 
-The Python step uses the [ESPN scoreboard](https://www.espn.com/nba/scoreboard) and [TennisMyLife](https://stats.tennismylife.org/tennis-match-database#usage-terms). It caches public responses under the ignored `.court-cache/` directory. Set `COURT_CACHE` for generation, training and evaluation to change that location. Providers can revise historical records. The tracked passing file contains team averages for passes and potential assists per game from the linked Hoops Junkie tables in the README. Update both columns and the date together when refreshing the dataset.
+The Python step uses the [ESPN scoreboard](https://www.espn.com/nba/scoreboard) and [TennisMyLife](https://stats.tennismylife.org/tennis-match-database#usage-terms). It caches public responses under the ignored `.court-cache/` directory. Set `COURT_CACHE` for generation, training and evaluation to change that location. Providers can revise historical records. The private passing file contains team averages for passes and potential assists per game from the linked Hoops Junkie tables in the README. Update both columns and the date together when refreshing the dataset.
 
 The generator targets the 2026 calendar. When rolling forward, review season boundaries, update the holdout split, re-fit the model and replace the historical evaluation text in the app and documentation.
