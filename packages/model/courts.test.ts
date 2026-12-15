@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   parseBoard,
+  reconcileGames,
   score,
   describe,
   pickWinner,
@@ -53,7 +54,7 @@ const draw = {
 };
 const [tennis] = parseBoard("ATP", draw);
 
-test("home first, normalized pre-match estimates and no estimates after tipoff", () => {
+test("home first, normalized estimates until confirmed final", () => {
   assert.equal(nba.sides[0].name, "B");
   const p = describe(nba, [], now).percent!;
   assert.equal(p[0] + p[1], 100);
@@ -63,8 +64,12 @@ test("home first, normalized pre-match estimates and no estimates after tipoff",
     score({ ...nba, state: "final", status: "Final" }, now),
     "Final · 100–90",
   );
-  assert.equal(describe(nba, [], Date.parse(nba.at)).percent, undefined);
-  assert.equal(describe({ ...nba, state: "live" }, [], now).percent, undefined);
+  assert.deepEqual(describe(nba, [], Date.parse(nba.at)).percent, p);
+  assert.deepEqual(describe({ ...nba, state: "live" }, [], now).percent, p);
+  assert.equal(
+    describe({ ...nba, state: "final" }, [], now).percent,
+    undefined,
+  );
 });
 
 test("singles only, tour isolation, tentative dates and set scores", () => {
@@ -126,7 +131,11 @@ test("saved and unpriced manual picks are independent, one per game", () => {
   assert.equal(first.picks[nba.id].winner, "A");
   assert.deepEqual(toggleSaved(both, nba).saved, {});
   assert.deepEqual(pickWinner(first, nba).picks, {});
-  assert.deepEqual(pickWinner(saved, nba, "A", Date.parse(nba.at)).picks, {});
+  assert.deepEqual(
+    pickWinner(saved, { ...nba, state: "final" }, "A", Date.parse(nba.at))
+      .picks,
+    {},
+  );
 });
 test("partial and complete ESPN failures preserve usable fixtures and communicate gaps", async (t) => {
   const mock = t.mock.method(globalThis, "fetch", async (url: string) => {
@@ -382,7 +391,7 @@ import { courtGroups, selectMode, slipReview, slipMode } from "./courtSlip.ts";
 import { opponents, hypothetical } from "./courtDetail.ts";
 import { playerTable } from "./playerTable.ts";
 import supplements from "./result-supplements.json" with { type: "json" };
-test("Mixed is opt-in and excludes started and unpriced legacy probabilities", () => {
+test("Mixed is opt-in and excludes finished and unpriced legacy probabilities", () => {
   const lib = pickWinner(
     pickWinner(emptyLibrary, nba, "A", now, 0.6),
     tennis,
@@ -400,7 +409,9 @@ test("Mixed is opt-in and excludes started and unpriced legacy probabilities", (
   assert.equal(review.assessment?.risky.length, 1);
   assert.ok(Math.abs(review.assessment!.chance - 0.45) < 1e-10);
   assert.equal(courtGroups(lib, now, "Tennis").eligible.length, 1);
-  assert.equal(courtGroups(lib, Date.parse(nba.at)).eligible.length, 0);
+  assert.equal(courtGroups(lib, Date.parse(nba.at)).eligible.length, 2);
+  lib.picks[nba.id].game = { ...nba, state: "final" };
+  assert.equal(courtGroups(lib, Date.parse(nba.at)).eligible.length, 1);
   assert.equal(
     courtGroups(pickWinner(emptyLibrary, nba, "B", now), now).eligible.length,
     0,
@@ -478,4 +489,14 @@ test("Tennis archive separates repeated draws even with the same players and sco
     assert.equal(report.players[0].length, 1);
     assert.ok(report.events.at(-1)?.text.includes("converted match point"));
   }
+});
+test("A feed refresh closes saved and pinned games without changing the selected probability", () => {
+  const lib = pickWinner(toggleSaved(emptyLibrary, nba), nba, "B", now, 0.65);
+  const live = reconcileGames(lib, [{ ...nba, state: "live" }]);
+  assert.equal(live.picks[nba.id].probability, 0.65);
+  assert.equal(courtGroups(live, now).eligible.length, 1);
+  const final = reconcileGames(live, [{ ...nba, state: "final" }]);
+  assert.equal(final.saved[nba.id].state, "final");
+  assert.equal(courtGroups(final, now).eligible.length, 0);
+  assert.equal(reconcileGames(final, [nba]), final);
 });

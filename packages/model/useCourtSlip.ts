@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import {
+  marketsOpen,
+  reconcileGames,
   upcoming,
   schedule,
   dateKey,
@@ -49,13 +51,12 @@ export function useCourtSlip(
     return () => ctrl.abort();
   }, [request, sport, days]);
   const available = list.filter(
-    (p) => !library.picks[p.game.id] && upcoming(p.game, Date.now()),
+    (p) => !library.picks[p.game.id] && marketsOpen(p.game),
   );
   const add = (rows: typeof available) => {
     const picks = { ...library.picks };
     for (const p of rows)
-      if (!picks[p.game.id] && upcoming(p.game, Date.now()))
-        picks[p.game.id] = p;
+      if (!picks[p.game.id] && marketsOpen(p.game)) picks[p.game.id] = p;
     save({ ...library, picks });
   };
   return {
@@ -69,4 +70,34 @@ export function useCourtSlip(
     add,
     build: () => run((n) => n + 1),
   };
+}
+
+// The schedule screen may be unmounted while the user reviews a slip.
+export function usePickStatus(
+  library: Library,
+  save: (next: Library) => void,
+  now: number,
+) {
+  const minute = Math.floor(now / 60000);
+  useEffect(() => {
+    const sports = new Set(
+      Object.values(library.picks)
+        .filter(({ game }) => marketsOpen(game) && !upcoming(game, now))
+        .map(({ game }) => game.sport),
+    );
+    if (!sports.size) return;
+    const ctrl = new AbortController();
+    const today = dateKey(new Date(now));
+    Promise.all(
+      [...sports].map((sport) => schedule(sport, today, ctrl.signal)),
+    ).then((boards) => {
+      if (ctrl.signal.aborted) return;
+      const next = reconcileGames(
+        library,
+        boards.flatMap((b) => b.games),
+      );
+      if (next !== library) save(next);
+    });
+    return () => ctrl.abort();
+  }, [library, minute]);
 }

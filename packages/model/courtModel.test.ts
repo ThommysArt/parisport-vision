@@ -102,7 +102,12 @@ test("NBA combines team histories, rotation minutes, availability and adjustable
   assert.equal(slip.picks[g.id].market, true);
   assert.deepEqual(pickEvent(slip, g, l.options[0].label, now), emptyLibrary);
   assert.deepEqual(
-    pickEvent(emptyLibrary, g, l.options[0].label, now + 86400000),
+    pickEvent(
+      emptyLibrary,
+      { ...g, state: "final" },
+      l.options[0].label,
+      now + 86400000,
+    ),
     emptyLibrary,
   );
 });
@@ -129,7 +134,11 @@ for (const tour of ["ATP", "WTA"] as const)
         a.ranges.every((r) => r.band[0] <= r.band[1] && r.band[1] <= r.band[2]),
       );
       assert.deepEqual(analyze(g, [], now, 0, undefined, 400).wins, a.wins);
-      assert.equal(analyze(g, [], now + 86400000).markets.length, 0);
+      assert.ok(analyze(g, [], now + 86400000).markets.length);
+      assert.equal(
+        analyze({ ...g, state: "final" }, [], now).markets.length,
+        0,
+      );
       const story = {
         headline: g.sides[0].name + " withdraws with injury",
         published: asOf,
@@ -209,4 +218,42 @@ test("Age, height and observed career are reported for known tour players", () =
       );
     }
   }
+});
+test("NBA live simulations respect points, clock, overtime and missing splits", () => {
+  const g = game("NBA");
+  g.state = "live";
+  g.period = 4;
+  g.clock = 30;
+  g.sides[0].points = 122;
+  g.sides[1].points = 92;
+  const late = analyze(g, [], now);
+  assert.ok(late.live);
+  assert.equal(late.wins[0], 1);
+  assert.ok(late.lines[0].values.every((x) => x >= 214));
+  assert.ok(!late.lines.some((l) => l.label === "First half"));
+  g.period = 5;
+  g.sides[1].points = 127;
+  assert.ok(analyze(g, [], now).wins[1] > 0.95);
+  delete g.clock;
+  assert.deepEqual(
+    analyze(g, [], now).wins,
+    analyze(game("NBA"), [], now).wins,
+  );
+});
+test("Tennis resumes a partial set after a tie-break and preserves observed games", () => {
+  const g = game("WTA");
+  g.state = "live";
+  g.sides[0].periods = [7, 5];
+  g.sides[1].periods = [6, 0];
+  const a = analyze(g, [], now);
+  assert.equal(a.flow[0].left, 1);
+  assert.ok(a.wins[0] > 0.95);
+  assert.ok(a.lines[0].values.every((x) => x >= 19));
+  assert.equal(a.markets.find((m) => m.label === "Any tie-break")?.p, 1);
+  assert.ok(a.lines.some((l) => l.label === "Remaining points"));
+  assert.ok(
+    pickEvent(emptyLibrary, g, "Total games over 20.5", now, 0.6).picks[g.id],
+  );
+  g.sides[1].periods = [];
+  assert.equal(analyze(g, [], now).live, undefined);
 });

@@ -1,5 +1,5 @@
 import {
-  upcoming,
+  marketsOpen,
   type Library,
   type Game,
   type CourtSport,
@@ -30,7 +30,7 @@ export function courtGroups(lib: Library, now: number, sport?: CourtSport) {
   );
   const eligible = picks.filter(
     (p) =>
-      upcoming(p.game, now) &&
+      marketsOpen(p.game) &&
       p.probability != null &&
       p.probability >= 0 &&
       p.probability <= 1,
@@ -74,7 +74,7 @@ export function suggestions(
 ) {
   const candidates = games.flatMap((g) => {
     if (
-      !upcoming(g, now) ||
+      !marketsOpen(g) ||
       lib.picks[g.id] ||
       gameDay(g) < from ||
       gameDay(g) > through

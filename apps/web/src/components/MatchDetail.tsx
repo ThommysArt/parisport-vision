@@ -978,7 +978,10 @@ function Markets({ target }: { target: DetailTarget }) {
   const r = target.forecast;
   const m = r.m;
   const game = target.kind === "game" ? target.game : undefined;
-  const choices = game ? eventChoices(game, r, freshFor(game)) : [];
+  const choices =
+    game && !game.score && !game.ended
+      ? eventChoices(game, r, Date.parse(game.at) > state.now && freshFor(game))
+      : [];
   const find = (label: string) => choices.find((p) => p.label === label);
   const active = game ? state.pinned[game.id] : undefined;
   const option = (label: string, p: number, key = label) => (
@@ -1035,22 +1038,23 @@ function Markets({ target }: { target: DetailTarget }) {
         </div>
       );
     });
-  const quotes = game?.quotes?.length
-    ? [...game.quotes]
-        .map((q) => ({ ...selection(game, m, q), quote: q }))
-        .sort((a, b) => b.probability - a.probability)
-        .map((q) => (
-          <div className="market-row" key={q.label + q.quote.price}>
-            <span className="name">{q.label}</span>
-            <span className="subtle mono">
-              model {pct(q.probability)} · price {q.quote.price.toFixed(2)}
-            </span>
-          </div>
-        ))
-    : null;
+  const quotes =
+    game?.quotes?.length && Date.parse(game.at) > state.now
+      ? [...game.quotes]
+          .map((q) => ({ ...selection(game, m, q), quote: q }))
+          .sort((a, b) => b.probability - a.probability)
+          .map((q) => (
+            <div className="market-row" key={q.label + q.quote.price}>
+              <span className="name">{q.label}</span>
+              <span className="subtle mono">
+                model {pct(q.probability)} · price {q.quote.price.toFixed(2)}
+              </span>
+            </div>
+          ))
+      : null;
   return (
     <>
-      {game && Date.parse(game.at) > state.now ? (
+      {game && !game.score && !game.ended ? (
         <Panel>
           <h2>Add to bet slip</h2>
           <p className="note">

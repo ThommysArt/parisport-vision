@@ -232,3 +232,25 @@ test("Major priority promotes major matches only after eligibility checks", () =
     "major",
   );
 });
+test("After kickoff manual picks remain unpriced until the final", () => {
+  const live: EventGame = {
+    ...game,
+    at: new Date(now - 60000).toISOString(),
+    quotes: [{ market: "result", side: "home", price: 2 }],
+  };
+  const pins = (g: EventGame) =>
+    rank(
+      {
+        context: { ...context, games: [g] },
+        leagues: snapshot.leagues,
+        checked: { [g.at.slice(0, 10)]: now },
+      },
+      {},
+      {},
+      { ...filter, pinned: { [g.id]: g.home + " to win" } },
+      now,
+    ).pins;
+  assert.equal(pins(live)[0].price, 0);
+  assert.deepEqual(pins({ ...live, ended: true }), []);
+  assert.deepEqual(pins({ ...live, score: [2, 1] }), []);
+});
