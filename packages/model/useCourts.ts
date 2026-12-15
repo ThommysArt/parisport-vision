@@ -56,8 +56,21 @@ export function useCourts(
   }, []);
   useEffect(() => {
     const controller = new AbortController();
-    setFeed((prev) => ({ ...prev, loading: true, warning: "" }));
+    let finished = false;
+    const days = dayRange(today);
+    setFeed((prev) => ({
+      games: prev.games.filter(
+        (game) => game.sport === sport && days.includes(gameDay(game)),
+      ),
+      loading: true,
+      warning: "",
+    }));
+    schedule(sport, today, controller.signal, true).then(({ games }) => {
+      if (!controller.signal.aborted && !finished && games.length)
+        setFeed((prev) => (prev.games.length ? prev : { ...prev, games }));
+    });
     schedule(sport, today, controller.signal).then((result) => {
+      finished = true;
       if (!controller.signal.aborted) setFeed({ ...result, loading: false });
     });
     return () => controller.abort();
@@ -83,7 +96,9 @@ export function useCourts(
     );
     const timer = setTimeout(
       () => reload((n) => n + 1),
-      live ? 30000 : Math.max(1000, next),
+      live
+        ? 30000
+        : Math.max(1000, Math.min(next, feed.warning ? 60000 : 3600000)),
     );
     return () => clearTimeout(timer);
   }, [feed]);

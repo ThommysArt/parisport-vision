@@ -6,10 +6,14 @@ type Store = {
   clear: () => Promise<void>;
 };
 const HOUR = 3600000;
+const scoreboardRetention = 7 * 24 * HOUR;
+const courtScoreboard =
+  /\/sports\/(basketball\/nba|tennis\/(atp|wta))\/scoreboard\?/;
 const memory = new Map<string, Entry>();
 let bytes = 0,
   generation = 0;
-const pending = new Map<string, Promise<string>>();
+type FeedResult = { text: string; stale: boolean };
+const pending = new Map<string, Promise<FeedResult>>();
 const cooldown = new Map<string, number>();
 let store: Store | undefined;
 export function configureFeeds(adapter: Store) {
@@ -68,20 +72,25 @@ export function lifetime(url: string, data: any, now: number) {
     return Array.isArray(data?.articles) ? 30 * 60000 : 0;
   return HOUR;
 }
-async function load(url: string, revision: number) {
+async function readEntry(url: string) {
   const hit =
     memory.get(url) ?? (await store?.read(url).catch(() => undefined));
+  if (hit?.url === url) return hit;
+}
+async function load(url: string, revision: number): Promise<FeedResult> {
+  const hit = await readEntry(url);
   const now = Date.now();
-  if (revision === generation && hit?.url === url && hit.until > now) {
+  if (revision === generation && hit && hit.until > now) {
     remember(hit);
-    return hit.text;
+    return { text: hit.text, stale: false };
   }
+  const retain = courtScoreboard.test(url);
   const host = url.split("/")[2];
-  if ((cooldown.get(host) ?? 0) > now)
-    throw Error("Feed temporarily rate limited");
   const controller = new AbortController(),
     timer = setTimeout(() => controller.abort(), 17000);
   try {
+    if ((cooldown.get(host) ?? 0) > now)
+      throw Error("Feed temporarily rate limited");
     const response = await fetch(url, { signal: controller.signal });
     if (!response.ok) {
       if (response.status === 429) {
@@ -100,18 +109,32 @@ async function load(url: string, revision: number) {
     const text = await response.text();
     const data = JSON.parse(text);
     if (!data || data.error || data.errors?.length) throw Error("Invalid feed");
-    const ttl = lifetime(url, data, now);
+    if (retain && !Array.isArray(data.events))
+      throw Error("Missing scoreboard");
+    const received = Date.now();
+    const ttl = lifetime(url, data, received);
     if (ttl > 0 && revision === generation) {
-      const item = { url, until: now + ttl, text };
+      const item = { url, until: received + ttl, text };
       remember(item);
-      if (ttl >= 60000) void store?.write(item).catch(() => {});
+      if (retain || ttl >= 60000) void store?.write(item).catch(() => {});
     }
-    return text;
+    return { text, stale: false };
+  } catch (error) {
+    if (
+      retain &&
+      hit &&
+      revision === generation &&
+      hit.until + scoreboardRetention > Date.now()
+    ) {
+      remember(hit);
+      return { text: hit.text, stale: true };
+    }
+    throw error;
   } finally {
     clearTimeout(timer);
   }
 }
-export function feedText(url: string, signal?: AbortSignal): Promise<string> {
+function feed(url: string, signal?: AbortSignal): Promise<FeedResult> {
   if (signal?.aborted) return Promise.reject(Error("Canceled"));
   let task = pending.get(url);
   if (!task) {
@@ -131,8 +154,33 @@ export function feedText(url: string, signal?: AbortSignal): Promise<string> {
       .finally(() => signal.removeEventListener("abort", cancel));
   });
 }
+export async function feedText(url: string, signal?: AbortSignal) {
+  return (await feed(url, signal)).text;
+}
 export async function feedJson(url: string, signal?: AbortSignal) {
   return JSON.parse(await feedText(url, signal));
+}
+export async function boardJson(
+  url: string,
+  signal: AbortSignal,
+  cachedOnly: boolean,
+) {
+  if (!cachedOnly) {
+    const { text, stale } = await feed(url, signal);
+    return { data: JSON.parse(text), stale };
+  }
+  const revision = generation;
+  const hit = await readEntry(url);
+  const now = Date.now();
+  const retention = courtScoreboard.test(url) ? scoreboardRetention : 0;
+  if (
+    signal.aborted ||
+    revision !== generation ||
+    !hit ||
+    hit.until + retention <= now
+  )
+    throw Error("No cached feed");
+  return { data: JSON.parse(hit.text), stale: hit.until <= now };
 }
 const bucket = "pv-feeds-v1";
 export function useBrowserFeeds() {
@@ -143,10 +191,6 @@ export function useBrowserFeeds() {
       const response = await cache.match(url);
       if (!response) return;
       const until = Number(response.headers.get("x-pv-expiry"));
-      if (until <= Date.now()) {
-        await cache.delete(url);
-        return;
-      }
       return { url, until, text: await response.text() };
     },
     async write({ url, until, text }) {
