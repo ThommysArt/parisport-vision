@@ -38,3 +38,7 @@ Use authorized name-to-ID pairs in `historical-crests.json` and dated team-to-[p
 ## Testing without provider access
 
 In a disposable clean checkout only, install dependencies and run `node tests/fixtures.mjs`, then follow [CI](../.github/workflows/check.yml). The generator makes invented scores, weights, players and events for regression tests, including names used by lookup tests. It never downloads data. Both client entry points reject these fixtures outside the isolated jsdom harness. Never publish CI output, mix fixtures with real inputs or train in that checkout. Discard the checkout afterwards. Test results establish software behavior only.
+
+## Web deployment
+
+The Vercel project root is `apps/web`. Its [ignored build step](https://vercel.com/docs/project-configuration/vercel-json#ignorecommand) skips Git deployments without a local snapshot. This keeps the last deployment in place. GitHub Actions still builds and tests the source independently. Do not commit a pack to trigger deployment. Only after clearing the rights for the intended audience, build in a private environment with authorized inputs and publish the reviewed static output separately. Existing deployments may still contain historical data and need a separate rights review.
