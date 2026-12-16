@@ -22,9 +22,12 @@ import { conditions, weatherURL } from "@vision/model/conditions";
 import { sameName, type Absence } from "@vision/model/context";
 import { simulate } from "@vision/model/specialists";
 import { DAY } from "@vision/model/fit";
+import { due } from "@vision/model/retrain";
+import { worldNames } from "@vision/model/international";
 import {
   forecastGame,
   forecastMatchup,
+  retrainLocally,
   type Forecast,
   type ModelData,
 } from "./model";
@@ -560,6 +563,7 @@ export async function clearBrowserData() {
     "pv-checked",
     "pv-appearance",
     "pv-material",
+    "pv-model",
   ])
     localStorage.removeItem(key);
   location.reload();
@@ -673,6 +677,63 @@ export function ensureLive(game: EventGame) {
 }
 export function liveFeed(game: EventGame) {
   return liveFeeds.get(game.id);
+}
+
+async function getText(url: string) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15000);
+  try {
+    const response = await fetch(url, { signal: ctrl.signal });
+    if (!response.ok) throw Error("HTTP " + response.status);
+    return await response.text();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+let retraining: Promise<boolean> | undefined;
+export function retrainLocal(mode: string) {
+  if (!data || retraining || state.refreshing) return retraining ?? false;
+  retraining = (async () => {
+    state.status =
+      mode === "Weekly"
+        ? "Scheduled retraining on latest results"
+        : "Retraining on latest results";
+    state.warning = "";
+    notify();
+    const codes = Object.keys(data!.leagues).filter(
+      (code) => !worldNames[code],
+    );
+    const ok = await retrainLocally(data!, mode, codes, getText, (message) => {
+      state.status = message;
+      notify();
+    });
+    const run = data!.runs[0];
+    state.status = "";
+    state.warning = run?.failed
+      ? "Training failed. Previous ratings retained."
+      : ok
+        ? (run?.note ?? "")
+        : "";
+    forecastCache.clear();
+    state.now = Date.now();
+    notify();
+    retraining = undefined;
+    return ok;
+  })().catch(() => {
+    retraining = undefined;
+    return false;
+  });
+  return retraining;
+}
+
+export function maybeAutoRetrain() {
+  if (!data || retraining) return;
+  if (
+    due(data.last, Date.now()) &&
+    Date.now() - (data.runs[0]?.time ?? 0) > 3600000
+  )
+    void retrainLocal("Weekly");
 }
 
 export async function refreshFixtures() {
