@@ -64,14 +64,23 @@ sweeps below sit on verified ground.
   (slope 0.95); dropping the penalty lifts accuracy slightly but over-disperses
   margins, and heavier penalties hurt every measure. Training on fewer seasons
   changed nothing. The penalty stays.
-- The hand-set tennis strength coefficients were swept one at a time with
-  `ml/tennis-replay.mjs`. Every candidate change that helps ATP hurts WTA by a
-  larger margin, and the shipped values are optimal or tied for WTA on every
-  axis. No coefficient change is justified; the values are now measured
-  assumptions rather than folklore.
-- Measurement gap found: the tennis holdout has no tour rankings and no prior
-  match feeds, so the rank, recent-form and workload terms remain unverifiable
-  out of time. Documented as assumptions in docs/court-evaluation.md.
+- The NBA feature design was swept and rejected: exponential averaging, wider
+  and shorter history windows, numeric rest and depth terms and a dedicated
+  margin regression all sat within sampling noise. The one real effect was
+  seasonal scoring drift: predicted totals ran 2.8 points high in the holdout.
+  The fit now ships the mean residual of its last 300 training games and
+  `predictScore` removes half per team (total MAE 14.83 to 14.72 points, no
+  other measure moved).
+- The tennis strength formula was measured with real form feeds for the first
+  time (`ml/tennis-replay.mjs` builds recent-match feeds from the same public
+  season files). The trend coefficient was underweighted: 0.0015 to 0.003
+  improved both tours (ATP Brier 0.2091 to 0.2073, WTA 0.2458 to 0.2413 with
+  feeds). The tour-rank term duplicated the Elo signal and hurt both tours, so
+  it was removed. The four-day workload penalty never binds in the holdout and
+  stays as a documented assumption.
+- Football's xG mix (55%) and recency boost (0.7 over 14 days) were swept on
+  the 6,983-match walk-forward replay: every alternative sat within 0.0003 log
+  loss of the shipped values, so both stay.
 - The in-app "historical check" text was previously hard-coded in
   `courtModel.ts` and had to be replaced by hand every release. It now comes
   from `packages/model/court-evaluation.json`, written by

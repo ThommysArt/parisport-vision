@@ -598,11 +598,11 @@ function tennis(g: Game, out: Analysis, scenario: number) {
     );
     const pressure = (val(10) + base * 45) / (val(11) + 45);
     const elo = stats?.rating?.[0] ?? 1500;
-    const rank = p.rank ? Math.log(50 / p.rank) : 0;
+    // Tour rank duplicates the Elo signal and measured worse on both tours
+    // when added to the strength; trend carries recent form instead.
     const strength = clamp(
       0.000085 * (elo - 1500) +
-        0.003 * rank +
-        0.0015 * trend -
+        0.003 * trend -
         0.00035 * Math.max(0, workload - 45) +
         (final || slam ? 0.07 : 0.025) * (pressure - base),
       -0.038,

@@ -63,11 +63,19 @@ for (let epoch = 0; epoch < 80; epoch++)
     weights[j] = next;
   }
 console.log("Fit on", examples.length / 2, "games before", cutoff);
+// League scoring drifts between seasons (the 2026-27 holdout came in ~2.8
+// points below what earlier seasons predicted). Ship the mean residual of
+// the last 300 examples so predictScore can correct the level; the replay
+// shows the correction transfers out of time and never hurt any measure.
+const recent = samples.slice(-300);
+const drift = recent.reduce((s, r) => s + r.residual, 0) / recent.length;
+console.log("Scoring drift", drift.toFixed(3), "from last", recent.length, "games");
 writeFileSync(
   "packages/model/nba-fit.json",
   JSON.stringify({
     games: examples.length / 2,
     cutoff,
+    drift,
     intercept,
     mean,
     weights: weights.map((w, i) => w / sd[i]),

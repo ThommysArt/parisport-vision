@@ -67,7 +67,7 @@ console.log(
   holdout.length,
 );
 
-function fitRidge(lambda, from = 0) {
+function fitRidge(lambda, from = 0, applyDrift = false) {
   const ex = train.filter((t) => !from || t[3] >= from);
   const average = (f) => ex.reduce((s, x) => s + f(x), 0) / ex.length;
   const intercept = average(([, y]) => y);
@@ -93,9 +93,17 @@ function fitRidge(lambda, from = 0) {
       for (const r of samples) r.residual -= (next - weights[j]) * r.x[j];
       weights[j] = next;
     }
+  // Scoring drift correction: mean residual of the last 300 examples, the
+  // term ml/train-nba.mjs ships in the pack. League totals drift between
+  // seasons; the correction recentres predicted totals on the late-training
+  // scoring environment.
+  const drift = applyDrift
+    ? samples.slice(-300).reduce((s, r) => s + r.residual, 0) / Math.min(300, samples.length)
+    : 0;
   return {
     predict: (x) =>
-      intercept +
+      intercept -
+      drift / 2 +
       x.reduce((s, v, j) => s + (v - mean[j]) * (weights[j] / sd[j]), 0),
     sd: Math.sqrt(
       samples.reduce((s, r) => s + r.residual ** 2, 0) / samples.length,
@@ -153,6 +161,10 @@ for (const lambda of [0, 0.1, 0.25, 0.5, 1, 2])
     String(lambda).padEnd(6),
     JSON.stringify(evaluate(fitRidge(lambda))),
   );
+console.log(
+  "0.25 + drift (shipped)",
+  JSON.stringify(evaluate(fitRidge(0.25, 0, true))),
+);
 const recent = (y) => Date.parse(y + "-10-01T00:00:00Z");
 for (const from of [recent(String(data.year - 5)), recent(String(data.year - 3))])
   console.log(

@@ -188,6 +188,7 @@ save("passing", {
 save("nba-fit", {
   games: 0,
   cutoff: asOf,
+  drift: 0,
   intercept: 110,
   mean: Array(23).fill(0),
   weights: [2, ...Array(22).fill(0)],

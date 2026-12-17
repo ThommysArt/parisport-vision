@@ -1,17 +1,16 @@
 // Strength-coefficient audit for the tennis simulation. Reruns the shipped
-// point-level simulation against the frozen pre-October profiles with the
-// hand-set literals in courtModel.ts replaced one at a time, and scores the
-// post-October holdout the same way ml/evaluate-courts.mjs does, so the
-// tennis constants get the same sweep treatment as the football ridge and the
-// NBA L2 penalty. Run from the repository root after generating the profiles
-// with `python3 ml/courts.py`.
+// point-level simulation against the frozen pre-October profiles with recent
+// match feeds built from the same public season files the profiles come from,
+// and scores the post-October holdout, so the form-sensitive constants get
+// the same sweep treatment as the football ridge and the NBA L2 penalty.
+// Run from the repository root after generating the profiles with
+// `python3 ml/courts.py` (which caches <season>.csv and <season>_wta.csv).
 //
 //   node ml/tennis-replay.mjs
 //
-// The rank, recent-form and workload terms stay at their shipped values in
-// every variant: the holdout carries no tour rankings and no prior match
-// feeds, so those coefficients are unverifiable here (see
-// docs/court-evaluation.md).
+// The shipped values were set from this replay in December 2026: doubling the
+// trend coefficient and dropping the tour-rank term improved both tours; the
+// workload penalty rarely binds within four days and stays as an assumption.
 import {
   readFileSync,
   writeFileSync,
@@ -28,26 +27,19 @@ const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 // `from` must appear verbatim in the source or the run aborts.
 const variants = [
   ["shipped", []],
-  ["elo 0", [["0.000085 * (elo - 1500)", "0 * (elo - 1500)"]]],
-  ["elo 0.00015", [["0.000085 * (elo - 1500)", "0.00015 * (elo - 1500)"]]],
+  ["trend 0.0015", [["0.003 * trend", "0.0015 * trend"]]],
+  ["trend 0.0045", [["0.003 * trend", "0.0045 * trend"]]],
   [
-    "return 0.6",
-    [["0.78 * (sides[1 - i].ret", "0.6 * (sides[1 - i].ret"]],
+    "rank term back",
+    [["0.000085 * (elo - 1500)", "0.000085 * (elo - 1500) +\n        0.003 * (p.rank ? Math.log(50 / p.rank) : 0)"]],
   ],
   [
-    "return 0.9",
-    [["0.78 * (sides[1 - i].ret", "0.9 * (sides[1 - i].ret"]],
+    "workload 0",
+    [["0.00035 * Math.max(0, workload - 45)", "0 * Math.max(0, workload - 45)"]],
   ],
   [
-    "return 1.0",
-    [["0.78 * (sides[1 - i].ret", "1.0 * (sides[1 - i].ret"]],
-  ],
-  [
-    "prior 150",
-    [
-      ["prior * 350) / (val(2) + 350)", "prior * 150) / (val(2) + 150)"],
-      ["(val(9) + (1 - base) * 350) / (val(8) + 350)", "(val(9) + (1 - base) * 150) / (val(8) + 150)"],
-    ],
+    "pressure 0",
+    [["(final || slam ? 0.07 : 0.025)", "(final || slam ? 0 : 0)"]],
   ],
   [
     "prior 600",
@@ -56,19 +48,66 @@ const variants = [
       ["(val(9) + (1 - base) * 350) / (val(8) + 350)", "(val(9) + (1 - base) * 600) / (val(8) + 600)"],
     ],
   ],
-  [
-    "pressure 0",
-    [["(final || slam ? 0.07 : 0.025)", "(final || slam ? 0 : 0)"]],
-  ],
-  [
-    "pressure 2x",
-    [["(final || slam ? 0.07 : 0.025)", "(final || slam ? 0.14 : 0.05)"]],
-  ],
-  [
-    "clamp 0.08",
-    [["-0.038,\n      0.038,", "-0.08,\n      0.08,"]],
-  ],
 ];
+
+function csvRows(text) {
+  const rows = [];
+  let row = [], field = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; }
+        else quoted = false;
+      } else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (field || row.length) { row.push(field); rows.push(row); row = []; field = ""; }
+      if (c === "\r" && text[i + 1] === "\n") i++;
+    } else field += c;
+  }
+  if (field || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+
+function parseSets(score) {
+  if (!score || /[a-zA-Z]/.test(score.replace(/\(\d+\)/g, ""))) return null;
+  const sets = [];
+  for (const part of score.split(/\s+/)) {
+    const m = part.replace(/\(\d+\)/g, "").match(/^(\d+)-(\d+)$/);
+    if (!m) return null;
+    sets.push([+m[1], +m[2]]);
+  }
+  return sets.length ? sets : null;
+}
+
+function loadMatches(tour, year) {
+  const file = tour === "WTA" ? year + "_wta.csv" : year + ".csv";
+  const [header, ...lines] = csvRows(readFileSync(join(cache, file), "utf8"));
+  const idx = Object.fromEntries(header.map((h, i) => [h, i]));
+  const matches = [];
+  for (const r of lines) {
+    const sets = parseSets(r[idx.score]);
+    if (!sets) continue; // retirements, walkovers, odd formats
+    matches.push({
+      day: r[idx.tourney_date],
+      winner: r[idx.winner_name],
+      loser: r[idx.loser_name],
+      wrank: +(r[idx.winner_rank] || 0),
+      lrank: +(r[idx.loser_rank] || 0),
+      sets,
+      bestOf: +r[idx.best_of] || 3,
+      title: r[idx.tourney_name],
+      round: r[idx.round],
+    });
+  }
+  return matches;
+}
+
+const bundle = read("packages/model/court-data.json");
+for (const t of ["ATP", "WTA"]) bundle[t] = read(join(cache, t + "-train.json"));
+bundle.asOf = bundle.year + "-10-01";
 
 const SHIPPED = [
   "nbaFit.ts",
@@ -83,15 +122,14 @@ const SHIPPED = [
   "passing.json",
   "court-evaluation.json",
 ];
-
-const bundle = read("packages/model/court-data.json");
-for (const t of ["ATP", "WTA"]) bundle[t] = read(join(cache, t + "-train.json"));
-bundle.asOf = bundle.year + "-10-01";
-
 const base = mkdtempSync(join(tmpdir(), "pv-tennis-base-"));
 for (const file of SHIPPED)
   copyFileSync("packages/model/" + file, join(base, file));
 writeFileSync(join(base, "court-data.json"), JSON.stringify(bundle));
+
+// Recent completed singles feed the trend and workload terms, exactly as the
+// running app does; without them those coefficients are unverifiable.
+const matches = { ATP: loadMatches("ATP", bundle.year), WTA: loadMatches("WTA", bundle.year) };
 
 for (const [name, replacements] of variants) {
   const folder = mkdtempSync(join(tmpdir(), "pv-tennis-"));
@@ -109,30 +147,7 @@ for (const [name, replacements] of variants) {
   const line = [];
   for (const tour of ["ATP", "WTA"]) {
     const results = [];
-    function check(g, winner, total, scenario) {
-      const a = analyze(
-        { ...g, tour, timed: true, state: "scheduled" },
-        [],
-        Date.parse(g.at) - 1,
-        scenario,
-        undefined,
-        256,
-      );
-      if (!a.wins.length) return;
-      const strengths = g.sides.map((s, i) =>
-        Math.log(
-          (profile(tour, s.name).all[1] + 3) /
-            (profile(tour, s.name).all[0] - profile(tour, s.name).all[1] + 3),
-        ),
-      );
-      const simple = 1 / (1 + Math.exp(strengths[1 - winner] - strengths[winner]));
-      results.push([
-        Number(a.wins[winner] > 0.5),
-        (1 - a.wins[winner]) ** 2,
-        Math.abs(total - a.ranges[0].band[1]),
-        (1 - simple) ** 2,
-      ]);
-    }
+    let withForm = 0;
     for (const [
       j,
       [players, surface, bestOf, score, title, round, day],
@@ -142,25 +157,86 @@ for (const [name, replacements] of variants) {
         .replace(/\(\d+\)/g, "")
         .match(/\d+/g)
         .reduce((a, b) => a + Number(b), 0);
+      const at =
+        Date.parse(
+          day.slice(0, 4) + "-" + day.slice(4, 6) + "-" + day.slice(6) + "T12:00Z",
+        );
+      const feed = matches[tour]
+        .filter((m) => {
+          const d =
+            Date.parse(
+              m.day.slice(0, 4) + "-" + m.day.slice(4, 6) + "-" + m.day.slice(6) + "T12:00Z",
+            );
+          const age = (at - d) / 86400000;
+          return (
+            age > 0 &&
+            age <= 100 &&
+            (m.winner === players[0] ||
+              m.winner === players[1] ||
+              m.loser === players[0] ||
+              m.loser === players[1])
+          );
+        })
+        .map((m, k) => ({
+          id: "F" + k,
+          at: m.day.slice(0, 4) + "-" + m.day.slice(4, 6) + "-" + m.day.slice(6) + "T12:00Z",
+          tour,
+          state: "final",
+          title: m.title,
+          bestOf: m.bestOf,
+          sides: [
+            { id: m.winner, name: m.winner, periods: m.sets.map((s) => s[0]) },
+            { id: m.loser, name: m.loser, periods: m.sets.map((s) => s[1]) },
+          ],
+        }));
+      if (feed.length) withForm++;
+      // Pre-match tour ranks from the same season file.
+      const row = matches[tour].find(
+        (m) =>
+          m.day === day &&
+          ((m.winner === players[0] && m.loser === players[1]) ||
+            (m.winner === players[1] && m.loser === players[0])),
+      );
+      const rankOf = (name) =>
+        row ? (row.winner === name ? row.wrank : row.lrank) || undefined : undefined;
       const names = j % 2 ? [...players].reverse() : players;
-      check(
+      const a = analyze(
         {
           id: String(j),
-          at:
-            day.slice(0, 4) + "-" + day.slice(4, 6) + "-" + day.slice(6) + "T12:00Z",
-          sides: names.map((name, i) => ({ name, id: String(i) })),
+          at: new Date(at).toISOString(),
+          tour,
+          timed: true,
+          state: "scheduled",
           title: title + (round === "F" ? " Final" : ""),
           bestOf,
+          sides: names.map((name) => ({ name, id: name, rank: rankOf(name) })),
         },
-        j % 2,
-        total,
+        feed,
+        at - 1,
         ["", "Hard", "Clay", "Grass"].indexOf(surface),
+        undefined,
+        256,
       );
+      if (!a.wins.length) continue;
+      const strengths = names.map((s, i) =>
+        Math.log(
+          (profile(tour, s).all[1] + 3) /
+            (profile(tour, s).all[0] - profile(tour, s).all[1] + 3),
+        ),
+      );
+      const simple = 1 / (1 + Math.exp(strengths[1 - j % 2] - strengths[j % 2]));
+      results.push([
+        Number(a.wins[j % 2] > 0.5),
+        (1 - a.wins[j % 2]) ** 2,
+        Math.abs(total - a.ranges[0].band[1]),
+        (1 - simple) ** 2,
+      ]);
     }
     const mean = (k) => results.reduce((a, x) => a + x[k], 0) / results.length;
     line.push(
       tour +
         " n=" + results.length +
+        " form=" + withForm +
         " acc=" + (mean(0) * 100).toFixed(1) +
         " brier=" + mean(1).toFixed(4) +
         " totalMAE=" + mean(2).toFixed(2) +
