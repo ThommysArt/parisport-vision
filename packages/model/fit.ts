@@ -171,7 +171,10 @@ export function fit(
       curv[l] += f;
     }
     for (let j = 0; j < dim; j++) {
-      const lambda = j < 2 ? 0 : global ? 4 : 10;
+      // Walk-forward replay on domestic and international results showed the
+      // heavier penalties compressed predicted margins toward the mean without
+      // improving accuracy or log loss. These values minimize both.
+      const lambda = j < 2 ? 0 : global ? 1 : 3;
       b[j] += (0.45 * (g[j] - lambda * b[j])) / (curv[j] + lambda);
     }
     // Center each set of ratings without changing predicted goal rates.

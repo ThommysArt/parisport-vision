@@ -4,6 +4,7 @@ import { predictScore } from "./nbaFit.ts";
 import passing from "./passing.json" with { type: "json" };
 import { type Game, marketsOpen } from "./courts.ts";
 import { history, profile, asOf, type Report } from "./courtSources.ts";
+import validation from "./court-evaluation.json" with { type: "json" };
 
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
 const avg = (a: number[]) => sum(a) / Math.max(1, a.length);
@@ -597,11 +598,11 @@ function tennis(g: Game, out: Analysis, scenario: number) {
     );
     const pressure = (val(10) + base * 45) / (val(11) + 45);
     const elo = stats?.rating?.[0] ?? 1500;
-    const rank = p.rank ? Math.log(50 / p.rank) : 0;
+    // Tour rank duplicates the Elo signal and measured worse on both tours
+    // when added to the strength; trend carries recent form instead.
     const strength = clamp(
       0.000085 * (elo - 1500) +
-        0.003 * rank +
-        0.0015 * trend -
+        0.003 * trend -
         0.00035 * Math.max(0, workload - 45) +
         (final || slam ? 0.07 : 0.025) * (pressure - base),
       -0.038,
@@ -867,16 +868,20 @@ export function analyze(
   if (g.tour === "NBA") basketball(g, out, scenario, report);
   else tennis(g, out, scenario);
   if (out.wins.length) {
-    const validation = {
-      NBA: "305 games · mean total error 15.1 points",
-      ATP: "364 matches · mean total error 5.2 games",
-      WTA: "227 matches · mean total error 5.0 games",
-    };
-    out.context.push(
-      "2026 historical check · " +
-        validation[g.tour] +
-        ". Excludes live availability and scenarios.",
-    );
+    const check = (
+      validation as Record<string, { n?: number; totalMAE?: number }>
+    )[g.tour];
+    if (check?.totalMAE != null && check.n)
+      out.context.push(
+        String(validation.asOf).slice(0, 4) +
+          " historical check · " +
+          check.n +
+          (g.tour === "NBA" ? " games" : " matches") +
+          " · mean total error " +
+          check.totalMAE +
+          (g.tour === "NBA" ? " points" : " games") +
+          ". Excludes live availability and scenarios.",
+      );
   }
   return out;
 }

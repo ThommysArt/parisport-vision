@@ -5,6 +5,7 @@ export const files = [
   "chart-m",
   "chart-w",
   "court-data",
+  "court-evaluation",
   "historical-crests",
   "nba-fit",
   "passing",

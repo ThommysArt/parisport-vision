@@ -65,6 +65,8 @@ import {
   setAppearance,
   toggleMaterial,
   clearBrowserData,
+  maybeAutoRetrain,
+  retrainLocal,
   type Mode,
 } from "./store";
 import { pct, dayLabel, shortDay, timeLabel, flags } from "./util";
@@ -1001,6 +1003,7 @@ function History() {
   if (!data) return null;
   const pools = Object.keys(benchmark) as (keyof typeof benchmark)[];
   const stats = benchmark[state.historyPool];
+  const court = state.historyPool in { NBA: 1, ATP: 1, WTA: 1 };
   const labels: Record<string, string> = {
     base: "Team ratings",
     blend: "Ratings & form blend",
@@ -1008,15 +1011,18 @@ function History() {
     trees: "Boosted trees",
     form: "Form specialist",
     selected: "Shortlist selection",
+    record: "Record baseline",
   };
   return (
     <div className="layout" style={{ gridTemplateColumns: "minmax(0,1fr)" }}>
       <Panel>
         <h2>Model benchmarks</h2>
         <p className="subtle">
-          Monthly walk-forward evaluation from August 2025. The table excludes
-          live availability, lineup, news and weather effects, which require
-          prospective evaluation. Lower log loss and Brier scores are better.
+          Monthly walk-forward evaluation from August 2025. The NBA, ATP and
+          WTA pools hold out the current season behind frozen pre-October
+          profiles. The table excludes live availability, lineup, news and
+          weather effects, which require prospective evaluation. Lower log
+          loss, total error and Brier scores are better.
         </p>
         <Segmented
           labels={pools.map((p) =>
@@ -1024,7 +1030,9 @@ function History() {
               ? "National teams"
               : p === "CLUB"
                 ? "International clubs"
-                : "Domestic",
+                : p === "NBA" || p === "ATP" || p === "WTA"
+                  ? p
+                  : "Domestic",
           )}
           value={pools.indexOf(state.historyPool)}
           onChange={(i) => {
@@ -1038,21 +1046,37 @@ function History() {
               <TableRow>
                 <TableHead>Model</TableHead>
                 <TableHead>Matches</TableHead>
-                <TableHead>1X2</TableHead>
-                <TableHead>Log loss</TableHead>
+                <TableHead>{court ? "Winner" : "1X2"}</TableHead>
+                <TableHead>{court ? "Total error" : "Log loss"}</TableHead>
                 <TableHead>Brier</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {Object.entries(stats).map(([key, v]) => (
-                <TableRow key={key}>
-                  <TableCell>{labels[key] ?? key}</TableCell>
-                  <TableCell>{v.n.toLocaleString()}</TableCell>
-                  <TableCell>{(v.accuracy * 100).toFixed(1)}%</TableCell>
-                  <TableCell>{v.logLoss.toFixed(4)}</TableCell>
-                  <TableCell>{v.brier.toFixed(4)}</TableCell>
-                </TableRow>
-              ))}
+              {Object.entries(stats).map(([key, raw]) => {
+                const v = raw as {
+                  n: number;
+                  accuracy: number;
+                  brier: number;
+                  logLoss?: number;
+                  totalMAE?: number;
+                };
+                return (
+                  <TableRow key={key}>
+                    <TableCell>{labels[key] ?? key}</TableCell>
+                    <TableCell>{v.n.toLocaleString()}</TableCell>
+                    <TableCell>{(v.accuracy * 100).toFixed(1)}%</TableCell>
+                    <TableCell>
+                      {v.totalMAE != null
+                        ? v.totalMAE.toFixed(1) +
+                          (court ? (state.historyPool === "NBA" ? " pts" : " gm") : "")
+                        : v.logLoss != null
+                          ? v.logLoss.toFixed(4)
+                          : "—"}
+                    </TableCell>
+                    <TableCell>{v.brier.toFixed(4)}</TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         </div>
@@ -1133,8 +1157,9 @@ function Settings() {
           </div>
         ))}
         <p className="note">
-          Browser preferences and checked-price timestamps only. The release
-          database is bundled with the app and is not duplicated in storage.
+          Browser preferences, checked-price timestamps and local retraining
+          deltas. The release database is bundled with the app and is not
+          duplicated in storage.
         </p>
       </Panel>
       <Panel>
@@ -1191,13 +1216,59 @@ function Settings() {
         <p className="note">Release {data.asOf} · v0.4.0</p>
       </Panel>
       <Panel>
+        <h2>Local retraining</h2>
+        {data.runs[0] && !data.runs[0].failed ? (
+          <div className="about-grid">
+            <div className="about-card">
+              <strong>{pct(data.runs[0].accuracy)}</strong>
+              <span className="subtle">holdout 1X2 accuracy</span>
+            </div>
+            <div className="about-card">
+              <strong>{data.runs[0].n.toLocaleString()}</strong>
+              <span className="subtle">holdout matches</span>
+            </div>
+            <div className="about-card">
+              <strong>{data.runs[0].mode}</strong>
+              <span className="subtle">
+                {new Date(data.runs[0].time).toLocaleString()}
+              </span>
+            </div>
+            <div className="about-card">
+              <strong>{data.runs[0].count.toLocaleString()}</strong>
+              <span className="subtle">training results</span>
+            </div>
+          </div>
+        ) : (
+          <p className="note">
+            No retraining run yet. The bundled release model is in use.
+          </p>
+        )}
+        <p className="note">
+          {data.runs[0]?.failed
+            ? "The last run failed: " +
+              data.runs[0].note +
+              " Previous ratings retained."
+            : (data.runs[0]?.note ?? "")}
+        </p>
+        <Button wide onClick={() => retrainLocal("Manual")}>
+          Retrain now
+        </Button>
+        <p className="note">
+          Downloads the current season's results per league, folds in finished
+          international fixtures from the schedule, refits every pool with a
+          28-day holdout and updates the form specialists. The browser rechecks
+          weekly. Previous ratings stay in place until a run succeeds.
+        </p>
+      </Panel>
+      <Panel>
         <h2>Manage data</h2>
         <Button wide onClick={clearBrowserData}>
           Clear browser preferences
         </Button>
         <p className="note">
           Remove saved matches, pinned slip events, squad edits, checked-price
-          timestamps and appearance settings. The bundled model is unchanged.
+          timestamps, trained ratings and appearance settings. The bundled model
+          is unchanged.
         </p>
       </Panel>
     </div>
@@ -1347,6 +1418,7 @@ export default function App() {
         state.status = "";
         notify();
         setReady(true);
+        maybeAutoRetrain();
       })
       .catch((error) => {
         setLoadError(error instanceof Error ? error.message : String(error));

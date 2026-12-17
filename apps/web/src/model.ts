@@ -2,7 +2,14 @@ import snapshot from "@vision/model/snapshot.json";
 import scouting from "@vision/model/scouting.json";
 import press from "@vision/model/press.json";
 import { fit, DAY, type Row } from "@vision/model/fit";
-import type { Results } from "@vision/model/retrain";
+import {
+  retrain,
+  retrainPools,
+  mergeRows,
+  validate,
+  type Results,
+  type Run,
+} from "@vision/model/retrain";
 import { attach } from "@vision/model/specialists";
 import { playerPool, adjusted, type Absence } from "@vision/model/context";
 import { worldNames } from "@vision/model/international";
@@ -11,6 +18,14 @@ import type { Fixture, League, Player } from "@vision/model";
 import type { Pack } from "@vision/model/review";
 
 export type Forecast = ReturnType<typeof adjusted>;
+export type { Run };
+export type StoredModel = {
+  bundled: string;
+  results: Results;
+  runs: Run[];
+  last: number;
+  lastDownload: number;
+};
 export type ModelData = {
   asOf: string;
   leagues: Record<string, League>;
@@ -21,11 +36,59 @@ export type ModelData = {
   checked: Record<string, number>;
   pack: Pack;
   results: Results;
+  runs: Run[];
+  last: number;
+  lastDownload: number;
 };
 
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+const bundledId = "web-1-" + snapshot.asOf;
+const MODEL_KEY = "pv-model";
 
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+// Persist only rows a release could not already contain, so the archive stays
+// small enough for browser storage.
+function delta(results: Results, initial: number): Results {
+  const kept: Results = {};
+  for (const [code, rows] of Object.entries(results))
+    kept[code] = rows.filter((r) => r[0] >= initial / DAY - 180);
+  return kept;
+}
+
+export function loadStoredModel(): StoredModel | undefined {
+  try {
+    const saved = JSON.parse(
+      localStorage.getItem(MODEL_KEY) ?? "null",
+    ) as StoredModel | null;
+    return saved?.bundled === bundledId ? saved : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function saveStoredModel(data: ModelData) {
+  try {
+    const saved: StoredModel = {
+      bundled: bundledId,
+      results: delta(data.results, Date.parse(snapshot.asOf)),
+      runs: data.runs,
+      last: data.last,
+      lastDownload: data.lastDownload,
+    };
+    localStorage.setItem(MODEL_KEY, JSON.stringify(saved));
+  } catch {
+    /* Private browsing or a full quota keeps retraining in memory only. */
+  }
+}
+
+export function clearStoredModel() {
+  try {
+    localStorage.removeItem(MODEL_KEY);
+  } catch {
+    /* Nothing to clear. */
+  }
+}
 
 export async function loadModel(
   progress: (message: string) => void = () => {},
@@ -41,20 +104,45 @@ export async function loadModel(
   context.press = press;
   context.scouting = pack;
 
+  const stored = loadStoredModel();
+  const results: Results = { ...archive };
+  if (stored)
+    for (const [code, rows] of Object.entries(stored.results))
+      results[code] = mergeRows(
+        archive[code] ?? [],
+        rows,
+        Math.floor(Date.now() / DAY) + 1,
+      );
+
   progress("Fitting international pools");
   await tick();
   const initial = Date.parse(snapshot.asOf);
   const leagues: Record<string, League> = { ...snapshot.leagues };
   for (const [code, name] of Object.entries(worldNames)) {
-    leagues[code] = fit(archive[code] as Row[], initial / DAY, name);
+    leagues[code] = fit(results[code] as Row[], initial / DAY, name);
     await tick();
+  }
+  if (stored) {
+    progress("Refitting with your trained ratings");
+    const cut = Math.floor(initial / DAY);
+    for (const [code, model] of Object.entries(leagues)) {
+      if (code === "INT" || code === "CLUB") continue;
+      try {
+        const refit = retrain(results[code] as Row[], cut, model.name);
+        validate(refit.league);
+        leagues[code] = refit.league;
+      } catch {
+        leagues[code] = fit(results[code] as Row[], cut, model.name);
+      }
+      await tick();
+    }
   }
 
   progress("Training form specialists");
   await tick();
   const cut = Math.floor(initial / DAY);
   for (const [code, model] of Object.entries(leagues)) {
-    attach(model, archive[code] as Row[], cut);
+    attach(model, results[code] as Row[], cut);
     progress("Trained " + model.name);
     await tick();
   }
@@ -65,7 +153,7 @@ export async function loadModel(
     context,
     players: playerPool(pack, snapshot.players),
     metrics: snapshot.metrics,
-    trainingRows: Object.values(archive).reduce(
+    trainingRows: Object.values(results).reduce(
       (n, rows) => n + rows.length,
       0,
     ),
@@ -76,8 +164,44 @@ export async function loadModel(
       ]),
     ),
     pack,
-    results: archive,
+    results,
+    runs: stored?.runs ?? [],
+    last: stored?.last ?? initial,
+    lastDownload: stored?.lastDownload ?? 0,
   };
+}
+
+// One retraining pass through the shared implementation. Downloads are
+// optional: stored rows and scoreboard results still move the ratings when a
+// provider is unreachable.
+export async function retrainLocally(
+  data: ModelData,
+  mode: string,
+  codes: string[],
+  getText: (url: string) => Promise<string>,
+  progress: (message: string) => void = () => {},
+): Promise<boolean> {
+  const now = Date.now();
+  const { leagues, results, run, downloaded } = await retrainPools(
+    data.leagues,
+    data.results,
+    data.context.games,
+    mode,
+    codes,
+    getText,
+    data.lastDownload,
+    now,
+    progress,
+  );
+  data.leagues = leagues;
+  data.results = results;
+  data.runs = [run, ...data.runs].slice(0, 60);
+  if (!run.failed) {
+    data.last = now;
+    if (downloaded) data.lastDownload = now;
+    saveStoredModel(data);
+  }
+  return !run.failed;
 }
 
 export function forecastGame(
