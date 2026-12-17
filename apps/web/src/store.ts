@@ -105,7 +105,7 @@ export const state = {
     showSlip: false,
     limit: 40,
   },
-  historyPool: "domestic" as "domestic" | "INT" | "CLUB",
+  historyPool: "domestic" as "domestic" | "INT" | "CLUB" | "NBA" | "ATP" | "WTA",
   refreshing: false,
   warning: "",
   status: "",

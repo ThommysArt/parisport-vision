@@ -71,6 +71,7 @@ for (const [league, names] of Object.entries(teams)) {
   }
 }
 const model = { n: 1, accuracy: 0.5, logLoss: 1, brier: 0.25 };
+const courtMetric = { n: 1, accuracy: 0.5, brier: 0.25, totalMAE: 5 };
 const report = {
   ...model,
   model,
@@ -111,7 +112,20 @@ const pool = {
   form: model,
   selected: model,
 };
-save("benchmark", { domestic: pool, INT: pool, CLUB: pool });
+save("benchmark", {
+  domestic: pool,
+  INT: pool,
+  CLUB: pool,
+  NBA: { deployed: courtMetric, record: courtMetric },
+  ATP: { deployed: courtMetric, record: courtMetric },
+  WTA: { deployed: courtMetric, record: courtMetric },
+});
+save("court-evaluation", {
+  asOf: "2026-10-01",
+  NBA: courtMetric,
+  ATP: courtMetric,
+  WTA: courtMetric,
+});
 save("trees", {
   cutoff: cut,
   count: 2560,

@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   copyFileSync,
   rmSync,
+  existsSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,11 +29,19 @@ try {
     "courts.ts",
     "feedCache.ts",
     "passing.json",
+    "court-evaluation.json",
   ])
     copyFileSync("packages/model/" + file, join(folder, file));
   writeFileSync(join(folder, "court-data.json"), JSON.stringify(bundle));
   const { profile } = await import(join(folder, "courtSources.ts"));
   const { analyze } = await import(join(folder, "courtModel.ts"));
+  // The app reads its "historical check" line from court-evaluation.json, and
+  // the Model benchmarks panel reads the court pools from benchmark.json. Both
+  // are refreshed here so shipped text can never go stale.
+  const evaluation = { asOf: bundle.asOf };
+  const benchmarks = existsSync("packages/model/benchmark.json")
+    ? read("packages/model/benchmark.json")
+    : {};
   for (const tour of ["NBA", "ATP", "WTA"]) {
     const results = [];
     let eligible = 0;
@@ -114,16 +123,48 @@ try {
       }
     }
     const mean = (k) => results.reduce((a, x) => a + x[k], 0) / results.length;
-    console.log(tour, {
-      eligible,
-      covered: results.length,
+    const stats = {
+      n: results.length,
       accuracy: mean(0),
       brier: mean(1),
       totalMAE: mean(2),
       intervalCoverage: mean(3),
       simpleRecordBrier: mean(4),
-    });
+    };
+    // A tour with no scored games (e.g. no private NBA pack in the cache)
+    // must not write nulls into the shipped files.
+    if (stats.n) {
+      evaluation[tour] = {
+        n: stats.n,
+        accuracy: stats.accuracy,
+        brier: stats.brier,
+        totalMAE: stats.totalMAE,
+        intervalCoverage: stats.intervalCoverage,
+      };
+      benchmarks[tour] = {
+        deployed: {
+          n: stats.n,
+          accuracy: stats.accuracy,
+          brier: stats.brier,
+          totalMAE: stats.totalMAE,
+        },
+        record: {
+          n: stats.n,
+          accuracy: stats.accuracy,
+          brier: stats.simpleRecordBrier,
+        },
+      };
+    }
+    console.log(tour, { eligible, ...stats });
   }
+  writeFileSync(
+    "packages/model/court-evaluation.json",
+    JSON.stringify(evaluation, null, 2) + "\n",
+  );
+  writeFileSync(
+    "packages/model/benchmark.json",
+    JSON.stringify(benchmarks, null, 2) + "\n",
+  );
 } finally {
   rmSync(folder, { force: true, recursive: true });
 }

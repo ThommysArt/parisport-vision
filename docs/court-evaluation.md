@@ -35,6 +35,27 @@ Lower Brier scores mean smaller squared probability errors. The comparison uses 
 
 The evaluation runs 256 draws per game to bound runtime. The app uses 1,200. The evaluation omits live injury feeds, NBA player props, passing snapshots, tour rankings, recent tennis news and scenario changes. It measures aggregate match outcomes and totals. No separate validation claim is made for player props, aces, quarter leads or other individual markets. Scenario adjustments and variance parameters are assumptions.
 
+## Regularization audits
+
+The courts receive the same out-of-time audit the football ratings get in `ml/regularization-replay.mjs`.
+
+`ml/nba-replay.mjs` refits the NBA score regression at alternative L2 penalties on the public sportsdataverse archive and scores the current season (321 games through December 16) out of time. Win probabilities come from the training margin spread, so Brier scores are comparable across rows but not identical to the simulation table above.
+
+| L2 penalty | Winner accuracy | Brier | Margin slope |
+| ---: | ---: | ---: | ---: |
+| 0 (none) | 62.9% | 0.2224 | 0.79 |
+| 0.1 | 64.2% | 0.2229 | 0.86 |
+| 0.25 (shipped) | 63.9% | 0.2235 | 0.95 |
+| 0.5 | 63.6% | 0.2246 | 1.08 |
+| 1 | 63.2% | 0.2268 | 1.34 |
+| 2 | 62.6% | 0.2310 | 1.86 |
+
+A margin slope near 1 means predicted margins spread like real ones. The shipped 0.25 penalty sits at the crossover: dropping the penalty lifts accuracy slightly but over-disperses margins (slope 0.79), while heavier penalties push predictions together. Training only on the last three or five seasons instead of 2016 onward changed nothing (63.6%, 0.2235). The penalty stays.
+
+`ml/tennis-replay.mjs` sweeps the hand-set strength coefficients in `courtModel.ts` one at a time against the same holdout. The shipped values win or tie for WTA on every axis (0.2415 Brier; every variant is equal or worse), while ATP shows small gains for a heavier pressure weight (0.2071), full return weighting (0.2073) and a lighter serve prior (0.2083) — the same changes cost WTA 0.003 to 0.004. One formula serves both tours, the WTA sample is the smaller one, and the differences sit near the sampling noise of the holdout, so the shipped coefficients stay.
+
+The audit also exposed a measurement gap: the holdout carries no tour rankings and no prior match feeds, so the rank, recent-form and workload terms of the tennis strength formula are unverifiable out of time. They are documented assumptions, not measured coefficients.
+
 ## Reproduce
 
 From the repository root with Python 3.15 and Node 26, run the following for the December snapshot.
@@ -47,9 +68,11 @@ python3 ml/reports.py
 node ml/optional-data.mjs
 node ml/train-nba.mjs
 node ml/evaluate-courts.mjs
+node ml/nba-replay.mjs
+node ml/tennis-replay.mjs
 pnpm check
 ```
 
 The Python step uses the [ESPN scoreboard](https://www.espn.com/nba/scoreboard) and [TennisMyLife](https://stats.tennismylife.org/tennis-match-database#usage-terms). It caches public responses under the ignored `.court-cache/` directory. Set `COURT_CACHE` for generation, training and evaluation to change that location. Providers can revise historical records. The private passing file contains team averages for passes and potential assists per game from the linked Hoops Junkie tables in the README. Update both columns and the date together when refreshing the dataset.
 
-The generator targets the 2026 calendar. When rolling forward, review season boundaries, update the holdout split, re-fit the model and replace the historical evaluation text in the app and documentation.
+The generator targets the 2026 calendar. When rolling forward, review season boundaries, update the holdout split and re-fit the model. `ml/evaluate-courts.mjs` rewrites the historical check line in `packages/model/court-evaluation.json` and the NBA, ATP and WTA pools in `packages/model/benchmark.json`; the app reads both directly, so no hand-edited text remains.

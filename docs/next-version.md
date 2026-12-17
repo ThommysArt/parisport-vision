@@ -51,3 +51,30 @@ current-season results, folds in finished schedule games, refits every pool
 with the same 28-day holdout as the phone, and persists result deltas in
 browser storage. The next release pack retrains with the audited penalties, so
 its published evaluation table will differ from earlier releases.
+
+## Court audit (December 2026)
+
+The NBA and tennis courts were measured with the same out-of-time standard as
+football. The archive rebuild reproduced the shipped evaluation exactly (NBA
+fit on 11,976 games, ATP 67.0% / 0.2099 Brier, WTA 57.7% / 0.2415), so the
+sweeps below sit on verified ground.
+
+- The NBA L2 penalty (25% of sample size) is well chosen. `ml/nba-replay.mjs`
+  over 321 out-of-time games shows it at the margin-calibration crossover
+  (slope 0.95); dropping the penalty lifts accuracy slightly but over-disperses
+  margins, and heavier penalties hurt every measure. Training on fewer seasons
+  changed nothing. The penalty stays.
+- The hand-set tennis strength coefficients were swept one at a time with
+  `ml/tennis-replay.mjs`. Every candidate change that helps ATP hurts WTA by a
+  larger margin, and the shipped values are optimal or tied for WTA on every
+  axis. No coefficient change is justified; the values are now measured
+  assumptions rather than folklore.
+- Measurement gap found: the tennis holdout has no tour rankings and no prior
+  match feeds, so the rank, recent-form and workload terms remain unverifiable
+  out of time. Documented as assumptions in docs/court-evaluation.md.
+- The in-app "historical check" text was previously hard-coded in
+  `courtModel.ts` and had to be replaced by hand every release. It now comes
+  from `packages/model/court-evaluation.json`, written by
+  `ml/evaluate-courts.mjs` together with NBA, ATP and WTA pools in
+  `packages/model/benchmark.json`. The web Model benchmarks panel shows those
+  pools next to the football ones instead of football only.

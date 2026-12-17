@@ -177,7 +177,7 @@ export default function History() {
   const { data, status, background, warning, ready } = useVision();
   const tracking = report(data.audit);
   const review = reviewReport(data.audit);
-  const [pool, select] = useState<keyof typeof benchmark>("domestic");
+  const [pool, select] = useState<"domestic" | "INT" | "CLUB">("domestic");
   const stats = benchmark[pool];
   const [code, setCode] = useState("all");
   const [limit, setLimit] = useState(4);
