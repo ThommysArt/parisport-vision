@@ -156,6 +156,16 @@ async function tap(label) {
   await tap("Results");
   await expectText(/Match report/);
   assert.ok(d.querySelector(".game-report"));
+  await tap("Games");
+  const fixture = d.querySelector(".ticket-open");
+  assert.ok(fixture);
+  fixture.click();
+  await expectText(/Game momentum/);
+  const bars = d.querySelectorAll(".momentum .projected, .momentum .actual");
+  assert.equal(bars.length, 90);
+  assert.equal(new Set([...bars].map((bar) => bar.style.left)).size, 90);
+  await tap("Markets");
+  await expectText(/Est\. [0-9]+\.[0-9]{2}/);
   console.log(
     "Standalone sport switch, results, saves, picks and SectionBar passed",
   );

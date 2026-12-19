@@ -187,7 +187,15 @@ function saveChecked() {
   try {
     localStorage.setItem(
       "pv-checked",
-      JSON.stringify({ asOf: data.asOf, checked: data.checked }),
+      JSON.stringify({
+        asOf: data.asOf,
+        checked: data.checked,
+        quotes: Object.fromEntries(
+          data.context.games
+            .filter((g) => g.quotes?.length)
+            .map((g) => [g.id + g.at, g.quotes]),
+        ),
+      }),
     );
   } catch {
     /* Checked prices are refreshable. */
@@ -199,9 +207,22 @@ export function restoreChecked() {
     const saved = JSON.parse(localStorage.getItem("pv-checked") ?? "null") as {
       asOf?: string;
       checked?: Record<string, number>;
+      quotes?: Record<string, EventGame["quotes"]>;
     } | null;
-    if (saved?.asOf === data.asOf && saved.checked)
-      data.checked = { ...data.checked, ...saved.checked };
+    // A check timestamp alone must never make bundled prices look fresh.
+    if (saved?.asOf === data.asOf && saved.checked && saved.quotes) {
+      for (const game of data.context.games) {
+        const day = game.at.slice(0, 10);
+        if (saved.checked[day] > (data.checked[day] ?? 0) && saved.checked[day] <= Date.now()) {
+          const prices = saved.quotes[game.id + game.at];
+          game.quotes = Array.isArray(prices) ? prices : [];
+        }
+      }
+      for (const [day, stamp] of Object.entries(saved.checked)) {
+        if (stamp > (data.checked[day] ?? 0) && stamp <= Date.now())
+          data.checked[day] = stamp;
+      }
+    }
   } catch {
     /* Keep bundled checks. */
   }

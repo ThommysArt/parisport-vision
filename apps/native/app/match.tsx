@@ -124,8 +124,8 @@ export default function Match() {
       ? eventChoices(
           game,
           report,
-          Date.parse(game.at) > Date.now() &&
-            Date.now() - checked[game.at.slice(0, 10)] <= 2 * DAY,
+          Date.now() - checked[game.at.slice(0, 10)] <= 2 * DAY,
+          Date.parse(game.at) > Date.now(),
         )
       : [];
   const option = (label: string, p: number, key = label) => {
@@ -177,7 +177,11 @@ export default function Match() {
             </View>
             <T size={13}>
               {pct(p)}
-              {pick.price ? " · " + pick.price.toFixed(2) : ""}
+              {pick.price
+                ? " · " +
+                  (pick.estimated ? "Est. " : "") +
+                  pick.price.toFixed(2)
+                : ""}
             </T>
           </Tap>
         )}

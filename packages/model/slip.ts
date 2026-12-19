@@ -73,9 +73,11 @@ export type Pick = ReturnType<typeof selection> & {
   alternative?: number;
   major?: boolean;
   pinned?: boolean;
+  estimated?: boolean;
 };
 export const bestFirst = (a: Pick, b: Pick) =>
   b.probability - a.probability ||
+  Number(!!a.estimated) - Number(!!b.estimated) ||
   b.price - a.price ||
   a.game.at.localeCompare(b.game.at) ||
   a.game.id.localeCompare(b.game.id);
@@ -116,20 +118,41 @@ const majorTeams = new Set([
 export function isMajor(g: EventGame) {
   return majorTeams.has(g.home) || majorTeams.has(g.away);
 }
-export function eventChoices(game: EventGame, r: Report, fresh: boolean) {
+// A proportional 5% overround on a complete market, not a quoted price.
+export function estimatedOdds(probability: number) {
+  if (!(probability > 0 && probability < 1)) return 0;
+  const price = Math.round(100 / (1.05 * probability)) / 100;
+  return price > 1 && price <= 1000 ? price : 0;
+}
+
+export function eventChoices(
+  game: EventGame,
+  r: Report,
+  fresh: boolean,
+  upcoming: boolean,
+) {
   const { m, sides } = r;
   const options: Pick[] = [];
   function add(
     label: string,
     probability: number,
     alternative?: number,
-    price = 0,
+    quote = 0,
+    standard = false,
   ) {
+    const listed =
+      upcoming && fresh && Number.isFinite(quote) && quote > 1 && quote <= 1000;
+    const price = listed
+      ? quote
+      : upcoming && standard
+        ? estimatedOdds(probability)
+        : 0;
     options.push({
       game,
       label,
       probability,
       price,
+      estimated: !listed && price > 0,
       alternative,
       decision: r.decision,
       reason: r.warnings.find((w) => w.level !== "Info")?.title,
@@ -146,6 +169,7 @@ export function eventChoices(game: EventGame, r: Report, fresh: boolean) {
       v.probability,
       r.challenger && selection(game, r.challenger, q).probability,
       price,
+      true,
     );
   }
   for (const side of ["home", "draw", "away"] as const)
@@ -161,8 +185,14 @@ export function eventChoices(game: EventGame, r: Report, fresh: boolean) {
         price: 0,
       });
   }
-  add("Both to score · Yes", m.both, r.challenger?.both);
-  add("Both to score · No", 1 - m.both, r.challenger && 1 - r.challenger.both);
+  add("Both to score · Yes", m.both, r.challenger?.both, 0, true);
+  add(
+    "Both to score · No",
+    1 - m.both,
+    r.challenger && 1 - r.challenger.both,
+    0,
+    true,
+  );
   sides.forEach(({ team, candidates }, i) => {
     add(team + " · 2UP", m.early[i], r.challenger?.early[i]);
     for (const p of candidates)
@@ -255,20 +285,12 @@ export function rank(
       fresh = kick > now && !!stamp && now - stamp <= 2 * DAY;
     const pin = filter.pinned?.[g.id];
     if (!pin) {
-      if (
-        !fresh ||
-        !g.quotes?.length ||
-        localDate(kick) < from ||
-        localDate(kick) > through
-      )
-        continue;
-      priced++;
+      if (localDate(kick) < from || localDate(kick) > through) continue;
+      if (fresh && g.quotes?.length) priced++;
       if (filter.major && !isMajor(g)) continue;
-      if (!g.quotes.some((q) => q.price >= filter.min && q.price <= filter.max))
-        continue;
     }
     const r = adjusted(league, g, data.context, players, changes[g.id], now);
-    const choices = eventChoices(g, r, fresh);
+    const choices = eventChoices(g, r, fresh, kick > now);
     if (pin) {
       const picked = choices.find((p) => p.label === pin);
       if (picked && !pins.some((p) => p.game.id === g.id))

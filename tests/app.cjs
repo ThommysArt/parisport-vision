@@ -308,7 +308,12 @@ const report = () => console.log(w.location.pathname);
   await tap("Go back");
   await tap("Bet slip");
   assert.match(d.body.textContent, /Manual picks/);
-  assert.match(d.body.textContent, /Combined odds unavailable/);
+  assert.match(
+    d.body.textContent,
+    Date.parse(first.at) > w.Date.now()
+      ? /Est\. combined odds/
+      : /Combined odds unavailable/,
+  );
   await tap("Remove pinned Both to score · Yes");
   assert.deepEqual(JSON.parse(w.localStorage.getItem("prefs-v2")).pinned, {});
   await tap("History");

@@ -4,6 +4,7 @@ import {
   assess,
   criteria,
   isMajor,
+  estimatedOdds,
   quotes,
   rank,
   selection,
@@ -113,7 +114,7 @@ test("One best qualifying selection per match, uncapped and exactly the requeste
   assert.deepEqual(result.selected, result.top.slice(0, 3));
   assert.equal(build(games.slice(0, 2)).selected.length, 0);
 });
-test("Never use kicked-off, finished, unpriced or stale fixtures", () => {
+test("Estimate missing and stale prices only before kickoff", () => {
   const priced: EventGame = {
     ...game,
     quotes: [{ market: "result", side: "home", price: 2 }],
@@ -121,15 +122,26 @@ test("Never use kicked-off, finished, unpriced or stale fixtures", () => {
   assert.equal(build([priced]).eligible, 1);
   assert.equal(
     build([
-      game,
       { ...priced, at: new Date(now).toISOString() },
       { ...priced, score: [1, 0] },
     ]).eligible,
     0,
   );
-  assert.equal(build([priced], now - 2 * DAY - 1).eligible, 0);
+  for (const result of [
+    build([{ ...game, quotes: [] }]),
+    build([priced], now - 2 * DAY - 1),
+  ]) {
+    const pick = result.top[0];
+    assert.equal(pick.estimated, true);
+    assert.equal(pick.price, estimatedOdds(pick.probability));
+    assert.ok(pick.price >= filter.min && pick.price <= filter.max);
+  }
+  assert.equal(estimatedOdds(0.5), 1.9);
+  assert.equal(estimatedOdds(NaN), 0);
+  assert.equal(estimatedOdds(0), 0);
+  assert.equal(estimatedOdds(1), 0);
 });
-test("Release data yields ordered picks with real in-range prices", () => {
+test("Release data yields ordered picks with in-range prices", () => {
   const real: Context = JSON.parse(snapshot.context);
   const checked = Object.fromEntries(
     real.games.map((g) => [g.at.slice(0, 10), now]),
@@ -189,7 +201,8 @@ test("Local range is inclusive, pins bypass price filters and remain unique", ()
     now,
   );
   assert.equal(result.eligible, 0);
-  assert.equal(result.pins[0].price, 0);
+  assert.equal(result.pins[0].estimated, true);
+  assert.equal(result.pins[0].price, estimatedOdds(result.pins[0].probability));
   assert.ok(result.pins[0].probability > 0);
 });
 test("Slip review distinguishes shared exposure and model disagreement", () => {

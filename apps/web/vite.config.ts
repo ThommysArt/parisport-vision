@@ -9,6 +9,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
+      registerType: "autoUpdate",
       includeAssets: ["icon-180.png"],
       manifest: {
         name: "Parisport Vision",
