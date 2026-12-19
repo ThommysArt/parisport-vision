@@ -176,7 +176,9 @@ function Row({
           </T>
         </View>
         <T w={8} size={18} color={selected ? mint : white}>
-          {pick.price ? pick.price.toFixed(2) : "—"}
+          {pick.price
+            ? (pick.estimated ? "Est. " : "") + pick.price.toFixed(2)
+            : "—"}
         </T>
       </Tap>
       {!!swaps.length && (
@@ -200,7 +202,8 @@ function Row({
                   {p.game.home} v {p.game.away}
                 </T>
                 <T size={12} color={muted}>
-                  {p.label} · {p.price.toFixed(2)}
+                  {p.label} ·{" "}
+                  {(p.estimated ? "Est. " : "") + p.price.toFixed(2)}
                 </T>
               </View>
               <Ionicons name="swap-horizontal" size={18} color={mint} />
@@ -230,7 +233,7 @@ function Results({ filter }: { filter: Criteria }) {
       sub.remove();
     };
   }, [now, data]);
-  const { pins, top, priced, eligible, selected } = useMemo(
+  const { pins, top, eligible, selected } = useMemo(
     () =>
       rank(
         data,
@@ -246,9 +249,9 @@ function Results({ filter }: { filter: Criteria }) {
   const full = picks.length === filter.count;
   const [swap, setSwap] = useState("");
   const stamp = Math.min(
-    ...[...top, ...pins.filter((p) => p.price)].map(
-      (p) => data.checked[p.game.at.slice(0, 10)],
-    ),
+    ...[...top, ...pins]
+      .filter((p) => p.price && !p.estimated)
+      .map((p) => data.checked[p.game.at.slice(0, 10)]),
   );
   const [limit, more] = useState(40);
   const [showSlip, view] = useState(false);
@@ -281,7 +284,7 @@ function Results({ filter }: { filter: Criteria }) {
       ))}
       {short && (
         <View style={s.box}>
-          <T w={8}>{priced ? "Not enough matches" : "No recent prices"}</T>
+          <T w={8}>Not enough matches</T>
           <Note>
             Found {eligible} of {filter.count} automatic picks. Widen your date
             or odds range, refresh prices or choose fewer matches.
@@ -309,7 +312,9 @@ function Results({ filter }: { filter: Criteria }) {
                 </View>
                 <View style={{ alignItems: "flex-end", flex: 1, gap: 3 }}>
                   <T size={12} color={muted}>
-                    Combined odds
+                    {combined && [...pins, ...picks].some((p) => p.estimated)
+                      ? "Est. combined odds"
+                      : "Combined odds"}
                   </T>
                   <Reveal key={String(combined)} kind="pop">
                     <T color={mint} size={22} w={8}>
@@ -434,9 +439,13 @@ function Results({ filter }: { filter: Criteria }) {
             </Tap>
           )}
           <Note>
-            Oldest price check · {new Date(stamp).toLocaleString()}. Prices can
-            change. Combined odds multiply the selected prices. No wager is
-            placed.
+            {Number.isFinite(stamp)
+              ? "Oldest price check · " +
+                new Date(stamp).toLocaleString() +
+                ". "
+              : ""}{" "}
+            Prices can change. Combined odds multiply the selected prices. No
+            wager is placed.
           </Note>
         </>
       )}
@@ -692,6 +701,10 @@ function Slip() {
               />
               <T>Major teams only</T>
             </Tap>
+            <Note>
+              Est. odds use model probabilities with a 5% margin assumption when
+              a current price is missing. Verify with your bookmaker.
+            </Note>
             {major && (
               <Note>
                 Each automatic pick must feature at least one major team. If

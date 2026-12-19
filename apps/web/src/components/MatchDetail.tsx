@@ -933,7 +933,11 @@ function PinButton({
         : state.pinned[game.id]
           ? "Replace pick"
           : "+ Add to slip"}
-      <span>{pick.price ? pick.price.toFixed(2) : "Unpriced"}</span>
+      <span>
+        {pick.price
+          ? (pick.estimated ? "Est. " : "") + pick.price.toFixed(2)
+          : "Unpriced"}
+      </span>
     </Action>
   );
 }
@@ -973,7 +977,7 @@ function Markets({ target }: { target: DetailTarget }) {
   const game = target.kind === "game" ? target.game : undefined;
   const choices =
     game && !game.score && !game.ended
-      ? eventChoices(game, r, Date.parse(game.at) > state.now && freshFor(game))
+      ? eventChoices(game, r, freshFor(game), Date.parse(game.at) > state.now)
       : [];
   const find = (label: string) => choices.find((p) => p.label === label);
   const active = game ? state.pinned[game.id] : undefined;
@@ -1032,12 +1036,15 @@ function Markets({ target }: { target: DetailTarget }) {
       );
     });
   const quotes =
-    game?.quotes?.length && Date.parse(game.at) > state.now
+    game?.quotes?.length && freshFor(game) && Date.parse(game.at) > state.now
       ? [...game.quotes]
           .map((q) => ({ ...selection(game, m, q), quote: q }))
           .sort((a, b) => b.probability - a.probability)
           .map((q) => (
-            <div className="market-row" key={q.label + q.quote.price}>
+            <div
+              className="market-row provider-price"
+              key={q.label + q.quote.price}
+            >
               <span className="name">{q.label}</span>
               <span className="subtle mono">
                 model {pct(q.probability)} · price {q.quote.price.toFixed(2)}
@@ -1051,8 +1058,9 @@ function Markets({ target }: { target: DetailTarget }) {
         <Panel>
           <h2>Add to bet slip</h2>
           <p className="note">
-            One event per match. A new choice replaces the previous one.
-            Unpriced picks are forecast only. Review · {r.decision}
+            One event per match. A new choice replaces the previous one. Est.
+            prices use model probabilities and an assumed 5% margin. Review ·{" "}
+            {r.decision}
           </p>
           {active ? (
             <Button onClick={() => ((state.view = "slip"), notify())}>

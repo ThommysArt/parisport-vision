@@ -428,7 +428,11 @@ function slipRow(pick: Pick, index: number, selected: boolean, swaps: Pick[]) {
             {pick.reason ? " · " + pick.reason : ""}
           </em>
         </span>
-        <strong>{pick.price ? pick.price.toFixed(2) : "—"}</strong>
+        <strong>
+          {pick.price
+            ? (pick.estimated ? "Est. " : "") + pick.price.toFixed(2)
+            : "—"}
+        </strong>
       </Action>
       {swaps.length ? (
         <div className="swap-list">
@@ -445,7 +449,10 @@ function slipRow(pick: Pick, index: number, selected: boolean, swaps: Pick[]) {
                   {s.game.home} v {s.game.away}
                 </strong>
                 <em>
-                  {s.label} · {s.price ? s.price.toFixed(2) : "—"}
+                  {s.label} ·{" "}
+                  {s.price
+                    ? (s.estimated ? "Est. " : "") + s.price.toFixed(2)
+                    : "—"}
                 </em>
               </span>
               ⇄
@@ -459,7 +466,7 @@ function slipRow(pick: Pick, index: number, selected: boolean, swaps: Pick[]) {
 
 function slipResults(ranked: Ranked, filter: Criteria) {
   const data = getData();
-  const { pins, top, priced, eligible } = ranked;
+  const { pins, top, eligible } = ranked;
   const limit = Math.min(filter.count, top.length);
   const automatic = top.slice(0, limit).map((p) => p.game.id);
   const chosen = state.slip.chosen ?? automatic;
@@ -474,9 +481,9 @@ function slipResults(ranked: Ranked, filter: Criteria) {
     ([id]) => !pins.some((p) => p.game.id === id),
   );
   const stamp = Math.min(
-    ...[...top, ...pins.filter((p) => p.price)].map(
-      (p) => data?.checked[p.game.at.slice(0, 10)] ?? Infinity,
-    ),
+    ...[...top, ...pins]
+      .filter((p) => p.price && !p.estimated)
+      .map((p) => data?.checked[p.game.at.slice(0, 10)] ?? Infinity),
   );
   const showSlip = state.slip.showSlip;
   const rows = top
@@ -508,7 +515,7 @@ function slipResults(ranked: Ranked, filter: Criteria) {
         : null}
       {!eligible ? (
         <Panel>
-          <h2>{priced ? "Not enough matches" : "No recent prices"}</h2>
+          <h2>Not enough matches</h2>
           <p className="note">
             Found {eligible} of {filter.count} automatic picks. Widen your date
             or odds range, refresh prices or choose fewer matches.
@@ -536,7 +543,11 @@ function slipResults(ranked: Ranked, filter: Criteria) {
               </h2>
             </div>
             <div className="combined">
-              <span className="subtle">Combined odds</span>
+              <span className="subtle">
+                {combined && [...pins, ...picks].some((p) => p.estimated)
+                  ? "Est. combined odds"
+                  : "Combined odds"}
+              </span>
               <strong>
                 {combined && Number.isFinite(combined)
                   ? combined >= 1e7
@@ -609,11 +620,10 @@ function slipResults(ranked: Ranked, filter: Criteria) {
             </Button>
           ) : null}
           <p className="note">
-            Oldest price check ·{" "}
             {Number.isFinite(stamp)
-              ? new Date(stamp).toLocaleString()
-              : "unknown"}
-            . Prices can change. Combined odds multiply the selected prices. No
+              ? "Oldest price check · " + new Date(stamp).toLocaleString() + ". "
+              : ""}
+            Prices can change. Combined odds multiply the selected prices. No
             wager is placed.
           </p>
         </>
@@ -755,6 +765,10 @@ function Slip() {
             qualify, the slip stays short. Manual pins are kept.
           </p>
         ) : null}
+        <p className="note">
+          Est. odds use model probabilities with a 5% margin assumption when a
+          current price is missing. Verify with your bookmaker.
+        </p>
         <div className="builder-actions">
           <Button variant="primary" onClick={buildSlip}>
             {built ? "Rebuild slip" : "Build slip"}
@@ -1157,7 +1171,7 @@ function Settings() {
           </div>
         ))}
         <p className="note">
-          Browser preferences, checked-price timestamps and local retraining
+          Browser preferences, cached odds and timestamps and local retraining
           deltas. The release database is bundled with the app and is not
           duplicated in storage.
         </p>

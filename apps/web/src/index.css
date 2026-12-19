@@ -612,6 +612,10 @@ input:focus {
   border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
 }
 
+.market-row.provider-price {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
 .market-row:last-child {
   border-bottom: 0;
 }
@@ -1063,7 +1067,7 @@ input:focus {
 }
 
 .momentum .projected {
-  opacity: 0.34;
+  opacity: 0.58;
 }
 
 .momentum-now {
