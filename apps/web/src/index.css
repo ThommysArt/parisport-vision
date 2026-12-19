@@ -605,7 +605,8 @@ input:focus {
 }
 
 .market-row {
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4ch auto;
   gap: 12px;
   padding: 10px 0;
   border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
@@ -616,10 +617,12 @@ input:focus {
 }
 
 .market-row .name {
+  overflow-wrap: anywhere;
   min-width: 0;
 }
 
 .market-row .price {
+  text-align: right;
   color: var(--mint);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
@@ -629,15 +632,19 @@ input:focus {
 .market-row .pin {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: center;
+  justify-content: center;
   gap: 2px;
-  max-width: 150px;
-  border-color: color-mix(in srgb, var(--mint) 70%, transparent);
+  width: 104px;
+  min-height: 48px;
+  padding: 6px;
+  border: 1px solid color-mix(in srgb, var(--mint) 30%, transparent);
+  border-radius: 12px;
   color: var(--mint);
-  background: transparent;
+  background: color-mix(in srgb, var(--mint) 7%, transparent);
   font-size: 12px;
   font-weight: 800;
-  text-align: right;
+  text-align: center;
 }
 
 .market-row .pin span {
@@ -1028,25 +1035,30 @@ input:focus {
 
 .momentum {
   position: relative;
-  height: 190px;
+  height: 150px;
   margin: 16px 0 6px;
-  border-bottom: 1px solid var(--line);
+  background: linear-gradient(var(--line), var(--line)) center / 100% 1px
+    no-repeat;
 }
 
 .momentum i {
   position: absolute;
-  width: 1.1%;
-  min-width: 2px;
-  border-radius: 3px 3px 0 0;
+}
+
+.momentum .mh,
+.momentum .ma {
+  width: calc(100% / 90 - 0.5px);
 }
 
 .momentum .mh {
   bottom: 50%;
+  border-radius: 3px 3px 0 0;
   background: var(--mint);
 }
 
 .momentum .ma {
   top: 50%;
+  border-radius: 0 0 3px 3px;
   background: var(--other);
 }
 
@@ -1057,8 +1069,7 @@ input:focus {
 .momentum-now {
   top: 0;
   bottom: 0;
-  width: 1px !important;
-  min-width: 1px !important;
+  width: 1px;
   border-radius: 0;
   background: var(--text);
   opacity: 0.7;
@@ -1066,15 +1077,16 @@ input:focus {
 
 .momentum-goal {
   top: 7px;
-  width: 8px !important;
+  width: 8px;
   height: 8px;
-  min-width: 8px;
   border-radius: 50%;
   transform: translateX(-50%);
   background: var(--text);
 }
 
 .momentum-goal.away {
+  top: auto;
+  bottom: 7px;
   background: var(--other);
 }
 
