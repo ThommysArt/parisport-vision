@@ -1,3 +1,4 @@
+import { localDay } from "./util";
 import { SportBuilder } from "./components/SportBuilder";
 import { saveCourts } from "./store";
 import {
@@ -424,7 +425,11 @@ function slipRow(pick: Pick, index: number, selected: boolean, swaps: Pick[]) {
           <em>
             {pick.pinned ? "Manual · " : ""}
             {pick.major ? "Major · " : ""}
-            {pct(pick.probability)} · {pick.decision ?? ""}
+            {pct(pick.probability)}
+            {pick.alternative !== undefined
+              ? " / " + pct(pick.alternative) + " form"
+              : ""}{" "}
+            · {pick.decision ?? ""}
             {pick.reason ? " · " + pick.reason : ""}
           </em>
         </span>
@@ -434,6 +439,7 @@ function slipRow(pick: Pick, index: number, selected: boolean, swaps: Pick[]) {
             : "—"}
         </strong>
       </Action>
+      {selected && pick.warning && <p className="note warn">{pick.reason === "Squad disruption" ? "Absences · " : ""}{pick.warning}</p>}
       {swaps.length ? (
         <div className="swap-list">
           <p className="subtle">Which pick should this replace?</p>
@@ -513,23 +519,22 @@ function slipResults(ranked: Ranked, filter: Criteria) {
             </Action>
           ))
         : null}
-      {!eligible ? (
+      {filter.count > 0 && (
         <Panel>
-          <h2>Not enough matches</h2>
-          <p className="note">
-            Found {eligible} of {filter.count} automatic picks. Widen your date
-            or odds range, refresh prices or choose fewer matches.
-          </p>
+          {eligible < filter.count && (
+            <h2>
+              Found {eligible} of {filter.count} automatic picks
+            </h2>
+          )}
+          <p className="note">{ranked.breakdown}</p>
+          {picks.some((p) => p.decision === "Reconsider") && (
+            <p className="note warn">
+              {picks.filter((p) => p.decision === "Reconsider").length} of{" "}
+              {picks.length} picks flagged for review. Check the warnings below.
+            </p>
+          )}
         </Panel>
-      ) : null}
-      {eligible && eligible < filter.count ? (
-        <Panel>
-          <p className="note">
-            Found {eligible} of {filter.count} automatic picks. Widen the odds
-            or date range, or refresh prices.
-          </p>
-        </Panel>
-      ) : null}
+      )}
       {assessment ? (
         <Panel className="slip-summary">
           <div className="between">
@@ -582,17 +587,7 @@ function slipResults(ranked: Ranked, filter: Criteria) {
               form model
             </p>
           ))}
-          {assessment.risky.length ? (
-            <p className="note">
-              Check{" "}
-              {assessment.risky
-                .map(
-                  (p) => p.game.home + " v " + p.game.away + " · " + p.decision,
-                )
-                .join(", ")}{" "}
-              before relying on the estimate.
-            </p>
-          ) : null}
+
           {!combined ? (
             <p className="note">
               Combined odds unavailable for unpriced events.
@@ -621,7 +616,9 @@ function slipResults(ranked: Ranked, filter: Criteria) {
           ) : null}
           <p className="note">
             {Number.isFinite(stamp)
-              ? "Oldest price check · " + new Date(stamp).toLocaleString() + ". "
+              ? "Oldest price check · " +
+                new Date(stamp).toLocaleString() +
+                ". "
               : ""}
             Prices can change. Combined odds multiply the selected prices. No
             wager is placed.
@@ -653,7 +650,15 @@ function Slip() {
   const { days, from, through, settings, built, filter, ranked } = model;
   const stamp = Math.min(
     ...data.context.games
-      .filter((g) => g.quotes?.length && Date.parse(g.at) > state.now)
+      .filter((g) => {
+        const day = localDay(new Date(g.at));
+        return (
+          day >= from &&
+          day <= through &&
+          g.quotes?.length &&
+          Date.parse(g.at) > state.now
+        );
+      })
       .map((g) => data.checked[g.at.slice(0, 10)] ?? Infinity),
   );
   const s = state.slip;
@@ -761,13 +766,13 @@ function Slip() {
         />
         {s.major ? (
           <p className="note">
-            Each automatic pick must feature at least one major team. If fewer
-            qualify, the slip stays short. Manual pins are kept.
+            Each automatic pick requires a major team. Reconsider picks rank
+            last. Wait and Abstain are excluded. Manual pins are kept.
           </p>
         ) : null}
         <p className="note">
-          Est. odds use model probabilities with a 5% margin assumption when a
-          current price is missing. Verify with your bookmaker.
+          Est. odds assume a 5% margin. For close forecasts, we favor quoted
+          prices unless the models disagree by 10 points or more.
         </p>
         <div className="builder-actions">
           <Button variant="primary" onClick={buildSlip}>

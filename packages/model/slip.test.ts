@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   assess,
+  bestMarket,
   criteria,
   isMajor,
   estimatedOdds,
@@ -295,4 +296,77 @@ test("After kickoff manual picks remain unpriced until the final", () => {
   assert.equal(pins(live)[0].price, 0);
   assert.deepEqual(pins({ ...live, ended: true }), []);
   assert.deepEqual(pins({ ...live, score: [2, 1] }), []);
+});
+
+test("Major team filter retains flagged games after unflagged choices", () => {
+  const games = ["review1", "review2", "review3", "clear"].map((id) => ({
+    ...game,
+    id,
+  }));
+  const changes = Object.fromEntries(
+    games
+      .slice(0, 3)
+      .map((g) => [
+        g.id,
+        Array.from("ABCDEFGH", (name, i) => ({
+          name: "Player " + name,
+          team: i % 2 ? g.home : g.away,
+          reason: "Injury",
+          defender: i % 3 === 0,
+        })),
+      ]),
+  );
+  const criteria = { min: 1.3, max: 4, count: 3, major: true };
+  const data = {
+    context: { ...context, games },
+    leagues: snapshot.leagues,
+    checked: {},
+  };
+  const result = rank(data, {}, changes, criteria, now);
+  assert.equal(result.top[0].game.id, "clear");
+  assert.deepEqual(
+    result.top.slice(1).map((p) => p.decision),
+    ["Reconsider", "Reconsider", "Reconsider"],
+  );
+  const flagged = rank(
+    { ...data, context: { ...context, games: games.slice(0, 3) } },
+    {},
+    changes,
+    criteria,
+    now,
+  );
+  assert.equal(flagged.selected.length, 3);
+  assert.equal(assess(flagged.selected)?.risky.length, 3);
+  const narrow = rank(
+    data,
+    {},
+    changes,
+    { ...criteria, min: 999, max: 999 },
+    now,
+  );
+  assert.equal(narrow.excluded.odds, 4);
+});
+test("A quoted line wins a close call but not a materially weaker forecast", () => {
+  const estimate = {
+    game,
+    label: "estimated",
+    probability: 0.72,
+    price: 1.32,
+    estimated: true,
+  };
+  const quote = { game, label: "quoted", probability: 0.71, price: 1.69 };
+  const range = { ...filter, min: 1.3, max: 4 };
+  assert.equal(bestMarket([estimate, quote], range), quote);
+  assert.equal(
+    bestMarket([estimate, { ...quote, alternative: 0.55 }], range),
+    estimate,
+  );
+  assert.equal(
+    bestMarket([estimate, { ...quote, alternative: 0.83 }], range),
+    estimate,
+  );
+  assert.equal(
+    bestMarket([estimate, { ...quote, price: 1.29 }], range),
+    estimate,
+  );
 });

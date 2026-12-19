@@ -233,7 +233,7 @@ function Results({ filter }: { filter: Criteria }) {
       sub.remove();
     };
   }, [now, data]);
-  const { pins, top, eligible, selected } = useMemo(
+  const { pins, top, eligible, breakdown } = useMemo(
     () =>
       rank(
         data,
@@ -244,7 +244,9 @@ function Results({ filter }: { filter: Criteria }) {
       ),
     [data, prefs.changes, prefs.pinned, filter, now],
   );
-  const [chosen, choose] = useState(() => selected.map((p) => p.game.id));
+  const [chosen, choose] = useState(() =>
+    top.slice(0, filter.count).map((p) => p.game.id),
+  );
   const picks = top.filter((p) => chosen.includes(p.game.id));
   const full = picks.length === filter.count;
   const [swap, setSwap] = useState("");
@@ -282,13 +284,14 @@ function Results({ filter }: { filter: Criteria }) {
           <Note>Tap to remove this event</Note>
         </Tap>
       ))}
-      {short && (
+      {filter.count > 0 && (
         <View style={s.box}>
-          <T w={8}>Not enough matches</T>
-          <Note>
-            Found {eligible} of {filter.count} automatic picks. Widen your date
-            or odds range, refresh prices or choose fewer matches.
-          </Note>
+          {short && (
+            <T w={8}>
+              Found {eligible} of {filter.count} automatic picks
+            </T>
+          )}
+          <Note>{breakdown}</Note>
         </View>
       )}
       {assessment && (

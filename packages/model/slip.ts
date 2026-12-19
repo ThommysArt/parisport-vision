@@ -70,6 +70,7 @@ export function selection(
 export type Pick = ReturnType<typeof selection> & {
   decision?: string;
   reason?: string;
+  warning?: string;
   alternative?: number;
   major?: boolean;
   pinned?: boolean;
@@ -156,6 +157,7 @@ export function eventChoices(
       alternative,
       decision: r.decision,
       reason: r.warnings.find((w) => w.level !== "Info")?.title,
+      warning: r.warnings.find((w) => w.level === "High")?.detail,
       major: isMajor(game),
     });
   }
@@ -252,6 +254,29 @@ const localDate = (ms: number) =>
   new Date(ms - new Date(ms).getTimezoneOffset() * 60000)
     .toISOString()
     .slice(0, 10);
+const confidence = (p: Pick) =>
+  Math.min(p.probability, p.alternative ?? p.probability);
+
+// Within a fixture, prefer a listed line when the conservative forecasts
+// differ by at most two percentage points. Keep larger probability advantages.
+export function bestMarket(choices: Pick[], filter: Criteria) {
+  const ranked = choices
+    .filter(
+      (p) => p.price > 1 && p.price >= filter.min && p.price <= filter.max,
+    )
+    .sort((a, b) => confidence(b) - confidence(a) || bestFirst(a, b));
+  const best = ranked[0];
+  if (!best?.estimated) return best;
+  return (
+    ranked.find(
+      (p) =>
+        !p.estimated &&
+        confidence(p) >= confidence(best) - 0.02 &&
+        Math.abs(p.probability - (p.alternative ?? p.probability)) < 0.1,
+    ) ?? best
+  );
+}
+
 export function rank(
   data: {
     context: Context;
@@ -267,28 +292,42 @@ export function rank(
 
   const pins: Pick[] = [];
   let priced = 0;
+  const excluded = {
+    otherTeams: 0,
+    missingRatings: 0,
+    Wait: 0,
+    Abstain: 0,
+    odds: 0,
+  };
+  const reviewed = new Set<string>();
   const from = filter.from ?? localDate(now),
     through = filter.through ?? from;
   for (const g of data.context.games) {
     const kick = Date.parse(g.at),
       league = data.leagues[g.league];
-    if (
-      g.score ||
-      g.ended ||
-      !(kick <= now + 21 * DAY) ||
-      (kick <= now && !filter.pinned?.[g.id]) ||
-      !league?.teams[g.home] ||
-      !league.teams[g.away]
-    )
+    const pin = filter.pinned?.[g.id];
+    if (g.score || g.ended || !(kick <= now + 21 * DAY)) continue;
+    if (!pin) {
+      if (
+        kick <= now ||
+        localDate(kick) < from ||
+        localDate(kick) > through ||
+        reviewed.has(g.id)
+      )
+        continue;
+      reviewed.add(g.id);
+      if (filter.major && !isMajor(g)) {
+        excluded.otherTeams++;
+        continue;
+      }
+    }
+    if (!league?.teams[g.home] || !league.teams[g.away]) {
+      if (!pin) excluded.missingRatings++;
       continue;
+    }
     const stamp = data.checked[g.at.slice(0, 10)],
       fresh = kick > now && !!stamp && now - stamp <= 2 * DAY;
-    const pin = filter.pinned?.[g.id];
-    if (!pin) {
-      if (localDate(kick) < from || localDate(kick) > through) continue;
-      if (fresh && g.quotes?.length) priced++;
-      if (filter.major && !isMajor(g)) continue;
-    }
+    if (!pin && fresh && g.quotes?.length) priced++;
     const r = adjusted(league, g, data.context, players, changes[g.id], now);
     const choices = eventChoices(g, r, fresh, kick > now);
     if (pin) {
@@ -297,28 +336,35 @@ export function rank(
         pins.push({ ...picked, pinned: true });
       continue;
     }
-    if (
-      r.decision === "Abstain" ||
-      r.decision === "Wait" ||
-      (filter.major && r.decision === "Reconsider")
-    )
+    if (r.decision === "Abstain" || r.decision === "Wait") {
+      excluded[r.decision]++;
       continue;
-    const score = (p: Pick) =>
-      Math.min(p.probability, p.alternative ?? p.probability);
-    const top = choices
-      .filter((p) => p.price >= filter.min && p.price <= filter.max)
-      .sort((a, b) => score(b) - score(a) || bestFirst(a, b))[0];
+    }
+    const top = bestMarket(choices, filter);
     if (top) picks.set(g.id, top);
+    else excluded.odds++;
   }
   const top = [...picks.values()].sort(
     (a, b) =>
       Number(a.decision === "Reconsider") -
         Number(b.decision === "Reconsider") ||
-      Math.min(b.probability, b.alternative ?? b.probability) -
-        Math.min(a.probability, a.alternative ?? a.probability) ||
+      confidence(b) - confidence(a) ||
       bestFirst(a, b),
   );
+  const breakdown = [
+    reviewed.size + " upcoming unpinned",
+    excluded.otherTeams && excluded.otherTeams + " outside major teams",
+    excluded.missingRatings && excluded.missingRatings + " missing ratings",
+    excluded.Wait && excluded.Wait + " Wait",
+    excluded.Abstain && excluded.Abstain + " Abstain",
+    excluded.odds && excluded.odds + " outside odds range",
+    top.length + " eligible",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return {
+    breakdown,
+    excluded,
     pins,
     top,
     priced,

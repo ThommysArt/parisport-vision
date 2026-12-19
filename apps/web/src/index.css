@@ -973,9 +973,8 @@ input:focus {
 
 .slip-pick .slip-label strong,
 .slip-pick .slip-label em {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .slip-pick .slip-label em {
