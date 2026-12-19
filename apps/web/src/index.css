@@ -2965,3 +2965,58 @@ body .about-grid .about-card {
   text-wrap: balance;
   font-variant-numeric: tabular-nums;
 }
+
+.slip-markets {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+.slip-markets summary {
+  cursor: pointer;
+  padding: 8px 0;
+  color: var(--mint);
+  font-size: 13px;
+  font-weight: 700;
+}
+.slip-markets summary span {
+  display: block;
+  margin-top: 5px;
+  color: var(--text);
+  font-weight: 500;
+}
+.line-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.line-editor select {
+  min-width: 0;
+  width: 100%;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 14px;
+  padding: 12px 6px;
+}
+.line-numbers,
+.line-input {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+  gap: 6px;
+}
+.line-input input {
+  width: 110px;
+  text-align: right;
+}
+.line-numbers b {
+  display: block;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  font-size: 16px;
+}
+.line-editor .note {
+  margin: 0;
+}

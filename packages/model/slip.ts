@@ -1,3 +1,4 @@
+import { bookMarkets } from "./book.ts";
 import type { Context, EventGame } from "./feeds.ts";
 import { adjusted, type Absence } from "./context.ts";
 import { scorer, type League, type Player, type markets } from "./index.ts";
@@ -75,6 +76,11 @@ export type Pick = ReturnType<typeof selection> & {
   major?: boolean;
   pinned?: boolean;
   estimated?: boolean;
+  marketProbability?: number;
+  priceSource?: "feed" | "market" | "forecast" | "entered";
+  market?: Quote["market"] | "both";
+  line?: number;
+  side?: string;
 };
 export const bestFirst = (a: Pick, b: Pick) =>
   b.probability - a.probability ||
@@ -134,19 +140,27 @@ export function eventChoices(
 ) {
   const { m, sides } = r;
   const options: Pick[] = [];
+  const listedQuotes = upcoming && fresh ? (game.quotes ?? []) : [];
+  const book = listedQuotes.length ? bookMarkets(listedQuotes) : undefined;
+  const listedPrices = new Map(
+    listedQuotes.map((q) => [selection(game, m, q).label, q.price]),
+  );
   function add(
     label: string,
     probability: number,
     alternative?: number,
     quote = 0,
-    standard = false,
+    market?: Pick["market"],
+    implied?: number,
+    line?: number,
+    side?: string,
   ) {
     const listed =
       upcoming && fresh && Number.isFinite(quote) && quote > 1 && quote <= 1000;
     const price = listed
       ? quote
-      : upcoming && standard
-        ? estimatedOdds(probability)
+      : upcoming && market
+        ? estimatedOdds(implied ?? probability)
         : 0;
     options.push({
       game,
@@ -154,6 +168,17 @@ export function eventChoices(
       probability,
       price,
       estimated: !listed && price > 0,
+      priceSource: !price
+        ? undefined
+        : listed
+          ? "feed"
+          : implied !== undefined
+            ? "market"
+            : "forecast",
+      market,
+      line,
+      side,
+      marketProbability: implied,
       alternative,
       decision: r.decision,
       reason: r.warnings.find((w) => w.level !== "Info")?.title,
@@ -163,22 +188,25 @@ export function eventChoices(
   }
   function offer(q: Quote) {
     const v = selection(game, m, q);
-    const price = fresh
-      ? game.quotes?.find((x) => selection(game, m, x).label === v.label)?.price
-      : undefined;
+    const price = listedPrices.get(v.label);
     add(
       v.label,
       v.probability,
       r.challenger && selection(game, r.challenger, q).probability,
       price,
-      true,
+      q.market,
+      book && selection(game, book, q).probability,
+      q.market !== "result" ? q.line : undefined,
+      q.side,
     );
   }
   for (const side of ["home", "draw", "away"] as const)
     offer({ market: "result", side, price: 0 });
-  for (let j = 0; j < 5; j++) {
+  for (let j = 0; j < m.goals.length; j++) {
     for (const side of ["over", "under"] as const)
       offer({ market: "total", side, line: j + 0.5, price: 0 });
+  }
+  for (let j = 0; j < m.margin.length; j++) {
     for (const side of ["home", "away"] as const)
       offer({
         market: "handicap",
@@ -187,13 +215,14 @@ export function eventChoices(
         price: 0,
       });
   }
-  add("Both to score · Yes", m.both, r.challenger?.both, 0, true);
+  add("Both to score · Yes", m.both, r.challenger?.both, 0, "both", book?.both);
   add(
     "Both to score · No",
     1 - m.both,
     r.challenger && 1 - r.challenger.both,
     0,
-    true,
+    "both",
+    book && 1 - book.both,
   );
   sides.forEach(({ team, candidates }, i) => {
     add(team + " · 2UP", m.early[i], r.challenger?.early[i]);
@@ -214,9 +243,11 @@ export function assess(
     label: string;
     alternative?: number;
     decision?: string;
+    estimated?: boolean;
   }[],
 ) {
   if (!picks.length) return;
+  const chance = picks.reduce((v, p) => v * p.probability, 1);
   const weakest = picks.reduce((a, b) =>
     a.probability <= b.probability ? a : b,
   );
@@ -235,7 +266,7 @@ export function assess(
     repeated,
     disputed,
     risky,
-    chance: picks.reduce((v, p) => v * p.probability, 1),
+    chance,
     comparison: picks.every((p) => p.alternative !== undefined)
       ? picks.reduce((v, p) => v * p.alternative!, 1)
       : undefined,
@@ -247,34 +278,112 @@ export function assess(
           ? "Models disagree"
           : weakest.probability < 0.5
             ? "Fragile selection"
-            : "No major conflicts detected",
+            : chance < 0.5
+              ? "Less than even chance of all picks landing"
+              : picks.some((p) => p.estimated)
+                ? "Check estimated prices"
+                : "No major conflicts detected",
   };
 }
 const localDate = (ms: number) =>
   new Date(ms - new Date(ms).getTimezoneOffset() * 60000)
     .toISOString()
     .slice(0, 10);
-const confidence = (p: Pick) =>
+export const confidence = (p: Pick) =>
   Math.min(p.probability, p.alternative ?? p.probability);
 
-// Within a fixture, prefer a listed line when the conservative forecasts
-// differ by at most two percentage points. Keep larger probability advantages.
+// Rank lines within a fixture, leaving forecasts and price checks separate.
+// No market vote when prices were derived from the forecast itself.
+export function marketScore(p: Pick) {
+  return p.marketProbability === undefined
+    ? confidence(p)
+    : (p.probability +
+        (p.alternative ?? p.probability) +
+        2 * p.marketProbability) /
+        4;
+}
+
 export function bestMarket(choices: Pick[], filter: Criteria) {
   const ranked = choices
     .filter(
       (p) => p.price > 1 && p.price >= filter.min && p.price <= filter.max,
     )
-    .sort((a, b) => confidence(b) - confidence(a) || bestFirst(a, b));
+    .sort((a, b) => marketScore(b) - marketScore(a) || bestFirst(a, b));
   const best = ranked[0];
   if (!best?.estimated) return best;
   return (
     ranked.find(
       (p) =>
         !p.estimated &&
-        confidence(p) >= confidence(best) - 0.02 &&
+        marketScore(p) >= marketScore(best) - 0.02 &&
         Math.abs(p.probability - (p.alternative ?? p.probability)) < 0.1,
     ) ?? best
   );
+}
+
+// A requested count describes the draft. It is not a reason to add
+// a flagged game, count the same team's form twice, or chase long odds.
+export function reviewReason(p: Pick) {
+  if (p.decision && ["Wait", "Abstain", "Reconsider"].includes(p.decision))
+    return p.reason ?? p.decision;
+  if (Math.abs(p.probability - (p.alternative ?? p.probability)) >= 0.1)
+    return "Models disagree";
+  if (confidence(p) < 0.5) return "Below 50% confidence";
+  if (p.priceSource === "market" && confidence(p) * p.price < 1)
+    return "Below break-even at estimated odds";
+  if (!p.estimated && p.price > 1 && confidence(p) * p.price < 1)
+    return "Below break-even at this price";
+}
+
+export function shortlist(top: Pick[], count: number, pins: Pick[] = []) {
+  const suggested: Pick[] = [];
+  const teams = new Set(pins.flatMap((p) => [p.game.home, p.game.away]));
+  let chance = pins.reduce((v, p) => v * confidence(p), 1);
+  if (pins.some(reviewReason) || teams.size < 2 * pins.length) return suggested;
+  for (const p of top) {
+    if (suggested.length >= count) break;
+    if (reviewReason(p) || teams.has(p.game.home) || teams.has(p.game.away))
+      continue;
+    if (chance * confidence(p) < 0.5) continue;
+    suggested.push(p);
+    chance *= confidence(p);
+    teams.add(p.game.home);
+    teams.add(p.game.away);
+  }
+  return suggested;
+}
+
+// Surface a favorite's winning-margin alternative even when a totals
+// market ranks first. Never choose a different team or an out-of-range line.
+export function favoriteHandicap(choices: Pick[], filter: Criteria) {
+  const favorite = choices.find(
+    (p) => p.market === "result" && p.side !== "draw" && p.probability > 0.5,
+  );
+  if (!favorite) return;
+  return choices
+    .filter(
+      (p) =>
+        p.market === "handicap" &&
+        p.side === favorite.side &&
+        p.line !== undefined &&
+        p.line < -0.5 &&
+        confidence(p) >= 0.5 &&
+        p.price >= filter.min &&
+        p.price <= filter.max,
+    )
+    .sort((a, b) => confidence(b) - confidence(a))[0];
+}
+
+export function withPrice(p: Pick, input: string) {
+  const entry = criteria(input, input, 1);
+  return entry
+    ? {
+        ...p,
+        price: entry.min,
+        estimated: false,
+        priceSource: "entered" as const,
+      }
+    : undefined;
 }
 
 export function rank(
@@ -289,6 +398,7 @@ export function rank(
   now: number,
 ) {
   const picks = new Map<string, Pick>();
+  const markets = new Map<string, Pick[]>();
 
   const pins: Pick[] = [];
   let priced = 0;
@@ -326,7 +436,7 @@ export function rank(
       continue;
     }
     const stamp = data.checked[g.at.slice(0, 10)],
-      fresh = kick > now && !!stamp && now - stamp <= 2 * DAY;
+      fresh = kick > now && !!stamp && stamp <= now && now - stamp <= 2 * DAY;
     if (!pin && fresh && g.quotes?.length) priced++;
     const r = adjusted(league, g, data.context, players, changes[g.id], now);
     const choices = eventChoices(g, r, fresh, kick > now);
@@ -340,7 +450,29 @@ export function rank(
       excluded[r.decision]++;
       continue;
     }
-    const top = bestMarket(choices, filter);
+    // A -0.5 handicap settles exactly like a win. Do not evade the user's
+    // price range by fabricating a second price for an already quoted outcome.
+    const available = choices.filter((p) => {
+      if (!p.market || !(p.price > 1)) return false;
+      if (!p.estimated) return true;
+      return !choices.some(
+        (other) =>
+          other.priceSource === "feed" &&
+          other.side === p.side &&
+          ((p.market === "handicap" &&
+            p.line === -0.5 &&
+            other.market === "result") ||
+            (p.market === "result" &&
+              other.market === "handicap" &&
+              other.line === -0.5)),
+      );
+    });
+    markets.set(g.id, available);
+    const top =
+      bestMarket(
+        available.filter((p) => !reviewReason(p)),
+        filter,
+      ) ?? bestMarket(available, filter);
     if (top) picks.set(g.id, top);
     else excluded.odds++;
   }
@@ -363,12 +495,14 @@ export function rank(
     .filter(Boolean)
     .join(" · ");
   return {
+    markets,
+    selected: shortlist(top, filter.count, pins),
     breakdown,
     excluded,
     pins,
     top,
     priced,
     eligible: top.length,
-    selected: top.length >= filter.count ? top.slice(0, filter.count) : [],
+    draft: top.slice(0, filter.count),
   };
 }

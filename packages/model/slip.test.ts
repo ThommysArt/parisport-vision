@@ -1,8 +1,15 @@
+import { adjusted } from "./context.ts";
+import { bookMarkets } from "./book.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   assess,
   bestMarket,
+  shortlist,
+  favoriteHandicap,
+  eventChoices,
+  withPrice,
+  type Pick,
   criteria,
   isMajor,
   estimatedOdds,
@@ -30,6 +37,17 @@ const context: Context = {
   squads: {},
 };
 const filter = { min: 1.5, max: 2, count: 3 };
+test("A high hit probability does not validate an estimated price", () => {
+  const pick = { game, label: "Over 0.5 goals", probability: 0.8 };
+  assert.equal(
+    assess([{ ...pick, estimated: true }])?.verdict,
+    "Check estimated prices",
+  );
+  assert.equal(
+    assess([{ ...pick, estimated: true, decision: "Reconsider" }])?.verdict,
+    "Review flagged matches",
+  );
+});
 function build(games: EventGame[], stamp = now) {
   return rank(
     {
@@ -112,8 +130,8 @@ test("One best qualifying selection per match, uncapped and exactly the requeste
   assert.ok(
     result.top.every((x) => x.label === "Over 1.5 goals" && x.price === 1.5),
   );
-  assert.deepEqual(result.selected, result.top.slice(0, 3));
-  assert.equal(build(games.slice(0, 2)).selected.length, 0);
+  assert.deepEqual(result.draft, result.top.slice(0, 3));
+  assert.equal(build(games.slice(0, 2)).draft.length, 2);
 });
 test("Estimate missing and stale prices only before kickoff", () => {
   const priced: EventGame = {
@@ -159,7 +177,7 @@ test("Release data yields ordered picks with in-range prices", () => {
     now,
   );
   assert.ok(result.top.length > 10);
-  assert.equal(result.selected.length, 3);
+  assert.equal(result.draft.length, 3);
   assert.ok(
     result.top.every(
       (x, i) =>
@@ -304,17 +322,15 @@ test("Major team filter retains flagged games after unflagged choices", () => {
     id,
   }));
   const changes = Object.fromEntries(
-    games
-      .slice(0, 3)
-      .map((g) => [
-        g.id,
-        Array.from("ABCDEFGH", (name, i) => ({
-          name: "Player " + name,
-          team: i % 2 ? g.home : g.away,
-          reason: "Injury",
-          defender: i % 3 === 0,
-        })),
-      ]),
+    games.slice(0, 3).map((g) => [
+      g.id,
+      Array.from("ABCDEFGH", (name, i) => ({
+        name: "Player " + name,
+        team: i % 2 ? g.home : g.away,
+        reason: "Injury",
+        defender: i % 3 === 0,
+      })),
+    ]),
   );
   const criteria = { min: 1.3, max: 4, count: 3, major: true };
   const data = {
@@ -335,8 +351,9 @@ test("Major team filter retains flagged games after unflagged choices", () => {
     criteria,
     now,
   );
-  assert.equal(flagged.selected.length, 3);
-  assert.equal(assess(flagged.selected)?.risky.length, 3);
+  assert.equal(flagged.selected.length, 0);
+  assert.equal(flagged.draft.length, 3);
+  assert.equal(assess(flagged.draft)?.risky.length, 3);
   const narrow = rank(
     data,
     {},
@@ -369,4 +386,130 @@ test("A quoted line wins a close call but not a materially weaker forecast", () 
     bestMarket([estimate, { ...quote, price: 1.29 }], range),
     estimate,
   );
+});
+
+test("Only a stronger, independent subset is selected automatically", () => {
+  const option = (id: string, p: number): Pick => ({
+    game: { ...game, id, home: id, away: id + " away" },
+    label: "Draw",
+    probability: p,
+    alternative: p,
+    price: 1.4,
+    estimated: true,
+  });
+  const first = option("A", 0.8);
+  const second = option("B", 0.72);
+  const third = option("C", 0.71);
+  const repeated = { ...second, game: { ...second.game, home: "A" } };
+  assert.deepEqual(shortlist([first, repeated, second, third], 3), [
+    first,
+    second,
+  ]);
+  assert.deepEqual(shortlist([second, third], 3, [first]), [second]);
+  assert.deepEqual(
+    shortlist([first], 1, [{ ...third, decision: "Reconsider" }]),
+    [],
+  );
+  assert.deepEqual(
+    shortlist(
+      [
+        { ...first, alternative: 0.55 },
+        { ...second, estimated: false, price: 1.3 },
+        { ...third, decision: "Reconsider" },
+      ],
+      3,
+    ),
+    [],
+  );
+  assert.deepEqual(shortlist([first, second, third], 1), [first]);
+});
+
+const barcelonaLines: Quote[] = [
+  { market: "result", side: "home", price: 1.13 },
+  { market: "result", side: "draw", price: 10 },
+  { market: "result", side: "away", price: 15 },
+  { market: "total", side: "over", line: 4.5, price: 2 },
+  { market: "total", side: "under", line: 4.5, price: 1.8 },
+  { market: "handicap", side: "home", line: -2.5, price: 1.83 },
+  { market: "handicap", side: "away", line: 2.5, price: 1.87 },
+];
+test("Reconstruct adjacent handicap prices symmetrically and reject incomplete books", () => {
+  const book = bookMarkets(barcelonaLines)!;
+  assert.equal(estimatedOdds(book.margin[1]), 1.38);
+  const swapped = barcelonaLines.map((q) =>
+    q.market === "total" || q.side === "draw"
+      ? q
+      : {
+          ...q,
+          side: q.side === "home" ? ("away" as const) : ("home" as const),
+        },
+  );
+  assert.ok(
+    Math.abs(1 - bookMarkets(swapped)!.margin[4] - book.margin[1]) < 1e-5,
+  );
+  assert.equal(bookMarkets(barcelonaLines.slice(1)), undefined);
+  assert.equal(
+    bookMarkets(barcelonaLines.filter((q) => q.side !== "under")),
+    undefined,
+  );
+  assert.equal(
+    bookMarkets(barcelonaLines.map((q) => ({ ...q, price: 1.01 }))),
+    undefined,
+  );
+  const mirror = quotes([
+    {
+      provider: { name: "DraftKings" },
+      pointSpread: { away: { close: { odds: -110, line: -2.5 } } },
+    },
+  ]);
+  assert.equal(
+    selection(game, book, mirror[0]).probability,
+    1 - book.margin[5],
+  );
+});
+test("A supported favorite handicap is visible without inventing a bookmaker quote", () => {
+  const fixture = {
+    ...game,
+    home: "Barcelona",
+    away: "Sociedad",
+    quotes: barcelonaLines,
+  };
+  const report = {
+    ...adjusted(
+      snapshot.leagues[game.league as keyof typeof snapshot.leagues],
+      game,
+      context,
+      {},
+      [],
+      now,
+    ),
+    m: markets(2.889, 1.011),
+    challenger: markets(3.661, 0.907),
+    decision: "Reconsider" as const,
+  };
+  const choices = eventChoices(fixture, report, true, true);
+  const range = { min: 1.3, max: 4, count: 3 };
+  const pick = favoriteHandicap(choices, range)!;
+  assert.equal(pick.label, "Barcelona -1.5 handicap");
+  assert.equal(pick.priceSource, "market");
+  assert.equal(pick.estimated, true);
+  assert.equal(pick.price, 1.38);
+  assert.equal(bestMarket(choices, range), pick);
+  assert.equal(shortlist([pick], 1).length, 0);
+  assert.equal(favoriteHandicap(choices, { ...range, max: 1.35 }), undefined);
+  const entered = withPrice(pick, "1,32")!;
+  assert.equal(entered.priceSource, "entered");
+  assert.equal(entered.price, 1.32);
+  assert.equal(entered.estimated, false);
+  assert.equal(entered.probability, pick.probability);
+  assert.ok(entered.alternative! < 1 / entered.price);
+  assert.equal(withPrice(pick, "NaN"), undefined);
+  assert.equal(withPrice(pick, "0.95"), undefined);
+  const stale = eventChoices(fixture, report, false, true).find(
+    (p) => p.label === pick.label,
+  )!;
+  assert.equal(stale.priceSource, "forecast");
+  assert.equal(stale.marketProbability, undefined);
+  assert.equal(stale.price, 1.7);
+  assert.ok(eventChoices(fixture, report, true, false).every((p) => !p.price));
 });

@@ -9,6 +9,8 @@ import {
   eventChoices,
   rank,
   type Criteria,
+  type Pick,
+  withPrice,
 } from "@vision/model/slip";
 import {
   api,
@@ -98,9 +100,11 @@ export const state = {
     range: [] as string[],
     rangeOpen: false,
     major: false,
-    built: undefined as { filter: Criteria; at: number } | undefined,
+    built: undefined as { filter: Criteria } | undefined,
     attempted: false,
     chosen: undefined as string[] | undefined,
+    edits: {} as Record<string, { label: string; input: string; at: string }>,
+
     swap: "",
     showSlip: false,
     limit: 40,
@@ -407,30 +411,40 @@ export function slipSelection(
   ranked: ReturnType<typeof rank>,
   filter: Criteria,
 ) {
-  const { pins, top } = ranked;
-  const limit = Math.min(filter.count, top.length);
-  const automatic = top.slice(0, limit).map((p) => p.game.id);
+  const { pins } = ranked;
+  const automatic = ranked.selected.map((p) => p.game.id);
   const chosen = state.slip.chosen ?? automatic;
+  const top = ranked.top.map((p) => {
+    const edit = state.slip.edits[p.game.id];
+    if (!edit || edit.at !== p.game.at) return p;
+    const market = ranked.markets
+      .get(p.game.id)
+      ?.find((v) => v.label === edit.label);
+    if (!market) return p;
+    const changed = edit.input ? withPrice(market, edit.input) : market;
+    return changed && changed.price >= filter.min && changed.price <= filter.max
+      ? changed
+      : p;
+  });
   const picks = top.filter((p) => chosen.includes(p.game.id));
-  const full = picks.length >= limit && limit < top.length + 1;
-  return { pins, top, limit, automatic, chosen, picks, full };
+  return {
+    pins,
+    top,
+    automatic,
+    chosen,
+    picks,
+    full: picks.length >= filter.count,
+  };
 }
 
-function rankBuilt(at: number) {
-  const built = state.slip.built;
-  if (!data || !built?.filter) return undefined;
-  return rank(
-    {
-      context: data.context,
-      leagues: data.leagues,
-      checked: data.checked,
-    },
-    data.players,
-    state.changes,
-    { ...built.filter, pinned: state.pinned },
-    at,
-  );
+export function setSlipDraft(picks?: Pick[]) {
+  state.slip.chosen = picks?.map((p) => p.game.id);
+  state.slip.edits = {};
+  state.slip.swap = "";
+  state.slip.showSlip = !!picks;
+  notify();
 }
+
 export function buildSlip() {
   state.slip.attempted = true;
   const settings = slipSettings();
@@ -443,9 +457,9 @@ export function buildSlip() {
         through: state.slip.range.length ? through : undefined,
         major: state.slip.major,
       },
-      at: Date.now(),
     };
     state.slip.chosen = undefined;
+    state.slip.edits = {};
     state.slip.swap = "";
     state.slip.showSlip = false;
     state.slip.limit = 40;
@@ -493,21 +507,18 @@ export function slipMore() {
   state.slip.limit += 40;
   notify();
 }
-export function slipToggle(id: string) {
-  if (!id || !state.slip.built) return;
-  const ranked = rankBuilt(state.slip.built.at);
-  if (!ranked) return;
-  const top = ranked.top;
-  const limit = Math.min(state.slip.built.filter.count, top.length);
-  const automatic = top.slice(0, limit).map((p) => p.game.id);
-  const chosen = [...(state.slip.chosen ?? automatic)];
-  const picks = top.filter((p) => chosen.includes(p.game.id));
-  const full = picks.length >= limit && limit < top.length + 1;
+export function slipToggle(id: string, market?: Pick, input = "") {
+  const model = slipModel();
+  if (!model?.ranked || !model.filter) return;
+  const { picks, full } = slipSelection(model.ranked, model.filter);
+  const chosen = picks.map((p) => p.game.id);
+  if (market)
+    state.slip.edits[id] = { label: market.label, input, at: market.game.at };
   if (chosen.includes(id)) {
-    state.slip.chosen = chosen.filter((x) => x !== id);
+    state.slip.chosen = market ? chosen : chosen.filter((x) => x !== id);
     state.slip.swap = "";
   } else if (full) {
-    state.slip.swap = state.slip.swap === id ? "" : id;
+    state.slip.swap = state.slip.swap === id && !market ? "" : id;
   } else {
     state.slip.chosen = [...chosen, id];
     state.slip.swap = "";
@@ -515,13 +526,11 @@ export function slipToggle(id: string) {
   notify();
 }
 export function slipSwap(id: string, replace: string) {
-  if (!id || !replace || !state.slip.built) return;
-  const ranked = rankBuilt(state.slip.built.at);
-  if (!ranked) return;
-  const limit = Math.min(state.slip.built.filter.count, ranked.top.length);
-  const automatic = ranked.top.slice(0, limit).map((p) => p.game.id);
-  state.slip.chosen = (state.slip.chosen ?? automatic).map((x) =>
-    x === replace ? id : x,
+  const model = slipModel();
+  if (!model?.ranked || !model.filter) return;
+  const { picks } = slipSelection(model.ranked, model.filter);
+  state.slip.chosen = picks.map((p) =>
+    p.game.id === replace ? id : p.game.id,
   );
   state.slip.swap = "";
   notify();

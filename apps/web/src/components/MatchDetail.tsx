@@ -1059,8 +1059,8 @@ function Markets({ target }: { target: DetailTarget }) {
           <h2>Add to bet slip</h2>
           <p className="note">
             One event per match. A new choice replaces the previous one. Est.
-            prices use model probabilities and an assumed 5% margin. Review ·{" "}
-            {r.decision}
+            prices use related lines when available, otherwise forecasts, with
+            an assumed 5% margin. Review · {r.decision}
           </p>
           {active ? (
             <Button onClick={() => ((state.view = "slip"), notify())}>
@@ -1097,7 +1097,7 @@ function Markets({ target }: { target: DetailTarget }) {
         <h2>Asian handicap · home {signed(spread)}</h2>
         <p className="note">Select the home team's handicap.</p>
         <Segmented
-          labels={lines.map((i) => signed(i - 2.5))}
+          labels={m.margin.map((_, i) => signed(i - 2.5))}
           value={handicap}
           onChange={(i) => {
             state.marketHandicap = i;
