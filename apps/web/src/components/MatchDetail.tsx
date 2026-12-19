@@ -222,16 +222,15 @@ function Attack({ target }: { target: DetailTarget }) {
   const columns = Array.from({ length: 90 }, (_, i) => {
     const actual = i < played;
     const value = actual ? observed[i] / peak : projected[i];
-    const h = Math.abs(value) * 51;
+    const h = Math.abs(value) * 40;
     const cls = value >= 0 ? "mh" : "ma";
-    const pos = value >= 0 ? "bottom:50%" : "top:50%";
     return (
       <i
         key={i}
         className={`${cls} ${actual ? "actual" : "projected"}`}
         style={{
-          [pos.split(":")[0]]: "50%",
-          height: h.toFixed(1) + "px",
+          left: (i / 90) * 100 + "%",
+          height: h.toFixed(2) + "%",
         }}
       />
     );
@@ -924,19 +923,13 @@ function PinButton({
   return (
     <Action
       variant="ghost"
-      style={{
-        backgroundImage:
-          "linear-gradient(90deg, var(--pick-fill) " +
-          pick.probability * 100 +
-          "%, transparent 0)",
-      }}
       className={`pin ${active ? "active" : ""}`}
       onClick={() =>
         pinEvent(game.id, state.pinned[game.id] === label ? undefined : label)
       }
     >
       {active
-        ? "✓ In slip · Remove"
+        ? "✓ Remove"
         : state.pinned[game.id]
           ? "Replace pick"
           : "+ Add to slip"}

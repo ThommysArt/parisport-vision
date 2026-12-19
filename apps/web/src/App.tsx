@@ -518,8 +518,8 @@ function slipResults(ranked: Ranked, filter: Criteria) {
       {eligible && eligible < filter.count ? (
         <Panel>
           <p className="note">
-            Only {eligible} eligible matches in this range. Raise the match
-            count, widen the odds or date range, or refresh prices.
+            Found {eligible} of {filter.count} automatic picks. Widen the odds
+            or date range, or refresh prices.
           </p>
         </Panel>
       ) : null}
@@ -747,12 +747,12 @@ function Slip() {
         <CheckButton
           checked={s.major}
           onToggle={slipToggleMajor}
-          label="Prioritize major games and teams"
+          label="Major teams only"
         />
         {s.major ? (
           <p className="note">
-            Major tournaments and leading teams first. Reconsider, Wait and
-            Abstain are excluded.
+            Each automatic pick must feature at least one major team. If fewer
+            qualify, the slip stays short. Manual pins are kept.
           </p>
         ) : null}
         <div className="builder-actions">

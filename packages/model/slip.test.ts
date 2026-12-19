@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   assess,
   criteria,
+  isMajor,
   quotes,
   rank,
   selection,
@@ -206,12 +207,26 @@ test("Slip review distinguishes shared exposure and model disagreement", () => {
   assert.equal(result.repeated.length, 2);
   assert.equal(result.weakest.probability, 0.5);
 });
-test("Major priority promotes major matches only after eligibility checks", () => {
+test("A competition name alone cannot qualify a major team", () => {
+  for (const [home, away] of [
+    ["RSB Berkane", "Simba SC"],
+    ["Club Africain", "MC Alger"],
+    ["Zamalek", "Young Africans"],
+  ]) {
+    assert.equal(
+      isMajor({ ...game, home, away, tournament: "CAF Champions League" }),
+      false,
+    );
+  }
+  assert.ok(isMajor({ ...game, home: "Hull", away: "Man City" }));
+});
+test("Major teams only leaves a ten-event slip short instead of backfilling", () => {
   const ordinary = {
     ...game,
     home: "Fulham",
     away: "Brentford",
     id: "ordinary",
+    tournament: "CAF Champions League",
     quotes: [
       { market: "total", side: "over", line: 0.5, price: 1.55 } as Quote,
     ],
@@ -227,9 +242,23 @@ test("Major priority promotes major matches only after eligibility checks", () =
     checked: { [game.at.slice(0, 10)]: now },
   };
   assert.equal(rank(data, {}, {}, filter, now).top[0].game.id, "ordinary");
-  assert.equal(
-    rank(data, {}, {}, { ...filter, major: true }, now).top[0].game.id,
-    "major",
+  const strict = { ...filter, major: true, count: 10 };
+  const ranked = rank(data, {}, {}, strict, now);
+  assert.deepEqual(
+    ranked.top.map((p) => p.game.id),
+    ["major"],
+  );
+  assert.equal(ranked.eligible, 1);
+  const pinned = rank(
+    data,
+    {},
+    {},
+    { ...strict, pinned: { ordinary: "Over 0.5 goals" } },
+    now,
+  );
+  assert.deepEqual(
+    pinned.pins.map((p) => p.game.id),
+    ["ordinary"],
   );
 });
 test("After kickoff manual picks remain unpriced until the final", () => {

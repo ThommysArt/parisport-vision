@@ -678,7 +678,7 @@ function Slip() {
             )}
             <Tap
               selected={major}
-              label="Prioritize major games"
+              label="Major teams only"
               style={s.row}
               onPress={() => {
                 prioritize(!major);
@@ -690,12 +690,12 @@ function Slip() {
                 size={22}
                 color={mint}
               />
-              <T>Prioritize major games and teams</T>
+              <T>Major teams only</T>
             </Tap>
             {major && (
               <Note>
-                Major tournaments and leading teams first. Reconsider, Wait and
-                Abstain are excluded.
+                Each automatic pick must feature at least one major team. If
+                fewer qualify, the slip stays short. Manual pins are kept.
               </Note>
             )}
             <Tap

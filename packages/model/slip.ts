@@ -80,41 +80,41 @@ export const bestFirst = (a: Pick, b: Pick) =>
   a.game.at.localeCompare(b.game.at) ||
   a.game.id.localeCompare(b.game.id);
 type Report = ReturnType<typeof adjusted>;
+const majorTeams = new Set([
+  "Arsenal",
+  "Liverpool",
+  "Man City",
+  "Man United",
+  "Chelsea",
+  "Tottenham",
+  "Real Madrid",
+  "Barcelona",
+  "Atlético Madrid",
+  "Ath Madrid",
+  "Paris SG",
+  "Bayern Munich",
+  "Dortmund",
+  "PSG",
+  "Paris Saint-Germain",
+  "Juventus",
+  "Milan",
+  "Inter",
+  "France",
+  "Spain",
+  "Argentina",
+  "Brazil",
+  "Germany",
+  "England",
+  "Portugal",
+  "Manchester City",
+  "Manchester United",
+  "Atletico Madrid",
+  "Borussia Dortmund",
+  "AC Milan",
+  "Inter Milan",
+]);
 export function isMajor(g: EventGame) {
-  return (
-    /champions league|world cup|euro championship|copa américa/i.test(
-      g.tournament ?? "",
-    ) ||
-    [g.home, g.away].some((t) =>
-      [
-        "Arsenal",
-        "Liverpool",
-        "Man City",
-        "Man United",
-        "Chelsea",
-        "Tottenham",
-        "Real Madrid",
-        "Barcelona",
-        "Atlético Madrid",
-        "Ath Madrid",
-        "Paris SG",
-        "Bayern Munich",
-        "Dortmund",
-        "PSG",
-        "Paris Saint-Germain",
-        "Juventus",
-        "Milan",
-        "Inter",
-        "France",
-        "Spain",
-        "Argentina",
-        "Brazil",
-        "Germany",
-        "England",
-        "Portugal",
-      ].includes(t),
-    )
-  );
+  return majorTeams.has(g.home) || majorTeams.has(g.away);
 }
 export function eventChoices(game: EventGame, r: Report, fresh: boolean) {
   const { m, sides } = r;
@@ -263,6 +263,7 @@ export function rank(
       )
         continue;
       priced++;
+      if (filter.major && !isMajor(g)) continue;
       if (!g.quotes.some((q) => q.price >= filter.min && q.price <= filter.max))
         continue;
     }
@@ -291,7 +292,6 @@ export function rank(
     (a, b) =>
       Number(a.decision === "Reconsider") -
         Number(b.decision === "Reconsider") ||
-      (filter.major ? Number(b.major) - Number(a.major) : 0) ||
       Math.min(b.probability, b.alternative ?? b.probability) -
         Math.min(a.probability, a.alternative ?? a.probability) ||
       bestFirst(a, b),
