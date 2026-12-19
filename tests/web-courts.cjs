@@ -137,6 +137,36 @@ async function tap(label) {
   await tap("Remove Player Two");
   await tap("Remove Team One");
   await tap("Football");
+  await tap("Build slip");
+  await expectText(/Use full draft/);
+  const draftButton = [...d.querySelectorAll("button")].find((b) =>
+    b.textContent.includes("Use full draft"),
+  );
+  draftButton.click();
+  await wait(100);
+  await expectText(/Your draft/);
+  await expectText(/Break-even at (estimated|combined) odds/);
+  const editor = d.querySelector(".slip-row.selected details");
+  assert.ok(editor);
+  editor.open = true;
+  const price = editor.querySelector("input");
+  const setPrice = async (value) => {
+    Object.getOwnPropertyDescriptor(
+      w.HTMLInputElement.prototype,
+      "value",
+    ).set.call(price, value);
+    price.dispatchEvent(new w.Event("input", { bubbles: true }));
+    await wait(100);
+  };
+  await setPrice("1.1");
+  assert.ok(editor.querySelector("button").disabled);
+  await setPrice("1,72");
+  assert.ok(!editor.querySelector("button").disabled);
+  editor.querySelector("button").click();
+  await wait(100);
+  assert.match(d.querySelector(".slip-pick").textContent, /Yours 1.72/);
+  await tap("Reset to shortlist");
+  assert.doesNotMatch(d.body.textContent, /Yours 1.72/);
   const library = JSON.parse(w.localStorage.getItem("pv-courts"));
   assert.deepEqual(library.picks, {});
   assert.ok(library.saved["NBA:12"]);

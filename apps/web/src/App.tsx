@@ -1,4 +1,4 @@
-import { localDay } from "./util";
+import { SlipMarkets, priceLabel } from "./components/SlipMarkets";
 import { SportBuilder } from "./components/SportBuilder";
 import { saveCourts } from "./store";
 import {
@@ -24,7 +24,13 @@ import { Button as Action } from "@/components/ui/button";
 import { SelectItem } from "@/components/ui/select";
 import { useEffect, useState } from "react";
 import benchmark from "@vision/model/benchmark.json";
-import { rank, type Criteria, type Pick } from "@vision/model/slip";
+import {
+  rank,
+  assess,
+  reviewReason,
+  type Criteria,
+  type Pick,
+} from "@vision/model/slip";
 import type { EventGame } from "@vision/model/feeds";
 import { loadModel, type Forecast, type ModelData } from "./model";
 import {
@@ -43,6 +49,8 @@ import {
   forecastsFor,
   filteredGames,
   slipModel,
+  slipSelection,
+  setSlipDraft,
   scheduleDays,
   resultDays,
   toggleFavorite,
@@ -70,7 +78,7 @@ import {
   retrainLocal,
   type Mode,
 } from "./store";
-import { pct, dayLabel, shortDay, timeLabel, flags } from "./util";
+import { pct, dayLabel, shortDay, timeLabel, flags, localDay } from "./util";
 import {
   Button,
   Panel,
@@ -379,7 +387,14 @@ function Matches() {
 
 type Ranked = NonNullable<NonNullable<ReturnType<typeof slipModel>>["ranked"]>;
 
-function slipRow(pick: Pick, index: number, selected: boolean, swaps: Pick[]) {
+function slipRow(
+  pick: Pick,
+  index: number,
+  selected: boolean,
+  swaps: Pick[],
+  choices?: Pick[],
+  filter?: Criteria,
+) {
   const g = pick.game;
   return (
     <section className={`slip-row ${selected ? "selected" : ""}`} key={g.id}>
@@ -433,13 +448,26 @@ function slipRow(pick: Pick, index: number, selected: boolean, swaps: Pick[]) {
             {pick.reason ? " · " + pick.reason : ""}
           </em>
         </span>
-        <strong>
-          {pick.price
-            ? (pick.estimated ? "Est. " : "") + pick.price.toFixed(2)
-            : "—"}
-        </strong>
+        <strong>{priceLabel(pick)}</strong>
       </Action>
-      {selected && pick.warning && <p className="note warn">{pick.reason === "Squad disruption" ? "Absences · " : ""}{pick.warning}</p>}
+      {!pick.warning && reviewReason(pick) && (
+        <p className="note warn">{reviewReason(pick)}</p>
+      )}
+      {pick.warning && (
+        <p className="note warn">
+          {pick.reason === "Squad disruption" ? "Absences · " : ""}
+          {pick.warning}
+        </p>
+      )}
+      {choices && filter && (
+        <SlipMarkets
+          key={[g.id, pick.label, pick.priceSource, pick.price].join("/")}
+          pick={pick}
+          choices={choices}
+          filter={filter}
+          active={selected}
+        />
+      )}
       {swaps.length ? (
         <div className="swap-list">
           <p className="subtle">Which pick should this replace?</p>
@@ -455,10 +483,7 @@ function slipRow(pick: Pick, index: number, selected: boolean, swaps: Pick[]) {
                   {s.game.home} v {s.game.away}
                 </strong>
                 <em>
-                  {s.label} ·{" "}
-                  {s.price
-                    ? (s.estimated ? "Est. " : "") + s.price.toFixed(2)
-                    : "—"}
+                  {s.label} · {priceLabel(s)}
                 </em>
               </span>
               ⇄
@@ -472,14 +497,15 @@ function slipRow(pick: Pick, index: number, selected: boolean, swaps: Pick[]) {
 
 function slipResults(ranked: Ranked, filter: Criteria) {
   const data = getData();
-  const { pins, top, eligible } = ranked;
-  const limit = Math.min(filter.count, top.length);
-  const automatic = top.slice(0, limit).map((p) => p.game.id);
-  const chosen = state.slip.chosen ?? automatic;
-  const picks = top.filter((p) => chosen.includes(p.game.id));
-  const full = picks.length >= limit && limit < top.length + 1;
+  const { eligible, draft, selected } = ranked;
+  const { pins, top, picks, full, chosen } = slipSelection(ranked, filter);
+  const preview = assess(draft);
+  const manual = state.slip.chosen !== undefined;
+  const football = [...pins, ...picks];
+  const estimated = football.some((p) => p.estimated);
+  const forecastOnly = football.some((p) => p.priceSource === "forecast");
   const { all, assessment, combined } = slipReview(
-    [...pins, ...picks],
+    football,
     state.courts,
     state.now,
   );
@@ -488,7 +514,7 @@ function slipResults(ranked: Ranked, filter: Criteria) {
   );
   const stamp = Math.min(
     ...[...top, ...pins]
-      .filter((p) => p.price && !p.estimated)
+      .filter((p) => p.priceSource === "feed")
       .map((p) => data?.checked[p.game.at.slice(0, 10)] ?? Infinity),
   );
   const showSlip = state.slip.showSlip;
@@ -501,6 +527,8 @@ function slipResults(ranked: Ranked, filter: Criteria) {
         i,
         active,
         state.slip.swap === p.game.id && full ? picks : [],
+        ranked.markets.get(p.game.id),
+        filter,
       );
     })
     .filter(Boolean);
@@ -521,17 +549,41 @@ function slipResults(ranked: Ranked, filter: Criteria) {
         : null}
       {filter.count > 0 && (
         <Panel>
-          {eligible < filter.count && (
-            <h2>
-              Found {eligible} of {filter.count} automatic picks
-            </h2>
-          )}
+          <h2>
+            {!eligible
+              ? "No matching markets"
+              : manual
+                ? "Manual selection"
+                : !selected.length
+                  ? "Review only"
+                  : selected.length + " of " + filter.count + " shortlisted"}
+          </h2>
           <p className="note">{ranked.breakdown}</p>
-          {picks.some((p) => p.decision === "Reconsider") && (
-            <p className="note warn">
-              {picks.filter((p) => p.decision === "Reconsider").length} of{" "}
-              {picks.length} picks flagged for review. Check the warnings below.
-            </p>
+          {!manual && preview && selected.length < draft.length && (
+            <>
+              <p className="note warn">
+                {draft.length}-pick draft · {pct(preview.chance)} to land
+                {preview.comparison !== undefined
+                  ? " / " + pct(preview.comparison) + " form"
+                  : ""}
+                , assuming independence.
+                {preview.risky.length > 0 &&
+                  " " + preview.risky.length + " flagged for review."}
+              </p>
+              <p className="note">
+                The shortlist requires at least a 50% combined chance using the
+                lower forecast for each pick. It skips flagged matches, repeated
+                teams, large model disagreements and quotes below break-even.
+              </p>
+              <Button wide onClick={() => setSlipDraft(draft)}>
+                Use full draft ({draft.length})
+              </Button>
+            </>
+          )}
+          {manual && eligible > 0 && (
+            <Button wide onClick={() => setSlipDraft()}>
+              Reset to shortlist
+            </Button>
           )}
         </Panel>
       )}
@@ -539,7 +591,7 @@ function slipResults(ranked: Ranked, filter: Criteria) {
         <Panel className="slip-summary">
           <div className="between">
             <div>
-              <p className="eyebrow">Your slip</p>
+              <p className="eyebrow">{manual ? "Your draft" : "Your slip"}</p>
               <h2 style={{ margin: 0 }}>
                 {filter.count
                   ? picks.length +
@@ -549,9 +601,7 @@ function slipResults(ranked: Ranked, filter: Criteria) {
             </div>
             <div className="combined">
               <span className="subtle">
-                {combined && [...pins, ...picks].some((p) => p.estimated)
-                  ? "Est. combined odds"
-                  : "Combined odds"}
+                {combined && estimated ? "Est. combined odds" : "Combined odds"}
               </span>
               <strong>
                 {combined && Number.isFinite(combined)
@@ -563,6 +613,11 @@ function slipResults(ranked: Ranked, filter: Criteria) {
             </div>
           </div>
           <h3>{assessment.verdict}</h3>
+          {manual && (
+            <p className="note warn">
+              Rebuilding clears custom markets and prices.
+            </p>
+          )}
           <p className="note">
             All {all.length} to land · {pct(assessment.chance)} forecast
             {assessment.comparison !== undefined
@@ -570,6 +625,17 @@ function slipResults(ranked: Ranked, filter: Criteria) {
               : ""}
             . Assumes independent games.
           </p>
+          {combined > 1 && Number.isFinite(combined) && (
+            <p className="note">
+              Break-even at {estimated ? "estimated" : "combined"} odds ·{" "}
+              {combined > 2000 ? "<0.1" : (100 / combined).toFixed(1)}%.
+              {forecastOnly
+                ? " Some prices come from the forecast itself. Enter bookmaker odds to check value."
+                : assessment.chance * combined < 1
+                  ? " The main forecast is below break-even."
+                  : ""}
+            </p>
+          )}
           <p className="note">
             Weakest · {assessment.weakest.game.home} v{" "}
             {assessment.weakest.game.away} · {assessment.weakest.label} (
@@ -581,6 +647,22 @@ function slipResults(ranked: Ranked, filter: Criteria) {
               availability can link these outcomes.
             </p>
           ) : null}
+          {football
+            .filter(
+              (p) =>
+                p.priceSource === "entered" &&
+                (p.probability * p.price < 1 ||
+                  (p.alternative ?? 1) * p.price < 1),
+            )
+            .map((p) => (
+              <p key={p.game.id} className="note warn">
+                {p.label} · your price {p.price.toFixed(2)} requires{" "}
+                {(100 / p.price).toFixed(1)}% to break even.{" "}
+                {Math.max(p.probability, p.alternative ?? 0) * p.price < 1
+                  ? "The forecast falls short."
+                  : "The models disagree on this price."}
+              </p>
+            ))}
           {assessment.disputed.map((p, i) => (
             <p className="note" key={i}>
               {p.label} · {pct(p.probability)} forecast vs {pct(p.alternative!)}{" "}
@@ -628,10 +710,10 @@ function slipResults(ranked: Ranked, filter: Criteria) {
         <Panel>
           <h2>How picks are ranked</h2>
           <p className="note">
-            Vision checks match results, goal totals and handicaps against your
-            range. Wait and Abstain decisions are excluded. For each match, the
-            builder ranks picks by the lower of the main and form estimates when
-            both exist. Reconsider picks come last.
+            Vision compares results, totals, both teams to score and handicaps.
+            Within a match it blends the two forecasts with related bookmaker
+            lines where available. Wait and Abstain are excluded. Reconsider
+            picks are for review only.
           </p>
           <p className="note">
             Prices are snapshots and may change. The slip is a forecast only.
@@ -766,13 +848,13 @@ function Slip() {
         />
         {s.major ? (
           <p className="note">
-            Each automatic pick requires a major team. Reconsider picks rank
-            last. Wait and Abstain are excluded. Manual pins are kept.
+            Each automatic pick requires a major team. Reconsider picks are for
+            review only. Wait and Abstain are excluded. Manual pins are kept.
           </p>
         ) : null}
         <p className="note">
-          Est. odds assume a 5% margin. For close forecasts, we favor quoted
-          prices unless the models disagree by 10 points or more.
+          Est. prices use related bookmaker lines or, if unavailable, forecasts.
+          Both assume a 5% margin. Use Compare markets to enter your own odds.
         </p>
         <div className="builder-actions">
           <Button variant="primary" onClick={buildSlip}>
@@ -1037,11 +1119,11 @@ function History() {
       <Panel>
         <h2>Model benchmarks</h2>
         <p className="subtle">
-          Monthly walk-forward evaluation from August 2025. The NBA, ATP and
-          WTA pools hold out the current season behind frozen pre-October
-          profiles. The table excludes live availability, lineup, news and
-          weather effects, which require prospective evaluation. Lower log
-          loss, total error and Brier scores are better.
+          Monthly walk-forward evaluation from August 2025. The NBA, ATP and WTA
+          pools hold out the current season behind frozen pre-October profiles.
+          The table excludes live availability, lineup, news and weather
+          effects, which require prospective evaluation. Lower log loss, total
+          error and Brier scores are better.
         </p>
         <Segmented
           labels={pools.map((p) =>
@@ -1087,7 +1169,11 @@ function History() {
                     <TableCell>
                       {v.totalMAE != null
                         ? v.totalMAE.toFixed(1) +
-                          (court ? (state.historyPool === "NBA" ? " pts" : " gm") : "")
+                          (court
+                            ? state.historyPool === "NBA"
+                              ? " pts"
+                              : " gm"
+                            : "")
                         : v.logLoss != null
                           ? v.logLoss.toFixed(4)
                           : "—"}

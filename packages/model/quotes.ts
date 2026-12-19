@@ -34,7 +34,7 @@ export function quotes(odds: unknown): Quote[] {
     const line = Number(q?.line),
       p = price(q?.odds);
     const homeLine = side === "home" ? line : -line;
-    if (p && homeLine >= -2.5 && homeLine <= 1.5 && Math.abs(line) % 1 === 0.5)
+    if (p && homeLine >= -2.5 && homeLine <= 2.5 && Math.abs(line) % 1 === 0.5)
       offers.push({ market: "handicap", side, line, price: p });
   }
   return offers;

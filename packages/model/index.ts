@@ -56,7 +56,7 @@ export function markets(home: number, away: number) {
     lead = [0, 0],
     early = [0, 0];
   const goals = [0, 0, 0, 0, 0],
-    margin = [0, 0, 0, 0, 0];
+    margin = [0, 0, 0, 0, 0, 0];
   let both = 0;
   const scores: { x: number; y: number; p: number }[] = [];
   const h = poisson(home),
@@ -66,8 +66,8 @@ export function markets(home: number, away: number) {
       const p = hx * ay;
       result[x > y ? 0 : x === y ? 1 : 2] += p;
       if (x && y) both += p;
-      for (let i = 0; i < 5; i++) {
-        if (x + y > i + 0.5) goals[i] += p;
+      for (let i = 0; i < margin.length; i++) {
+        if (i < goals.length && x + y > i + 0.5) goals[i] += p;
         if (x - y + i - 2.5 > 0) margin[i] += p;
       }
       lead[0] += p * hitTwo(x, y);

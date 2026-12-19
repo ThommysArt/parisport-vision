@@ -34,7 +34,7 @@ function Selector({
   const { bg, white, mint, s } = useTheme();
   return (
     <View style={s.row}>
-      {[0, 1, 2, 3, 4].map((n) => (
+      {(offset < 0 ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3, 4]).map((n) => (
         <Tap
           key={n}
           onPress={() => set(n)}

@@ -24,6 +24,8 @@ import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import {
   criteria,
+  favoriteHandicap,
+  reviewReason,
   assess,
   rank,
   type Pick,
@@ -99,6 +101,7 @@ function Row({
   selected,
   toggle,
   swaps,
+  alternate,
   replace,
 }: {
   pick: Pick;
@@ -106,6 +109,7 @@ function Row({
   selected: boolean;
   toggle: () => void;
   swaps: Pick[];
+  alternate?: Pick;
   replace: (id: string) => void;
 }) {
   const { bg, white, mint, muted, line, selectedSurface, s } = useTheme();
@@ -181,6 +185,20 @@ function Row({
             : "—"}
         </T>
       </Tap>
+      {reviewReason(pick) && !pick.warning && <Note>{reviewReason(pick)}</Note>}
+      {pick.warning && <Note>{pick.warning}</Note>}
+      {alternate && alternate.label !== pick.label && (
+        <Tap
+          label={"Pin " + alternate.label}
+          onPress={() => pinEvent(g.id, alternate.label)}
+        >
+          <T color={mint} size={13}>
+            Pin {alternate.label} · {pct(alternate.probability)} ·{" "}
+            {alternate.estimated ? "Est. " : ""}
+            {alternate.price.toFixed(2)}
+          </T>
+        </Tap>
+      )}
       {!!swaps.length && (
         <Reveal style={{ gap: 8 }}>
           <T size={13} color={muted}>
@@ -233,7 +251,7 @@ function Results({ filter }: { filter: Criteria }) {
       sub.remove();
     };
   }, [now, data]);
-  const { pins, top, eligible, breakdown } = useMemo(
+  const { pins, top, eligible, breakdown, markets, draft, selected } = useMemo(
     () =>
       rank(
         data,
@@ -244,9 +262,9 @@ function Results({ filter }: { filter: Criteria }) {
       ),
     [data, prefs.changes, prefs.pinned, filter, now],
   );
-  const [chosen, choose] = useState(() =>
-    top.slice(0, filter.count).map((p) => p.game.id),
-  );
+  const [manual, choose] = useState<string[]>();
+  const chosen = manual ?? selected.map((p) => p.game.id);
+  const preview = assess(draft);
   const picks = top.filter((p) => chosen.includes(p.game.id));
   const full = picks.length === filter.count;
   const [swap, setSwap] = useState("");
@@ -292,6 +310,44 @@ function Results({ filter }: { filter: Criteria }) {
             </T>
           )}
           <Note>{breakdown}</Note>
+          {preview && selected.length < draft.length && (
+            <>
+              <T w={8}>
+                {selected.length
+                  ? selected.length + " shortlisted"
+                  : "Review only"}
+              </T>
+              <Note>
+                {draft.length}-pick draft · {pct(preview.chance)} to land
+                assuming independent games. Auto-selection skips flagged and
+                disputed picks and requires a combined forecast of at least 50%.
+              </Note>
+              {!manual && (
+                <Tap
+                  label="Use full draft"
+                  onPress={() => {
+                    choose(draft.map((p) => p.game.id));
+                    setSwap("");
+                    view(false);
+                  }}
+                >
+                  <T color={mint}>Use full draft ({draft.length})</T>
+                </Tap>
+              )}
+            </>
+          )}
+          {manual && (
+            <Tap
+              label="Reset to shortlist"
+              onPress={() => {
+                choose(undefined);
+                setSwap("");
+                view(false);
+              }}
+            >
+              <T color={mint}>Reset to shortlist</T>
+            </Tap>
+          )}
         </View>
       )}
       {assessment && (
@@ -424,6 +480,10 @@ function Results({ filter }: { filter: Criteria }) {
                 index={i}
                 selected={active}
                 toggle={() => toggle(p.game.id)}
+                alternate={favoriteHandicap(
+                  markets.get(p.game.id) ?? [],
+                  filter,
+                )}
                 swaps={swap === p.game.id && full ? picks : []}
                 replace={(id) => {
                   choose(
@@ -705,8 +765,8 @@ function Slip() {
               <T>Major teams only</T>
             </Tap>
             <Note>
-              Est. odds use model probabilities with a 5% margin assumption when
-              a current price is missing. Verify with your bookmaker.
+              Est. odds use related bookmaker lines where available, otherwise
+              forecasts, with an assumed 5% margin. Verify with your bookmaker.
             </Note>
             {major && (
               <Note>
@@ -801,10 +861,10 @@ function Slip() {
                 How picks are ranked
               </T>
               <Note>
-                Vision checks match results, goal totals and handicaps against
-                your range. Wait and Abstain decisions are excluded. For each
-                match, the builder ranks picks by the lower of the main and form
-                estimates when both exist. Reconsider picks come last.
+                Vision compares results, totals, both teams to score and
+                handicaps. Within a match it blends the two forecasts with
+                related bookmaker lines where available. Wait and Abstain are
+                excluded. Reconsider picks are for review only.
               </Note>
               <Note>
                 Prices are snapshots and may change. The slip is a forecast
