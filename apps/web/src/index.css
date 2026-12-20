@@ -1291,37 +1291,20 @@ input:focus {
 
 .score-edit {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
   align-items: center;
   gap: 8px;
   padding: 8px 0;
+}
+
+.score-edit span {
+  overflow-wrap: anywhere;
 }
 
 .score-edit strong {
   min-width: 22px;
   text-align: center;
   font-variant-numeric: tabular-nums;
-}
-
-.lab-pair {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-}
-
-.lab-pair .segmented {
-  display: contents;
-}
-
-.lab-pair .segmented button {
-  border-radius: 0;
-}
-
-.lab-pair .segmented button:first-child {
-  border-radius: 10px 0 0 10px;
-}
-
-.lab-pair .segmented button:last-child {
-  border-radius: 0 10px 10px 0;
 }
 
 .table-wrap {
@@ -1367,10 +1350,6 @@ tr:last-child td {
   .grid-3,
   .matchup-form,
   .absence-form {
-    grid-template-columns: 1fr;
-  }
-
-  .score-edit {
     grid-template-columns: 1fr;
   }
 
