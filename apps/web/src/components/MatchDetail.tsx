@@ -839,13 +839,11 @@ function Lab({ target }: { target: DetailTarget }) {
         {[f.home, f.away].map((team, i) => (
           <div key={team}>
             <p className="subtle">{team} · scoring rate</p>
-            <div className="lab-pair">
-              <Segmented
-                labels={["−25%", "Model", "+25%"]}
-                value={p.pace[i]}
-                onChange={(v) => paceStep(i, v)}
-              />
-            </div>
+            <Segmented
+              labels={["−25%", "Model", "+25%"]}
+              value={p.pace[i]}
+              onChange={(v) => paceStep(i, v)}
+            />
           </div>
         ))}
         <p className="subtle">Late fatigue · both teams</p>
