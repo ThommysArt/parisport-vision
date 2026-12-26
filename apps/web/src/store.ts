@@ -630,6 +630,7 @@ async function getJson(url: string) {
   }
 }
 export async function enrichGame(game: EventGame) {
+  if (import.meta.env.MODE === "demo") return;
   if (!data || enriching.has(game.id)) return;
   enriching.add(game.id);
   try {
@@ -729,6 +730,11 @@ async function getText(url: string) {
 
 let retraining: Promise<boolean> | undefined;
 export function retrainLocal(mode: string) {
+  if (import.meta.env.MODE === "demo") {
+    state.status = "Retraining is unavailable with fictional data.";
+    notify();
+    return false;
+  }
   if (!data || retraining || state.refreshing) return retraining ?? false;
   retraining = (async () => {
     state.status =
@@ -773,6 +779,11 @@ export function maybeAutoRetrain() {
 }
 
 export async function refreshFixtures() {
+  if (import.meta.env.MODE === "demo") {
+    state.status = "Demo fixtures are generated locally. Live refresh is off.";
+    notify();
+    return;
+  }
   if (!data || state.refreshing) return;
   state.refreshing = true;
   notify();

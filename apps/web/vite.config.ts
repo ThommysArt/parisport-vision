@@ -9,6 +9,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
+      disable: process.env.VISION_DEMO === "1",
       registerType: "autoUpdate",
       includeAssets: ["icon-180.png"],
       manifest: {
