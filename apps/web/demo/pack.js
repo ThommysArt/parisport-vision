@@ -64,7 +64,17 @@ for (const [pool, league] of ["E0", "SP1", "INT", "CLUB"].entries()) {
       at: kickoff.toISOString(),
       goals: [],
       reds: [],
-      ...(d < 0 ? { score: [2, 1], pressure: [2, 1] } : {}),
+      ...(d < 0
+        ? { score: [2, 1], pressure: [2, 1] }
+        : pool < 2
+          ? {
+              quotes: ["home", "draw", "away"].map((side, i) => ({
+                market: "result",
+                side,
+                price: [2.15, 3.3, 3.5][i],
+              })),
+            }
+          : {}),
     });
   }
 }
@@ -91,6 +101,9 @@ for (const tour of ["ATP", "WTA"]) {
       name,
       {
         rating: [1580 - i * 65],
+        points: i
+          ? [-0.01, -0.01, 0, -0.02, -0.01]
+          : [0.02, 0.01, 0.03, 0.01, 0.02],
         all: [15, 7, 800, 500, 350, 160, 50, 20, 800, 290, 35, 60],
         bio: [181, 25, 20250101, 20190101, 90],
       },
