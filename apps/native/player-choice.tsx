@@ -9,11 +9,13 @@ export function PlayerChoice({
   items,
   value,
   select,
+  paired,
 }: {
   team: string;
   items: { value: string; label: string }[];
   value: string;
   select: (v: string) => void;
+  paired?: boolean;
 }) {
   const [open, show] = useState(false),
     [query, search] = useState("");
@@ -34,7 +36,9 @@ export function PlayerChoice({
           ...s.between,
           backgroundColor: bg,
           borderRadius: 12,
-          padding: 12,
+          padding: 10,
+          minHeight: 48,
+          ...(paired ? { flexGrow: 1, flexBasis: 132, maxWidth: "100%" } : {}),
         }}
         onPress={() => {
           search("");
@@ -45,7 +49,7 @@ export function PlayerChoice({
           <T color={muted} size={11}>
             {team}
           </T>
-          <T lines={1}>
+          <T lines={paired ? 2 : 1}>
             {items.find((i) => i.value === value)?.label ?? "Choose player"}
           </T>
         </View>
@@ -81,7 +85,9 @@ export function PlayerChoice({
             }}
           >
             <View style={s.between}>
-              <T size={17}>{team}</T>
+              <T size={17} style={{ flex: 1 }}>
+                {team}
+              </T>
               <Tap
                 label="Close player list"
                 onPress={() => show(false)}
@@ -114,7 +120,12 @@ export function PlayerChoice({
                     show(false);
                   }}
                 >
-                  <T color={value === x.value ? mint : white}>{x.label}</T>
+                  <T
+                    style={{ flex: 1 }}
+                    color={value === x.value ? mint : white}
+                  >
+                    {x.label}
+                  </T>
                   {value === x.value && (
                     <Ionicons name="checkmark" size={17} color={mint} />
                   )}

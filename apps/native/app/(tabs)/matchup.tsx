@@ -7,7 +7,7 @@ export default function Matchup() {
   const [sport, select] = useState(0);
   const [code, setCode] = useState("E0");
   return (
-    <Page title="Matchup">
+    <Page tab="matchup" title="Matchup">
       <SportSwitch prefix="Matchup" index={sport} select={select} />
       {sport ? (
         <CourtLab key={sport} basketball={sport === 1} />

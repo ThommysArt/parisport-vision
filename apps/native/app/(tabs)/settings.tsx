@@ -63,7 +63,7 @@ export default function Settings() {
   }, [data, prefs, revision, status]);
   const total = (bytes?.[0] ?? 0) + (bytes?.[1] ?? 0);
   return (
-    <Page title="Settings">
+    <Page tab="settings" title="Settings">
       <View style={s.box}>
         <T size={18} w={8}>
           Appearance
@@ -80,7 +80,8 @@ export default function Settings() {
                   flex: 1,
                   borderRadius: 24,
                   alignItems: "center",
-                  paddingVertical: 12,
+                  minHeight: 44,
+                  justifyContent: "center",
                   backgroundColor: active ? mint : line,
                 }}
               >
@@ -92,7 +93,7 @@ export default function Settings() {
           })}
         </View>
         <Tap
-          style={s.row}
+          style={{ ...s.row, minHeight: 44 }}
           selected={!!prefs.material}
           onPress={() => preferences({ material: !prefs.material })}
         >
@@ -101,20 +102,24 @@ export default function Settings() {
             color={mint}
             name={prefs.material ? "checkbox" : "square-outline"}
           />
-          <T>Material 3 Expressive</T>
+          <View style={{ flex: 1 }}>
+            <T>Material 3 Expressive</T>
+            <Note>
+              Rounder cards and Android 12+ system colors. Other devices use a
+              Material palette.
+            </Note>
+          </View>
         </Tap>
-        <Note>
-          Use Android 12+ system colors and rounder cards. Other devices use a
-          Material palette.
-        </Note>
       </View>
       <View style={s.box}>
-        <T style={s.eyebrow} color={mint}>
-          Local storage
-        </T>
-        <T w={8} size={36}>
-          {bytes ? size(total) : "Measuring…"}
-        </T>
+        <View style={{ ...s.between, flexWrap: "wrap" }}>
+          <T style={s.eyebrow} color={mint}>
+            Local storage
+          </T>
+          <T w={8} size={22}>
+            {bytes ? size(total) : "Measuring…"}
+          </T>
+        </View>
         <View
           style={{
             height: 8,
@@ -134,7 +139,9 @@ export default function Settings() {
         </View>
         {["Model updates & history", "Saved matches & edits"].map((key, i) => (
           <View key={key} style={s.between}>
-            <T color={i ? other : mint}>{key}</T>
+            <T style={{ flex: 1 }} color={i ? other : mint}>
+              {key}
+            </T>
             <T>{bytes ? size(bytes[i]) : "—"}</T>
           </View>
         ))}
@@ -155,7 +162,9 @@ export default function Settings() {
           "Frozen forecasts",
         ].map((name, i) => (
           <View key={name} style={s.between}>
-            <T color={muted}>{name}</T>
+            <T style={{ flex: 1 }} color={muted}>
+              {name}
+            </T>
             <T>
               {[
                 Object.values(data.results).reduce((a, r) => a + r.length, 0),
@@ -170,82 +179,85 @@ export default function Settings() {
         ))}
         <Note>Release {asOf} · v0.4.0</Note>
       </View>
-      <T size={20} w={8}>
-        Manage data
-      </T>
-      {actions.map(([key, title, icon, detail]) => (
-        <View key={key} style={s.box}>
-          <Tap
-            disabled={!ready || !!status}
-            onPress={() => {
-              choose(choice === key ? undefined : key);
-              notify("");
-            }}
-            style={s.row}
-          >
-            <Ionicons
-              name={icon}
-              size={21}
-              color={key === "all" ? danger : mint}
-            />
-            <T
-              w={7}
-              style={{ flex: 1 }}
-              color={key === "all" ? danger : undefined}
+      <View style={{ ...s.box, gap: 0 }}>
+        <T size={18} w={8} style={{ paddingBottom: 8 }}>
+          Manage data
+        </T>
+        {actions.map(([key, title, icon, detail]) => (
+          <View key={key} style={{ borderTopWidth: 1, borderTopColor: line }}>
+            <Tap
+              expanded={choice === key}
+              disabled={!ready || !!status}
+              onPress={() => {
+                choose(choice === key ? undefined : key);
+                notify("");
+              }}
+              style={{ ...s.row, minHeight: 48 }}
             >
-              {title}
-            </T>
-            <Ionicons
-              name={choice === key ? "chevron-up" : "chevron-down"}
-              size={16}
-              color={muted}
-            />
-          </Tap>
-          {choice === key && (
-            <>
-              <Note>{detail} This cannot be undone.</Note>
-              <View style={s.row}>
-                <Tap
-                  style={{
-                    flex: 1,
-                    padding: 12,
-                    alignItems: "center",
-                    backgroundColor: line,
-                    borderRadius: 10,
-                  }}
-                  onPress={() => choose(undefined)}
-                >
-                  <T>Cancel</T>
-                </Tap>
-                <Tap
-                  disabled={!!status}
-                  style={{
-                    flex: 1,
-                    padding: 12,
-                    alignItems: "center",
-                    backgroundColor: danger,
-                    borderRadius: 10,
-                  }}
-                  onPress={async () => {
-                    const ok = await clean(key);
-                    choose(undefined);
-                    notify(
-                      ok
-                        ? "Done · " + title
-                        : "Could not finish. Check storage and try again.",
-                    );
-                  }}
-                >
-                  <T color={bg} w={8}>
-                    Confirm
-                  </T>
-                </Tap>
+              <Ionicons
+                name={icon}
+                size={21}
+                color={key === "all" ? danger : mint}
+              />
+              <T
+                w={7}
+                style={{ flex: 1 }}
+                color={key === "all" ? danger : undefined}
+              >
+                {title}
+              </T>
+              <Ionicons
+                name={choice === key ? "chevron-up" : "chevron-down"}
+                size={16}
+                color={muted}
+              />
+            </Tap>
+            {choice === key && (
+              <View style={{ gap: 8, paddingBottom: 8 }}>
+                <Note>{detail} This cannot be undone.</Note>
+                <View style={s.row}>
+                  <Tap
+                    style={{
+                      flex: 1,
+                      padding: 12,
+                      alignItems: "center",
+                      backgroundColor: line,
+                      borderRadius: 10,
+                    }}
+                    onPress={() => choose(undefined)}
+                  >
+                    <T>Cancel</T>
+                  </Tap>
+                  <Tap
+                    disabled={!!status}
+                    style={{
+                      flex: 1,
+                      padding: 12,
+                      alignItems: "center",
+                      backgroundColor: danger,
+                      borderRadius: 10,
+                    }}
+                    onPress={async () => {
+                      const ok = await clean(key);
+                      choose(undefined);
+                      notify(
+                        ok
+                          ? "Done · " + title
+                          : "Could not finish. Check storage and try again.",
+                      );
+                    }}
+                  >
+                    <T color={bg} w={8}>
+                      Confirm
+                    </T>
+                  </Tap>
+                </View>
               </View>
-            </>
-          )}
-        </View>
-      ))}
-      {!!(message || warning) && <Note>{message || warning}</Note>}
+            )}
+          </View>
+        ))}
+        {!!(message || warning) && <Note>{message || warning}</Note>}
+      </View>
     </Page>
   );
 }

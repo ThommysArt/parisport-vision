@@ -27,9 +27,17 @@ export function SportBuilder({ sport }: { sport: CourtSport }) {
         onChange={b.range}
       />
       <div className="between">
-        <Button onClick={() => b.change(Math.max(1, b.count - 1))}>−</Button>
+        <Button
+          aria-label="Fewer picks"
+          disabled={b.count <= 1}
+          onClick={() => b.change(Math.max(1, b.count - 1))}
+        >
+          −
+        </Button>
         <strong>{b.count} picks</strong>
-        <Button onClick={() => b.change(b.count + 1)}>+</Button>
+        <Button aria-label="More picks" onClick={() => b.change(b.count + 1)}>
+          +
+        </Button>
       </div>
       <Button variant="primary" disabled={b.pending} onClick={b.build}>
         {b.pending ? "Checking games…" : "Find picks"}

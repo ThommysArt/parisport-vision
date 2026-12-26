@@ -14,24 +14,26 @@ export function CourtLab({
       {!basketball && (
         <Segmented labels={["ATP", "WTA"]} value={l.women} onChange={l.tour} />
       )}
-      {l.sides.map((side, i) => (
-        <div key={i}>
-          <p className="eyebrow">{l.labels[i]}</p>
-          <Select
-            aria-label={l.labels[i]}
-            value={side.id}
-            onValueChange={(id) => l.choose(i, id)}
-          >
-            {l.options
-              .filter((p) => p.id !== l.sides[1 - i].id)
-              .map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  {p.name}
-                </SelectItem>
-              ))}
-          </Select>
-        </div>
-      ))}
+      <div className="court-pair">
+        {l.sides.map((side, i) => (
+          <div key={i}>
+            <p className="eyebrow">{l.labels[i]}</p>
+            <Select
+              aria-label={l.labels[i]}
+              value={side.id}
+              onValueChange={(id) => l.choose(i, id)}
+            >
+              {l.options
+                .filter((p) => p.id !== l.sides[1 - i].id)
+                .map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+            </Select>
+          </div>
+        ))}
+      </div>
       <Button onClick={l.swap}>Swap sides</Button>
       {!basketball && !l.women && (
         <Segmented

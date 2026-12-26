@@ -109,7 +109,8 @@ export const state = {
     showSlip: false,
     limit: 40,
   },
-  historyPool: "domestic" as "domestic" | "INT" | "CLUB" | "NBA" | "ATP" | "WTA",
+  historyPool: "domestic" as
+    "domestic" | "INT" | "CLUB" | "NBA" | "ATP" | "WTA",
   refreshing: false,
   warning: "",
   status: "",
@@ -217,7 +218,10 @@ export function restoreChecked() {
     if (saved?.asOf === data.asOf && saved.checked && saved.quotes) {
       for (const game of data.context.games) {
         const day = game.at.slice(0, 10);
-        if (saved.checked[day] > (data.checked[day] ?? 0) && saved.checked[day] <= Date.now()) {
+        if (
+          saved.checked[day] > (data.checked[day] ?? 0) &&
+          saved.checked[day] <= Date.now()
+        ) {
           const prices = saved.quotes[game.id + game.at];
           game.quotes = Array.isArray(prices) ? prices : [];
         }
@@ -546,6 +550,8 @@ export function selectGame(id: string) {
   notify();
 }
 export function setMode(mode: Mode) {
+  state.matchTab = 0;
+  state.lab = undefined;
   const wasResults = state.mode === "results";
   state.mode = mode;
   if (mode === "results") {
@@ -567,7 +573,7 @@ export function setMode(mode: Mode) {
 export function openLeague(code: string) {
   state.league = code;
   state.mode = "games";
-  state.day = scheduleDays()[0];
+  state.day = "all";
   state.query = "";
   notify();
 }

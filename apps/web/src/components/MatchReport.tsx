@@ -27,7 +27,10 @@ export function MatchReport({ game }: { game: Game | EventGame }) {
         <h2>{r.score}</h2>
         <strong>{r.names[1]}</strong>
       </div>
-      {!!r.flow.length && (
+      {sections.length > 1 && (
+        <Segmented labels={sections} value={section} onChange={change} />
+      )}
+      {section === 0 && !!r.flow.length && (
         <div>
           <div className="report-chart">
             {r.flow.map((x) => (
@@ -59,9 +62,6 @@ export function MatchReport({ game }: { game: Game | EventGame }) {
           <p className="note">Showing available data.</p>
           <Button onClick={retry}>Retry</Button>
         </div>
-      )}
-      {sections.length > 1 && (
-        <Segmented labels={sections} value={section} onChange={change} />
       )}
       {sections[section] === "Stats" && (
         <div>

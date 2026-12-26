@@ -20,6 +20,7 @@ import {
   getData,
   notify,
   ensureLab,
+  labKey,
   updateLab,
   resetLab,
   pinEvent,
@@ -651,9 +652,11 @@ function Teams({ target }: { target: DetailTarget }) {
       />
       {!!profile?.roster.length && (
         <Panel>
-          <h3>Player stats</h3>
-          <p className="note">Recent appearances · select a column to sort</p>
-          <PlayerTable players={footballRows(profile.roster)} />
+          <details>
+            <summary>Player stats</summary>
+            <p className="note">Recent appearances · select a column to sort</p>
+            <PlayerTable players={footballRows(profile.roster)} />
+          </details>
         </Panel>
       )}
       {!!rows.length && (
@@ -740,11 +743,10 @@ function Lab({ target }: { target: DetailTarget }) {
   const data = getData();
   useEffect(() => {
     ensureLab(target);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [target]);
   const f = targetFixture(target);
   const lab = state.lab;
-  if (!data || !lab) return null;
+  if (!data || !lab || lab.key !== labKey(target)) return null;
   const p = lab.params;
   const before = Math.floor((Date.parse(f.at) || Date.now()) / DAY);
   const similar = analogues(target.forecast.expert, before);
@@ -775,109 +777,125 @@ function Lab({ target }: { target: DetailTarget }) {
   ];
   return (
     <>
-      <Panel>
-        <h2>What if?</h2>
-        <p className="note">
-          Set the score and minute. Each simulated path adapts to the score,
-          clock, dismissals, substitutions and fatigue. This scenario stays
-          separate from the published forecast.
-        </p>
-        <Segmented
-          labels={minuteButtons.map(([label]) => label)}
-          value={minuteButtons.findIndex(([, v]) => v === p.minute)}
-          onChange={(i) => setMinute(minuteButtons[i][1])}
-        />
+      <Panel className="lab">
         <div className="between">
-          <Button
-            variant="icon"
-            disabled={p.minute <= 0}
-            onClick={() => step(-1)}
-          >
-            −
-          </Button>
-          <strong>Minute {p.minute}′</strong>
-          <Button
-            variant="icon"
-            disabled={p.minute >= 90}
-            onClick={() => step(1)}
-          >
-            +
-          </Button>
+          <h2>What if?</h2>
+          <Button onClick={resetLab}>Reset scenario</Button>
         </div>
-        {[f.home, f.away].map((team, i) => (
-          <div className="score-edit" key={team}>
-            <span>{team}</span>
+        <div className="lab-clock">
+          <Segmented
+            label="Jump to minute"
+            labels={minuteButtons.map(([label]) => label)}
+            value={minuteButtons.findIndex(([, v]) => v === p.minute)}
+            onChange={(i) => setMinute(minuteButtons[i][1])}
+          />
+          <div className="stepper">
             <Button
+              aria-label="Previous minute"
               variant="icon"
-              disabled={p.minute === 0 || p.score[i] <= 0}
-              onClick={() => scoreStep(i, -1)}
+              disabled={p.minute <= 0}
+              onClick={() => step(-1)}
             >
               −
             </Button>
-            <strong>{p.score[i]}</strong>
+            <strong>Minute {p.minute}′</strong>
             <Button
+              aria-label="Next minute"
               variant="icon"
-              disabled={p.minute === 0 || p.score[i] >= 10}
-              onClick={() => scoreStep(i, 1)}
+              disabled={p.minute >= 90}
+              onClick={() => step(1)}
             >
               +
             </Button>
           </div>
-        ))}
-        <p className="subtle">Starting red-card scenario</p>
-        <Segmented
-          labels={["None", "Home red", "Away red"]}
-          value={p.red}
-          onChange={(v) => setParam({ red: v })}
-        />
-        <p className="subtle">Immediate pressure</p>
-        <Segmented
-          labels={["Home", "Balanced", "Away"]}
-          value={p.pulse}
-          onChange={(v) => setParam({ pulse: v })}
-        />
-        {[f.home, f.away].map((team, i) => (
-          <div key={team}>
-            <p className="subtle">{team} · scoring rate</p>
-            <Segmented
-              labels={["−25%", "Model", "+25%"]}
-              value={p.pace[i]}
-              onChange={(v) => paceStep(i, v)}
-            />
-          </div>
-        ))}
-        <p className="subtle">Late fatigue · both teams</p>
-        <Segmented
-          labels={["Fresh", "Forecast", "Heavy"]}
-          value={p.load}
-          onChange={(v) => setParam({ load: v })}
-        />
-        <Button onClick={resetLab}>Reset scenario</Button>
-        <p className="subtle">Simulation runs</p>
-        <Segmented
-          labels={["2k", "10k", "50k", "100k"]}
-          value={p.depth}
-          onChange={(v) => setParam({ depth: v })}
-        />
-        {result ? (
-          <>
-            <ResultRow label="1  /  X  /  2" p={result.results} />
-            <ResultRow label="Next · 1 / none / 2" p={result.first} />
-            <p className="note">
-              Over 2.5 · {pct(result.over)} Both score · {pct(result.both)}
-            </p>
-            <p className="note">
-              Win after trailing from this point · home{" "}
-              {pct(result.comeBack[0])}, away {pct(result.comeBack[1])}
-            </p>
-          </>
-        ) : (
-          <p className="note">
-            {lab.pending
-              ? "Simulating…"
-              : "Run the scenario to see conditional probabilities."}
-          </p>
-        )}
+        </div>
+        <div className="lab-sides">
+          {[f.home, f.away].map((team, i) => (
+            <div className="score-edit" key={team}>
+              <strong>{team}</strong>
+              <div className="stepper">
+                <Button
+                  aria-label={`Remove goal for ${team}`}
+                  variant="icon"
+                  disabled={p.minute === 0 || p.score[i] <= 0}
+                  onClick={() => scoreStep(i, -1)}
+                >
+                  −
+                </Button>
+                <strong>{p.score[i]}</strong>
+                <Button
+                  aria-label={`Add goal for ${team}`}
+                  variant="icon"
+                  disabled={p.minute === 0 || p.score[i] >= 10}
+                  onClick={() => scoreStep(i, 1)}
+                >
+                  +
+                </Button>
+              </div>
+              <span className="note">Scoring rate</span>
+              <Segmented
+                label={team + " scoring rate"}
+                labels={["−25%", "Model", "+25%"]}
+                value={p.pace[i]}
+                onChange={(v) => paceStep(i, v)}
+              />
+            </div>
+          ))}
+        </div>
+        <div className="lab-results" role="status" aria-busy={lab.pending}>
+          {result ? (
+            <>
+              <ResultRow label="Home / Draw / Away" p={result.results} />
+              <ResultRow label="Next · Home / None / Away" p={result.first} />
+              <p className="note">
+                Over 2.5 · {pct(result.over)} · Both score · {pct(result.both)}
+              </p>
+              <p className="note">
+                Win after trailing from here · Home {pct(result.comeBack[0])} ·
+                Away {pct(result.comeBack[1])}
+              </p>
+            </>
+          ) : (
+            "Simulating…"
+          )}
+        </div>
+        <div className="lab-options">
+          {[
+            {
+              label: "Red card",
+              labels: ["None", "Home", "Away"],
+              value: p.red,
+              onChange: (red: number) => setParam({ red }),
+            },
+            {
+              label: "Immediate pressure",
+              labels: ["Home", "Balanced", "Away"],
+              value: p.pulse,
+              onChange: (pulse: number) => setParam({ pulse }),
+            },
+            {
+              label: "Late fatigue · both teams",
+              labels: ["Fresh", "Forecast", "Heavy"],
+              value: p.load,
+              onChange: (load: number) => setParam({ load }),
+            },
+            {
+              label: "Simulation runs",
+              labels: ["2k", "10k", "50k", "100k"],
+              value: p.depth,
+              onChange: (depth: number) => setParam({ depth }),
+            },
+          ].map((control) => (
+            <div key={control.label}>
+              <span className="note">{control.label}</span>
+              <Segmented {...control} />
+            </div>
+          ))}
+        </div>
+        <p className="note">
+          The scenario updates automatically and leaves the published forecast
+          unchanged.
+        </p>
       </Panel>
       {similar.length ? (
         <Panel>
@@ -1053,7 +1071,7 @@ function Markets({ target }: { target: DetailTarget }) {
   return (
     <>
       {game && !game.score && !game.ended ? (
-        <Panel>
+        <Panel className="market-intro">
           <h2>Add to bet slip</h2>
           <p className="note">
             One event per match. A new choice replaces the previous one. Est.
@@ -1164,6 +1182,8 @@ export function MatchDetail({ target }: { target: DetailTarget }) {
   const league = getData()?.leagues[f.league];
   const fav = game ? state.favorites.has(game.id) : false;
   const started = f.at ? Date.parse(f.at) <= state.now : false;
+  const tabs = ["Review", "Teams", "Simulate", "Markets"];
+  const tab = state.matchTab - (game?.score ? 1 : 0);
   return (
     <>
       {game?.score ? (
@@ -1181,7 +1201,13 @@ export function MatchDetail({ target }: { target: DetailTarget }) {
               <Star size={18} fill={fav ? "currentColor" : "none"} />
             </Action>
           </div>
-          <MatchReport key={game.id} game={game} />
+          {tab >= 0 && (
+            <div className="report-score">
+              <strong>{f.home}</strong>
+              <h2>{game.score.join(" : ")}</h2>
+              <strong>{f.away}</strong>
+            </div>
+          )}
         </>
       ) : (
         <section className="match-photo">
@@ -1206,9 +1232,7 @@ export function MatchDetail({ target }: { target: DetailTarget }) {
               <small>{number(r.m.home)} xG</small>
             </div>
             <div>
-              <strong>
-                {game?.score?.join(" : ") ?? (f.at ? timeLabel(f.at) : "VS")}
-              </strong>
+              <strong>{f.at ? timeLabel(f.at) : "VS"}</strong>
               <small>{f.at ? dayLabel(f.at) : "Hypothetical"}</small>
             </div>
             <div>
@@ -1221,19 +1245,22 @@ export function MatchDetail({ target }: { target: DetailTarget }) {
             {r.m.result.map((p, i) => (
               <div
                 key={i}
-                style={{ minHeight: 50 + 65 * p }}
                 className={p === Math.max(...r.m.result) ? "best" : ""}
               >
                 <strong>{pct(p)}</strong>
                 {["Home", "Draw", "Away"][i]}
+                <span aria-hidden="true" style={{ width: 100 * p + "%" }} />
               </div>
             ))}
           </div>
         </section>
       )}
-      {started && <small>Past kickoff · estimates use current ratings</small>}
+      {started && tab >= 0 && (
+        <small>Past kickoff · estimates use current ratings</small>
+      )}
       <Segmented
-        labels={["Review", "Teams", "Simulate", "Markets"]}
+        label="Match sections"
+        labels={game?.score ? ["Report", ...tabs] : tabs}
         value={state.matchTab}
         onChange={(i) => {
           state.matchTab = i;
@@ -1241,19 +1268,23 @@ export function MatchDetail({ target }: { target: DetailTarget }) {
           notify();
         }}
       />
-      {state.matchTab === 0 ? (
+      {tab < 0 && game ? (
+        <MatchReport key={game.id} game={game} />
+      ) : tab === 0 ? (
         <>
           <div className="review-grid">
             <Review target={target} />
           </div>
           {!game?.score && <Attack target={target} />}
         </>
-      ) : state.matchTab === 1 ? (
+      ) : tab === 1 ? (
         <Teams target={target} />
-      ) : state.matchTab === 2 ? (
-        <Lab target={target} />
+      ) : tab === 2 ? (
+        <Lab key={labKey(target)} target={target} />
       ) : (
-        <Markets target={target} />
+        <div className="market-grid">
+          <Markets target={target} />
+        </div>
       )}
     </>
   );

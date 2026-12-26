@@ -1,6 +1,6 @@
 import { useTheme } from "./theme";
 import { PageScroll, usePageScroll } from "./scroll";
-import { useSegments } from "expo-router";
+import type { tabs } from "./floating-tabs";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -10,14 +10,19 @@ import { T, Tap, Display } from "./ui";
 import { useVision } from "./data";
 export function Page({
   title,
+  tab,
   children,
+  action,
+  subtitle,
 }: {
   title?: string;
+  tab?: (typeof tabs)[number][0];
   children: ReactNode;
+  action?: ReactNode;
+  subtitle?: string;
 }) {
   const { bg, s } = useTheme();
-  const segments: readonly string[] = useSegments();
-  const scroll = usePageScroll(segments[1] ?? "index");
+  const scroll = usePageScroll(tab);
   const insets = useSafeAreaInsets();
   return (
     <SafeAreaView
@@ -33,16 +38,18 @@ export function Page({
           width: "100%",
           maxWidth: 680,
           alignSelf: "center",
-          paddingHorizontal: 10,
-          paddingTop: 12,
-          paddingBottom: Platform.OS === "web" ? 24 : insets.bottom + 82,
-          gap: 12,
+          ...s.pad,
+          paddingBottom:
+            insets.bottom + (tab && Platform.OS !== "web" ? 82 : 16),
         }}
       >
         {title && (
           <View style={s.between}>
-            <Display size={44}>{title}</Display>
-            <Mark />
+            <View style={{ flex: 1 }}>
+              <Display size={32}>{title}</Display>
+              {subtitle && <T size={12}>{subtitle}</T>}
+            </View>
+            {action ?? <Mark />}
           </View>
         )}
         {children}
@@ -54,7 +61,7 @@ export function Mark() {
   return (
     <Image
       source={require("./assets/icon.png")}
-      style={{ width: 40, height: 40, borderRadius: 20 }}
+      style={{ width: 34, height: 34, borderRadius: 17 }}
     />
   );
 }
@@ -85,11 +92,13 @@ export function Leagues({
       ].map((k) => (
         <Tap
           key={k}
+          selected={k === code}
           onPress={() => select(k)}
           style={{
             backgroundColor: k === code ? mint : panel,
             borderRadius: 24,
-            paddingVertical: 11,
+            minHeight: 44,
+            justifyContent: "center",
             paddingHorizontal: 10,
           }}
         >

@@ -100,7 +100,7 @@ button {
 }
 
 #view {
-  padding-bottom: 96px;
+  padding-bottom: calc(80px + env(safe-area-inset-bottom));
 }
 
 .topbar {
@@ -670,8 +670,8 @@ input:focus {
 .segmented {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin: 10px 0 14px;
+  gap: 5px;
+  margin: 5px 0 8px;
 }
 
 .segmented button {
@@ -781,7 +781,7 @@ input:focus {
 }
 
 .empty {
-  padding: 42px 20px;
+  padding: 20px 14px;
   border: 1px dashed var(--line);
   border-radius: 18px;
   color: var(--muted);
@@ -1289,22 +1289,97 @@ input:focus {
   padding: 0 0 10px;
 }
 
-.score-edit {
+.lab {
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.panel.lab {
+  gap: 8px;
+}
+.lab h2 {
+  margin: 0;
+}
+.lab-clock,
+.lab-options,
+.lab-sides,
+.court-pair {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
   align-items: center;
   gap: 8px;
-  padding: 8px 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-
-.score-edit span {
-  overflow-wrap: anywhere;
+.lab-clock {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
-
-.score-edit strong {
-  min-width: 22px;
+.lab-sides {
+  align-items: stretch;
+}
+.score-edit {
+  display: grid;
+  grid-template-rows: 1fr auto auto auto;
   text-align: center;
-  font-variant-numeric: tabular-nums;
+  gap: 4px;
+  min-width: 0;
+}
+.score-edit > strong {
+  overflow-wrap: anywhere;
+  align-self: end;
+}
+.stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--bg);
+  border-radius: 99px;
+  gap: 8px;
+  font-size: 14px;
+}
+.stepper .icon-button {
+  padding: 0;
+  width: 40px;
+  height: 40px;
+  font-size: 20px;
+}
+.score-edit .stepper {
+  font-size: 20px;
+}
+.lab .segmented {
+  margin: 0;
+  gap: 3px;
+  flex-wrap: nowrap;
+}
+.panel.lab .segmented button {
+  min-width: 0;
+  padding-inline: 2px;
+  font-size: 13px;
+}
+.lab-results {
+  border-block: 1px solid var(--line);
+  min-height: 114px;
+  padding-block: 3px;
+}
+.lab-results .result-row {
+  padding-block: 4px;
+}
+@container (max-width: 500px) {
+  .lab-clock,
+  .lab-options {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
+  .lab-options > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 5px;
+    align-items: center;
+  }
+  .panel.lab .segmented button {
+    font-size: clamp(11px, 3.6cqw, 12px);
+    padding-inline: 0;
+  }
+  .score-edit > strong {
+    font-size: 14px;
+  }
 }
 
 .table-wrap {
@@ -1340,7 +1415,7 @@ tr:last-child td {
 
 .matchup-form {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  grid-template-columns: 1.3fr 1fr 1fr auto auto auto;
   gap: 10px;
   align-items: end;
 }
@@ -1348,7 +1423,6 @@ tr:last-child td {
 @media (max-width: 800px) {
   .grid-2,
   .grid-3,
-  .matchup-form,
   .absence-form {
     grid-template-columns: 1fr;
   }
@@ -1390,7 +1464,8 @@ body.material .segmented button {
   margin: auto;
 }
 .topbar {
-  height: 84px;
+  height: 68px;
+  padding-block: 10px;
   flex-direction: row;
   align-items: center;
 }
@@ -1443,8 +1518,8 @@ h2,
   }
 }
 .layout {
-  padding-top: 26px;
-  gap: 32px;
+  padding-top: 12px;
+  gap: 20px;
   grid-template-columns: minmax(360px, 34%) minmax(0, 1fr);
 }
 .layout:not(.fixtures),
@@ -1453,20 +1528,20 @@ h2,
   margin: auto;
 }
 .page-title {
-  padding: 28px clamp(16px, 4vw, 48px) 0;
+  padding: 14px clamp(16px, 4vw, 48px) 0;
 }
 .board-heading {
   display: flex;
   align-items: end;
   justify-content: space-between;
-  margin-bottom: 18px;
+  margin-bottom: 10px;
   font-size: 20px;
   letter-spacing: -0.06em;
   color: var(--muted);
 }
 .board-heading h1,
 .page-title {
-  font-size: clamp(48px, 5vw, 72px);
+  font-size: clamp(30px, 3vw, 40px);
   color: var(--text);
   margin-block: 0;
 }
@@ -1533,7 +1608,7 @@ h2,
 .list {
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
-  max-height: calc(100dvh - 400px);
+  max-height: calc(100dvh - 350px);
   min-height: 0;
   padding: 0 6px 6px 0;
   align-content: start;
@@ -1544,7 +1619,7 @@ h2,
 }
 .league-group header {
   font-size: 14px;
-  margin: 6px 0;
+  margin: 2px 0;
 }
 .ticket,
 .match-photo {
@@ -1572,9 +1647,9 @@ h2,
 .duel {
   background: linear-gradient(115deg, #eee, #cacac8);
   position: relative;
-  padding: 13px 22px 10px;
+  padding: 8px 26px;
   font-size: 18px;
-  min-height: 98px;
+  min-height: 76px;
 }
 .chosen .duel,
 .ticket:hover .duel {
@@ -1618,10 +1693,10 @@ h2,
 }
 .stub > span:nth-child(2) {
   border-inline: 1px dashed #ccc;
-  padding: 8px 0;
+  padding: 5px 0;
 }
 .stub strong {
-  font-size: 25px;
+  font-size: 21px;
   font-weight: 400;
 }
 .stub small,
@@ -1661,8 +1736,8 @@ h2,
   display: flex;
   flex-direction: column;
   text-align: center;
-  min-height: clamp(408px, 36vw, 506px);
-  padding: 22px;
+  gap: 12px;
+  padding: 14px;
   color: white;
   background:
     linear-gradient(
@@ -1675,8 +1750,8 @@ h2,
     radial-gradient(ellipse at 60% 48%, #425431, #101510 80%);
 }
 .match-photo .save {
-  top: 14px;
-  right: 14px;
+  top: 6px;
+  right: 6px;
   background: #ffffff25;
   color: white;
   width: 38px;
@@ -1691,19 +1766,19 @@ h2,
   margin-inline: 35px;
 }
 .scoreboard {
-  margin: 18px 0 auto;
+  margin: 0;
   grid-template-columns: 1fr 24% 1fr;
   font-size: clamp(20px, 2.1vw, 33px);
   text-shadow: 0 2px 6px #000;
 }
 .scoreboard .crest,
 .scoreboard .team-mark {
-  width: 60px;
-  height: 60px;
+  width: 46px;
+  height: 46px;
   filter: drop-shadow(0 2px 4px #0006);
 }
 .scoreboard strong {
-  font-size: clamp(38px, 4.4vw, 68px);
+  font-size: clamp(34px, 3.2vw, 48px);
   font-weight: 400;
 }
 .scoreboard small {
@@ -1719,14 +1794,22 @@ h2,
   display: flex;
   align-items: baseline;
   justify-content: center;
-  align-content: end;
+  position: relative;
+  overflow: hidden;
   flex-wrap: wrap;
   gap: 6px;
   background: #e4ff99;
   font-size: 14px;
   font-weight: 600;
-  border-radius: 19px;
-  padding: 10px;
+  border-radius: 12px;
+  padding: 6px 4px 9px;
+}
+.outcomes > div > span {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 5px;
+  background: #10151080;
 }
 .outcomes > div:nth-child(2) {
   background: white;
@@ -1762,7 +1845,7 @@ h2,
 .pitch {
   position: relative;
   display: grid;
-  gap: 22px;
+  gap: 12px;
   background:
     radial-gradient(
       circle at center,
@@ -1773,7 +1856,7 @@ h2,
     linear-gradient(transparent 49.8%, #333 50%, transparent 50.2%), #0e100e;
   border: 1px solid #444;
   border-radius: 20px;
-  padding: 24px 0;
+  padding: 16px 0;
 }
 .pitch:before,
 .pitch:after {
@@ -1818,7 +1901,7 @@ h2,
 }
 @media (min-width: 961px) {
   .bottom-nav {
-    top: 16px;
+    top: 8px;
     bottom: auto;
     left: 54%;
     height: 52px;
@@ -1835,7 +1918,7 @@ h2,
   }
   .fixtures > .stack {
     position: sticky;
-    top: 104px;
+    top: 80px;
   }
 }
 @media (max-width: 1100px) {
@@ -1875,12 +1958,12 @@ h2,
 @media (max-width: 600px) {
   .scoreboard {
     font-size: 18px;
-    margin-top: 26px;
+    margin-top: 0;
   }
   .scoreboard .crest,
   .scoreboard .team-mark {
-    width: 46px;
-    height: 46px;
+    width: 34px;
+    height: 34px;
   }
   .scoreboard strong {
     font-size: 32px;
@@ -1889,14 +1972,14 @@ h2,
     font-size: 11px;
   }
   .match-photo {
-    padding: 20px 10px 10px;
-    min-height: 380px;
+    padding: 12px 10px 10px;
+    gap: 9px;
     background-position: 43% center;
   }
   .outcomes > div {
     font-size: 11px;
     gap: 3px;
-    padding: 9px 3px;
+    padding: 6px 3px 9px;
     border-radius: 15px;
   }
   .outcomes strong {
@@ -2081,7 +2164,7 @@ label.check {
   gap: 10px;
 }
 .panel.builder {
-  gap: 12px;
+  gap: 8px;
 }
 .builder h2,
 .builder .button.wide,
@@ -2275,7 +2358,7 @@ body .about-grid .about-card {
   }
   .page-title {
     padding: 10px 12px 4px;
-    font-size: 40px;
+    font-size: 30px;
   }
   body.material .panel.pad,
   .panel.pad {
@@ -2315,11 +2398,9 @@ body .about-grid .about-card {
   .price-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .matchup-form,
   .absence-form {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .matchup-form > :first-child,
   .absence-form > :nth-child(3),
   .absence-form > .wide {
     grid-column: 1/-1;
@@ -2452,7 +2533,7 @@ body .about-grid .about-card {
   flex-wrap: nowrap;
 }
 .court-board {
-  margin: 16px auto;
+  margin: 10px auto;
   max-width: 1100px;
   padding-inline: clamp(6px, 1vw, 14px);
 }
@@ -2478,7 +2559,7 @@ body .about-grid .about-card {
 .court-grid .stub {
   white-space: normal;
   line-height: 1.15;
-  min-height: 62px;
+  min-height: 50px;
 }
 .court-grid .stub strong {
   font-size: 21px;
@@ -2781,7 +2862,8 @@ body .about-grid .about-card {
 }
 .court-page,
 .court-lab {
-  width: min(100%, 800px);
+  width: min(calc(100% - 20px), 800px);
+  margin-top: 10px;
   margin-inline: auto;
   min-width: 0;
 }
@@ -2794,28 +2876,30 @@ body .about-grid .about-card {
   gap: 12px;
   align-items: center;
   text-align: center;
-  padding: 18px 10px;
+  padding: 10px;
   background: var(--panel);
   border-radius: 24px;
 }
 .match-hero > div {
   display: grid;
   justify-items: center;
-  gap: 9px;
+  gap: 4px;
   font-size: clamp(14px, 2.4vw, 19px);
   font-weight: 800;
 }
 .match-hero .crest,
 .match-hero .court-mark {
-  height: 52px;
-  width: 52px;
+  height: 36px;
+  width: 36px;
   object-fit: contain;
 }
 .match-hero h2 {
   color: var(--mint);
 }
 .tennis-rank {
-  font: 600 0.75rem/1.2 system-ui, sans-serif;
+  font:
+    600 0.75rem/1.2 system-ui,
+    sans-serif;
 }
 .court-page .segmented,
 .game-report .segmented {
@@ -2998,4 +3082,135 @@ body .about-grid .about-card {
 }
 .line-editor .note {
   margin: 0;
+}
+
+/* Size the grids against the available panel width, including split view. */
+.market-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+}
+.market-grid > .market-intro,
+.market-grid > .note {
+  grid-column: 1/-1;
+}
+.market-grid .segmented button {
+  padding-inline: 3px;
+  font-size: 12px;
+}
+.league-name small {
+  display: block;
+  white-space: normal;
+  font-weight: 500;
+}
+.league-card {
+  height: auto;
+  white-space: normal;
+}
+.court-board.stack,
+.court-lab.stack,
+.court-page.stack,
+.court-detail.stack {
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.court-board .segmented,
+.court-lab .segmented,
+.court-detail .segmented,
+.sport-switch .segmented {
+  margin: 0;
+}
+.court-filters.panel {
+  gap: 8px;
+}
+.court-pair > *,
+.matchup-form > *,
+.builder > * {
+  min-width: 0;
+}
+.court-lab .segmented button,
+.court-board .segmented button,
+.sport-switch .segmented button {
+  padding-inline: 4px;
+  font-size: clamp(11px, 3.3vw, 14px);
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.2;
+}
+.mixed-note,
+.page-title + .sport-switch {
+  max-width: 1100px;
+  margin: auto;
+  padding: 8px clamp(16px, 4vw, 48px) 0;
+}
+.panel summary {
+  font-size: 14px;
+  font-weight: 650;
+  padding-block: 9px;
+  cursor: pointer;
+}
+.panel summary::marker {
+  color: var(--mint);
+}
+.layout.settings {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.settings .button.wide {
+  margin-block: 4px;
+}
+@media (min-width: 961px) {
+  #view {
+    padding-bottom: 20px;
+  }
+  .court-filters.panel {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+  }
+  .court-filters .between {
+    grid-row: 1;
+    grid-column: 2;
+  }
+}
+@media (max-width: 960px) {
+  .sport-switch.viewing-game {
+    display: none;
+  }
+  .sport-switch,
+  .page-title + .sport-switch,
+  .mixed-note {
+    padding-inline: 10px;
+  }
+  .matchup-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .matchup-form > :first-child,
+  .matchup-form > :last-child {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 700px) {
+  .layout.settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .benchmark-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .benchmark-tabs button {
+    height: auto;
+  }
+}
+@media (max-width: 365px) {
+  .court-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .panel.lab .result-row {
+    font-size: 12px;
+  }
+  .detail > [data-slot="tabs"] .segmented button {
+    font-size: 11px;
+    padding-inline: 1px;
+  }
 }

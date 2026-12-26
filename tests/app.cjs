@@ -169,6 +169,11 @@ const report = () => console.log(w.location.pathname);
   await tap("Simulate");
   await tap("Fast pace");
   assert.match(d.body.textContent, /Scenario · Fast pace/);
+  await tap("Markets");
+  assert.match(d.body.textContent, /Scenario · Fast pace/);
+  await tap("Reset simulation");
+  assert.doesNotMatch(d.body.textContent, /Scenario · Fast pace/);
+  await tap("Simulate");
   await tap("Baseline");
   await tap("Tactics");
   assert.match(d.body.textContent, /Shot profile/);
@@ -238,6 +243,11 @@ const report = () => console.log(w.location.pathname);
     .at(-1);
   await tap("Open " + final.home + " vs " + final.away);
   assert.match(d.body.textContent, /Match report/);
+  assert.doesNotMatch(d.body.textContent, /Specialist review/);
+  await tap("Review");
+  assert.match(d.body.textContent, /Past kickoff/);
+  await tap("Report");
+  assert.doesNotMatch(d.body.textContent, /Specialist review/);
   await tap("Go back");
   await tap("Warnings");
   assert.match(d.body.textContent, /Match centre/);
@@ -280,12 +290,39 @@ const report = () => console.log(w.location.pathname);
   await tap("Teams");
   assert.match(d.body.textContent, /Recent form/);
   await tap("Simulate");
+  const control = (label) =>
+    [...d.querySelectorAll("[aria-label]")].find(
+      (el) => el.getAttribute("aria-label") === label,
+    );
+  assert.equal(
+    control("Add goal " + first.home).getAttribute("aria-disabled"),
+    "true",
+  );
   await tap("HT");
   await tap("Next minute");
   assert.match(d.body.textContent, /Minute 46/);
   await tap("Heavy");
   await tap("Add goal " + first.home);
   assert.match(d.body.textContent, /Similar situations/);
+  await tap(first.away + " scoring rate · −25%");
+  assert.equal(
+    control(first.away + " scoring rate · −25%").getAttribute("aria-pressed"),
+    "true",
+  );
+  assert.equal(
+    control(first.home + " scoring rate · Base").getAttribute("aria-pressed"),
+    "true",
+  );
+  await tap("Reset scenario");
+  assert.match(d.body.textContent, /Minute 0/);
+  assert.equal(
+    control("Remove goal " + first.home).getAttribute("aria-disabled"),
+    "true",
+  );
+  assert.equal(
+    control(first.away + " scoring rate · Base").getAttribute("aria-pressed"),
+    "true",
+  );
   await tap("Markets");
   assert.match(d.body.textContent, /Most likely scores/);
   await tap("Add to slip Draw");
@@ -407,6 +444,9 @@ const report = () => console.log(w.location.pathname);
   assert.ok(!fixtures().includes(selected[0]));
   assert.deepEqual(fixtures().slice(1), selected.slice(1));
   assert.equal(fixtures().length, 4);
+  const finalSelection = fixtures();
+  await tap("Edit filters");
+  assert.deepEqual(fixtures(), finalSelection);
   await tap("Fewer matches");
   await input("1.50", "99");
   await input("2.00", "100");
@@ -422,6 +462,10 @@ const report = () => console.log(w.location.pathname);
   assert.match(d.body.textContent, /Serve & return plan/);
   await tap("Go back");
   await tap("Matchup · Football");
+  await input("Find a team", "no matching team exists");
+  assert.match(d.body.textContent, /No matching teams/);
+  await tap("Clear team search");
+  assert.doesNotMatch(d.body.textContent, /No matching teams/);
   await tap("Run forecast");
   assert.match(d.body.textContent, /Hypothetical/);
   await tap("Go back");

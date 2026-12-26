@@ -71,7 +71,7 @@ export function Courts({
           {b.total} {b.total === 1 ? "match" : "matches"}
         </Badge>
       </div>
-      <Panel>
+      <Panel className="court-filters">
         <Segmented labels={filters} value={b.filter} onChange={b.change} />
         {b.archive && sport === "Tennis" && (
           <>
@@ -117,14 +117,14 @@ export function Courts({
       ) : null}
       {!b.loading && !b.games.length && <Panel>{b.empty}</Panel>}
       <div className="court-grid">
-        {b.games.map((g, index) => {
+        {b.games.map((g) => {
           const names = g.sides.map((p) => p.name).join(" vs ");
           const [date, time] = when(g).split(" · ");
           const nba = g.tour === "NBA";
           const scheduled = g.state === "scheduled";
           return (
             <section key={g.id}>
-              <article className={"ticket " + (!index ? "chosen" : "")}>
+              <article className="ticket">
                 <Action
                   variant="ghost"
                   className="save"
@@ -228,7 +228,7 @@ export function CourtPage({
           <Action
             variant="ghost"
             size="icon"
-            aria-label="Save match"
+            aria-label={b.saved(g) ? "Unsave match" : "Save match"}
             aria-pressed={b.saved(g)}
             onClick={() => b.toggle(g)}
           >
@@ -236,18 +236,20 @@ export function CourtPage({
           </Action>
         )}
       </div>
-      <div className="match-hero">
-        {g.sides.map((p, i) => (
-          <Fragment key={p.id}>
-            {i === 1 && <h2>{g.state === "scheduled" ? "VS" : g.status}</h2>}
-            <div>
-              <Mark side={p} />
-              <strong>{p.name}</strong>
-              <TennisRank tour={g.tour} side={p} />
-            </div>
-          </Fragment>
-        ))}
-      </div>
+      {g.state !== "final" && (
+        <div className="match-hero">
+          {g.sides.map((p, i) => (
+            <Fragment key={p.id}>
+              {i === 1 && <h2>{g.state === "scheduled" ? "VS" : g.status}</h2>}
+              <div>
+                <Mark side={p} />
+                <strong>{p.name}</strong>
+                <TennisRank tour={g.tour} side={p} />
+              </div>
+            </Fragment>
+          ))}
+        </div>
+      )}
       <div className="court-detail stack">
         <div className="between">
           <strong>{g.title}</strong>
@@ -261,6 +263,12 @@ export function CourtPage({
             value={d.section}
             onChange={d.changeSection}
           />
+        )}
+        {a && d.scenario > 0 && (
+          <div className="between">
+            <Badge>Scenario · {d.options[d.scenario]}</Badge>
+            <Button onClick={() => d.simulate(0)}>Reset scenario</Button>
+          </div>
         )}
         {a &&
           nba &&
@@ -308,9 +316,6 @@ export function CourtPage({
                   </Button>
                 ))}
               </div>
-            )}
-            {a && d.scenario > 0 && (
-              <Badge>Scenario · {d.options[d.scenario]}</Badge>
             )}
             {d.percent && (
               <div className="court-split">

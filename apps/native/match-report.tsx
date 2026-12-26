@@ -21,14 +21,14 @@ export function MatchReport({ game }: { game: Game | EventGame }) {
   } = useMatchReport(game);
   const row = {
     ...s.between,
-    paddingVertical: 8,
+    paddingVertical: 5,
     borderBottomWidth: 1,
     borderBottomColor: line,
   };
   return (
     <View style={"tour" in game ? { gap: 9 } : s.box}>
       <View style={s.between}>
-        <T color={mint} style={s.eyebrow}>
+        <T color={mint} style={{ ...s.eyebrow, flex: 1 }}>
           {r.headline}
         </T>
         <Note>Match report</Note>
@@ -44,7 +44,10 @@ export function MatchReport({ game }: { game: Game | EventGame }) {
           {r.names[1]}
         </T>
       </View>
-      {!!r.flow.length && (
+      {sections.length > 1 && (
+        <Segments labels={sections} value={section} select={change} />
+      )}
+      {section === 0 && !!r.flow.length && (
         <>
           <View style={{ flexDirection: "row", gap: 3 }}>
             {r.flow.map((x) => (
@@ -91,9 +94,6 @@ export function MatchReport({ game }: { game: Game | EventGame }) {
             Showing available data · Retry
           </T>
         </Tap>
-      )}
-      {sections.length > 1 && (
-        <Segments labels={sections} value={section} select={change} />
       )}
       {sections[section] === "Stats" && (
         <View>

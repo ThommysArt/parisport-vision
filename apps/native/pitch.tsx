@@ -31,10 +31,10 @@ export function Pitch({
         style={{
           backgroundColor: "#10120F",
           borderRadius: 22,
-          paddingVertical: 20,
+          paddingVertical: 12,
           borderWidth: 1,
           borderColor: "#393C34",
-          gap: 21,
+          gap: 12,
         }}
       >
         <Svg

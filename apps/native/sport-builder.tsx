@@ -4,7 +4,7 @@ import { Segments } from "./intelligence";
 import { useCourtSlip } from "@vision/model/useCourtSlip";
 import { slipReview } from "@vision/model/courtSlip";
 import { emptyLibrary, when, type CourtSport } from "@vision/model/courts";
-import { Tap, Note, T } from "./ui";
+import { Tap, Note, T, Stepper } from "./ui";
 import { useTheme } from "./theme";
 export function SportBuilder({
   sport,
@@ -39,30 +39,32 @@ export function SportBuilder({
         value={b.days}
         select={b.range}
       />
-      <View style={s.between}>
-        <Tap
-          style={s.circle}
-          onPress={() => b.change(Math.max(1, b.count - 1))}
+      <View style={{ ...s.between, flexWrap: "wrap" }}>
+        <Stepper
+          value={b.count}
+          min={1}
+          decrease="Fewer picks"
+          increase="More picks"
+          onChange={b.change}
         >
-          <T>−</T>
-        </Tap>
-        <T>{b.count} picks</T>
-        <Tap style={s.circle} onPress={() => b.change(b.count + 1)}>
-          <T>+</T>
+          <T>{b.count} picks</T>
+        </Stepper>
+        <Tap
+          style={{
+            ...s.center,
+            flexGrow: 1,
+            paddingHorizontal: 12,
+            justifyContent: "center",
+            backgroundColor: mint,
+            minHeight: 44,
+            borderRadius: 16,
+          }}
+          disabled={b.pending}
+          onPress={b.build}
+        >
+          <T color={bg}>{b.pending ? "Checking games…" : "Find picks"}</T>
         </Tap>
       </View>
-      <Tap
-        style={{
-          ...s.center,
-          backgroundColor: mint,
-          minHeight: 44,
-          borderRadius: 16,
-        }}
-        disabled={b.pending}
-        onPress={b.build}
-      >
-        <T color={bg}>{b.pending ? "Checking games…" : "Find picks"}</T>
-      </Tap>
       <Note>
         Unpriced winners from historical simulations. Verify availability before
         using these projections.

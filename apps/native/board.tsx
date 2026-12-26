@@ -17,7 +17,7 @@ import {
   players,
 } from "./data";
 import { Page, Mark } from "./shell";
-import { T, Tap, Kit, Note, Display } from "./ui";
+import { T, Tap, Kit, Note, Display, FixtureTicket } from "./ui";
 const flags: Record<string, string[]> = {
   CLUB: ["🌍", "Club tournaments"],
   INT: ["🌐", "National sides"],
@@ -46,144 +46,62 @@ function Game({
   now: number;
   result: Forecast;
 }) {
-  const { s, bg, lime, ink } = useTheme();
   const { prefs } = useVision();
   const router = useRouter();
   const fav = prefs.favorites.includes(f.id);
   const p = result.m.result;
   const start = Date.parse(f.at) <= now;
   const alert = result.warnings.find((w) => w.level !== "Info");
-  const color = featured ? ink : "#101010";
   return (
-    <View
-      style={{
-        backgroundColor: "#F7F7F3",
-        borderRadius: 25,
-        overflow: "hidden",
-      }}
+    <FixtureTicket
+      sides={[f.home, f.away].map((name) => ({
+        name,
+        badge: <Kit name={name} size={30} />,
+      }))}
+      featured={featured}
+      open={() => router.push({ pathname: "/match", params: { id: f.id } })}
+      saved={fav}
+      toggle={() =>
+        preferences({
+          favorites: fav
+            ? prefs.favorites.filter((id) => id !== f.id)
+            : [...prefs.favorites, f.id],
+        })
+      }
     >
-      <Tap
-        label={"Open " + f.home + " vs " + f.away}
-        onPress={() =>
-          router.push({ pathname: "/match", params: { id: f.id } })
-        }
-      >
-        <View
-          style={{
-            ...s.between,
-            backgroundColor: featured ? lime : "#DEDEDA",
-            paddingVertical: 11,
-            paddingHorizontal: 12,
-          }}
-        >
-          {[f.home, f.away]
-            .map((t) => (
-              <View key={t} style={{ ...s.center, flex: 1 }}>
-                <Kit name={t} size={42} />
-                <Display
-                  lines={2}
-                  size={17}
-                  color={color}
-                  style={{ textAlign: "center" }}
-                >
-                  {t}
-                </Display>
-              </View>
-            ))
-            .reduce((a, b) => (
-              <>
-                {a}
-                <View
-                  style={{
-                    ...s.circle,
-                    width: 37,
-                    height: 37,
-                    backgroundColor: "#0b0b0b",
-                  }}
-                >
-                  <Display size={14} color="#fff">
-                    vs
-                  </Display>
-                </View>
-                {b}
-              </>
-            ))}
-        </View>
-        <View
-          style={{
-            ...s.row,
-            justifyContent: "space-between",
-            paddingHorizontal: 15,
-            paddingVertical: 9,
-          }}
-        >
-          {["left", "right"].map((edge) => (
-            <View
-              key={edge}
-              style={{
-                position: "absolute",
-                top: -7,
-                [edge]: -7,
-                width: 14,
-                height: 14,
-                borderRadius: 7,
-                backgroundColor: bg,
-              }}
-            />
-          ))}
-
-          <View style={{ flex: 1, gap: 3 }}>
-            <Display size={15} color="#121212">
-              {start ? (f.score ? "Full time" : "Started") : result.decision}
-            </Display>
-            <T size={10} color="#555" lines={1}>
-              {start
-                ? f.score
-                  ? time(f.at)
-                  : "Kickoff passed"
-                : (alert?.title ?? "Forecast")}
-            </T>
-          </View>
-          <View style={{ alignItems: "center" }}>
-            <Display size={26} color="#121212">
-              {f.score ? f.score.join(":") : time(f.at)}
-            </Display>
-            <T size={10} color="#555">
-              {day(f.at)}
-            </T>
-          </View>
-          <View style={{ flex: 1, alignItems: "flex-end", gap: 3 }}>
-            <Display size={15} color="#121212">
-              {f.score
-                ? "Match report"
-                : pct(Math.max(...p)) +
-                  " " +
-                  ["Home", "Draw", "Away"][p.indexOf(Math.max(...p))]}
-            </Display>
-            <T size={10} color="#555">
-              {f.score ? "View stats" : "Top outcome"}
-            </T>
-          </View>
-        </View>
-      </Tap>
-      <Tap
-        label={(fav ? "Unsave " : "Save ") + f.home + " vs " + f.away}
-        onPress={() =>
-          preferences({
-            favorites: fav
-              ? prefs.favorites.filter((id) => id !== f.id)
-              : [...prefs.favorites, f.id],
-          })
-        }
-        style={{ position: "absolute", right: 0, top: 0, padding: 12 }}
-      >
-        <Ionicons
-          name={fav ? "star" : "star-outline"}
-          color={color}
-          size={18}
-        />
-      </Tap>
-    </View>
+      <View style={{ flex: 1, gap: 3 }}>
+        <Display size={15} color="#121212">
+          {start ? (f.score ? "Full time" : "Started") : result.decision}
+        </Display>
+        <T size={10} color="#555" lines={1}>
+          {start
+            ? f.score
+              ? time(f.at)
+              : "Kickoff passed"
+            : (alert?.title ?? "Forecast")}
+        </T>
+      </View>
+      <View style={{ alignItems: "center" }}>
+        <Display size={22} color="#121212">
+          {f.score ? f.score.join(":") : time(f.at)}
+        </Display>
+        <T size={10} color="#555">
+          {day(f.at)}
+        </T>
+      </View>
+      <View style={{ flex: 1, alignItems: "flex-end", gap: 3 }}>
+        <Display size={15} color="#121212">
+          {f.score
+            ? "Match report"
+            : pct(Math.max(...p)) +
+              " " +
+              ["Home", "Draw", "Away"][p.indexOf(Math.max(...p))]}
+        </Display>
+        <T size={10} color="#555">
+          {f.score ? "View stats" : "Top outcome"}
+        </T>
+      </View>
+    </FixtureTicket>
   );
 }
 export function Board() {
@@ -300,13 +218,22 @@ export function Board() {
         select={select}
       />
     );
+  const heading = q
+    ? "Search results"
+    : saved
+      ? "Following"
+      : directory
+        ? "Next 21 days"
+        : "Match centre";
   return (
-    <Page>
+    <Page tab="index">
       <View style={s.between}>
-        <View style={s.row}>
-          <Mark />
-          <T w={8} size={15}>
-            Parisport Vision
+        <Mark />
+        <View style={{ flex: 1 }}>
+          <Display size={24}>Parisport Vision</Display>
+          <T color={muted} size={12}>
+            {heading} · {games.length}{" "}
+            {games.length === 1 ? "fixture" : "fixtures"}
           </T>
         </View>
         <Tap
@@ -322,28 +249,6 @@ export function Board() {
         </Tap>
       </View>
       <SportSwitch index={sport} select={select} />
-      <View style={{ ...s.between, alignItems: "flex-end" }}>
-        <View>
-          <T size={16} color={muted} w={4}>
-            Match centre
-          </T>
-          <Display size={52}>
-            {
-              [
-                "Matches",
-                "Leagues",
-                "Warnings",
-                "Shortlist",
-                "Saved",
-                "Results",
-              ][mode]
-            }
-          </Display>
-        </View>
-        <T size={13} color={muted} style={{ paddingBottom: 5 }}>
-          {games.length} fixtures
-        </T>
-      </View>
       <View style={s.row}>
         <View
           style={{
@@ -358,6 +263,7 @@ export function Board() {
           <TextInput
             value={query}
             onChangeText={search}
+            accessibilityLabel="Search teams or leagues"
             placeholder="Search teams or leagues"
             placeholderTextColor={muted}
             style={{
@@ -370,7 +276,11 @@ export function Board() {
             }}
           />
           {!!query && (
-            <Tap label="Clear search" onPress={() => search("")}>
+            <Tap
+              label="Clear search"
+              style={s.circle}
+              onPress={() => search("")}
+            >
               <Ionicons name="close-circle" size={20} color={muted} />
             </Tap>
           )}
@@ -395,6 +305,7 @@ export function Board() {
             <Tap
               key={label}
               label={label}
+              selected={mode === i}
               onPress={() => {
                 if ((i === 5) !== results) setDate("");
                 setMode(i);
@@ -403,7 +314,8 @@ export function Board() {
               style={{
                 flexGrow: 1,
                 paddingHorizontal: 9,
-                paddingVertical: 12,
+                minHeight: 44,
+                justifyContent: "center",
                 alignItems: "center",
                 borderRadius: 24,
                 backgroundColor: mode === i ? mint : panel,
@@ -416,14 +328,7 @@ export function Board() {
           ))}
         </ScrollView>
       )}
-      {across ? (
-        <View style={s.between}>
-          <T size={16} w={8}>
-            {q ? "Search results" : saved ? "Following" : "Next 21 days"}
-          </T>
-          <T color={muted}>{games.length} matches</T>
-        </View>
-      ) : (
+      {!across && (
         <View style={s.row}>
           {!results && (
             <Tap
@@ -431,7 +336,7 @@ export function Board() {
                 ...s.row,
                 backgroundColor: panel,
                 paddingHorizontal: 13,
-                height: 43,
+                minHeight: 44,
                 borderRadius: 24,
               }}
               onPress={() => (filter ? setFilter("") : setMode(1))}
@@ -450,11 +355,12 @@ export function Board() {
               flex: 1,
               backgroundColor: panel,
               borderRadius: 24,
-              height: 43,
+              minHeight: 44,
             }}
           >
             <Tap
               label="Previous day"
+              disabled={!pos}
               onPress={() => choose(pos - 1)}
               style={{ padding: 11 }}
             >
@@ -464,7 +370,15 @@ export function Board() {
                 color={pos ? mint : line}
               />
             </Tap>
-            <Tap onPress={() => show(true)}>
+            <Tap
+              style={{
+                flex: 1,
+                minHeight: 44,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+              onPress={() => show(true)}
+            >
               <Reveal key={selected} kind="slide">
                 <T size={14} color={mint} w={8}>
                   {selected === today ? "Today" : day(selected + "T12:00:00")}
@@ -473,6 +387,7 @@ export function Board() {
             </Tap>
             <Tap
               label="Next day"
+              disabled={pos === days.length - 1}
               onPress={() => choose(pos + 1)}
               style={{ padding: 11 }}
             >
@@ -505,7 +420,7 @@ export function Board() {
             delay={Math.min(index, 4) * 24}
             key={[code, selected, mode, !!q, filter].join("-")}
             style={{
-              gap: 10,
+              gap: 6,
               ...(directory
                 ? {
                     backgroundColor: panel,
@@ -525,7 +440,11 @@ export function Board() {
                   if (across) setDate(localDay(new Date(rows[0].at)));
                 }
               }}
-              style={{ ...s.row, paddingVertical: directory ? 13 : 3 }}
+              style={{
+                ...s.row,
+                paddingVertical: directory ? 9 : 3,
+                minHeight: 44,
+              }}
             >
               <T size={25}>{flags[code][0]}</T>
               <View style={{ flex: 1 }}>
@@ -634,6 +553,8 @@ export function Board() {
                 {days.slice(start, start + 7).map((d, i) => (
                   <Tap
                     key={d}
+                    selected={selected === d}
+                    label={"Choose " + d}
                     onPress={() => choose(start + i)}
                     style={{
                       ...s.center,

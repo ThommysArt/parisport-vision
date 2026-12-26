@@ -14,20 +14,20 @@ export function CourtLab({ basketball }: { basketball: boolean }) {
       {!basketball && (
         <Segments labels={["ATP", "WTA"]} value={l.women} select={l.tour} />
       )}
-      {l.sides.map((side, i) => (
-        <PlayerChoice
-          key={i}
-          team={l.labels[i]}
-          items={l.options
-            .filter((p) => p.id !== l.sides[1 - i].id)
-            .map((p) => ({ value: p.id, label: p.name }))}
-          value={side.id}
-          select={(id) => l.choose(i, id)}
-        />
-      ))}
-      <Tap onPress={l.swap} style={s.center}>
-        <T color={mint}>Swap sides</T>
-      </Tap>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {l.sides.map((side, i) => (
+          <PlayerChoice
+            paired
+            key={i}
+            team={l.labels[i]}
+            items={l.options
+              .filter((p) => p.id !== l.sides[1 - i].id)
+              .map((p) => ({ value: p.id, label: p.name }))}
+            value={side.id}
+            select={(id) => l.choose(i, id)}
+          />
+        ))}
+      </View>
       {!basketball && !l.women && (
         <Segments
           labels={["Best of 3", "Best of 5"]}
@@ -35,27 +35,44 @@ export function CourtLab({ basketball }: { basketball: boolean }) {
           select={l.format}
         />
       )}
+      <View style={s.row}>
+        <Tap
+          onPress={l.swap}
+          style={{
+            ...s.center,
+            flex: 1,
+            minHeight: 46,
+            justifyContent: "center",
+            backgroundColor: bg,
+            borderRadius: 16,
+          }}
+        >
+          <T color={mint}>Swap sides</T>
+        </Tap>
+        <Tap
+          style={{
+            ...s.center,
+            flex: 1,
+            justifyContent: "center",
+            backgroundColor: mint,
+            borderRadius: 18,
+            minHeight: 46,
+          }}
+          onPress={() =>
+            router.push({
+              pathname: "/court",
+              params: { game: JSON.stringify(l.run()) },
+            })
+          }
+        >
+          <T color={bg} w={8}>
+            Run model
+          </T>
+        </Tap>
+      </View>
       <Note>
         Hypothetical games use current form and cannot be added to a slip.
       </Note>
-      <Tap
-        style={{
-          ...s.center,
-          backgroundColor: mint,
-          borderRadius: 18,
-          minHeight: 46,
-        }}
-        onPress={() =>
-          router.push({
-            pathname: "/court",
-            params: { game: JSON.stringify(l.run()) },
-          })
-        }
-      >
-        <T color={bg} w={8}>
-          Run model
-        </T>
-      </Tap>
     </View>
   );
 }

@@ -3,14 +3,14 @@ import { footballRows } from "@vision/model/playerTable";
 import { Pitch } from "./pitch";
 import { useTheme } from "./theme";
 import { useState, useMemo, useEffect } from "react";
-import { View, Linking } from "react-native";
+import { View, Linking, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { type adjusted } from "@vision/model/context";
 import { analogues, simulate } from "@vision/model/specialists";
 import { DAY } from "@vision/model/fit";
 import { type Fixture } from "@vision/model";
 import { Reveal } from "./motion";
-import { T, Note, Tap, Kit } from "./ui";
+import { T, Note, Tap, Kit, Stepper } from "./ui";
 import { pct, day } from "./data";
 type Report = ReturnType<typeof adjusted>;
 
@@ -20,7 +20,7 @@ export function Segments({
   value,
   select,
 }: {
-  labels: string[];
+  labels: readonly string[];
   prefix?: string;
   value: number;
   select: (i: number) => void;
@@ -30,10 +30,10 @@ export function Segments({
     <View
       style={{
         ...s.row,
-        gap: 3,
+        gap: 2,
         backgroundColor: line,
         borderRadius: 30,
-        padding: 4,
+        padding: 2,
       }}
     >
       {labels.map((t, i) => (
@@ -43,7 +43,9 @@ export function Segments({
           selected={i === value}
           style={{
             flex: 1,
-            paddingVertical: 11,
+            minHeight: 44,
+            paddingVertical: 4,
+            justifyContent: "center",
             borderRadius: 24,
             alignItems: "center",
             backgroundColor: i === value ? mint : line,
@@ -53,6 +55,7 @@ export function Segments({
           <T
             size={labels.length > 4 ? 11 : 12}
             w={8}
+            style={{ textAlign: "center" }}
             color={i === value ? bg : white}
           >
             {t}
@@ -62,6 +65,40 @@ export function Segments({
     </View>
   );
 }
+function ScenarioSetting({
+  label,
+  labels,
+  value,
+  select,
+}: {
+  label: string;
+  labels: string[];
+  value: number;
+  select: (i: number) => void;
+}) {
+  const { muted } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        flexWrap: "wrap",
+        gap: 4,
+      }}
+    >
+      <T size={12} color={muted} style={{ width: 66 * fontScale }}>
+        {label}
+      </T>
+      <View
+        style={{ flexGrow: 1, flexBasis: 198 * fontScale, maxWidth: "100%" }}
+      >
+        <Segments labels={labels} value={value} select={select} />
+      </View>
+    </View>
+  );
+}
+
 function ResultRow({ label, p }: { label: string; p: number[] }) {
   const { mint, muted, s } = useTheme();
   return (
@@ -117,7 +154,7 @@ export function Review({ report: r }: { report: Report }) {
               gap: 4,
               borderTopWidth: 1,
               borderColor: line,
-              paddingTop: 12,
+              paddingTop: 8,
             }}
           >
             <View style={s.row}>
@@ -147,11 +184,58 @@ export function Review({ report: r }: { report: Report }) {
           </View>
         ))}
         {r.warnings.length > 3 && (
-          <Tap onPress={() => show(!all)}>
+          <Tap
+            expanded={all}
+            style={{ minHeight: 44, justifyContent: "center" }}
+            onPress={() => show(!all)}
+          >
             <T color={mint}>
               {all ? "Show less" : "All " + r.warnings.length + " signals"}
             </T>
           </Tap>
+        )}
+      </View>
+      <View style={s.box}>
+        <View style={s.row}>
+          <T w={8} size={17} style={{ flex: 1 }}>
+            Forecasts
+          </T>
+          {["Home", "Draw", "Away"].map((k) => (
+            <T
+              key={k}
+              color={muted}
+              size={11}
+              style={{ width: 44, textAlign: "right" }}
+            >
+              {k}
+            </T>
+          ))}
+        </View>
+        <ResultRow label="Team ratings" p={r.base.result} />
+        {r.challenger && (
+          <ResultRow label="Form & strength" p={r.challenger.result} />
+        )}
+        {r.trees && <ResultRow label="Boosted trees" p={r.trees.result} />}
+        <View style={{ height: 1, backgroundColor: line }} />
+        <ResultRow label="With context" p={r.m.result} />
+        {r.trees && (
+          <Note>
+            {r.useTrees
+              ? "International clubs use boosted trees with context. The other models provide independent checks."
+              : "Boosted trees compare patterns across competitions. This model is being evaluated separately here."}
+          </Note>
+        )}
+        {r.ratingsOnly && (
+          <Note>
+            National teams use ratings with context. Form is an independent
+            check.
+          </Note>
+        )}
+        {r.risk !== undefined && (
+          <Note>
+            Estimated risk that the form model’s favored side fails to win ·{" "}
+            {pct(r.risk)}. Experimental, learned from earlier matches.
+          </Note>
         )}
       </View>
       {!!r.reports.length && (
@@ -201,49 +285,6 @@ export function Review({ report: r }: { report: Report }) {
           </Note>
         </View>
       )}
-      <View style={s.box}>
-        <View style={s.row}>
-          <T w={8} size={17} style={{ flex: 1 }}>
-            Forecasts
-          </T>
-          {["Home", "Draw", "Away"].map((k) => (
-            <T
-              key={k}
-              color={muted}
-              size={11}
-              style={{ width: 44, textAlign: "right" }}
-            >
-              {k}
-            </T>
-          ))}
-        </View>
-        <ResultRow label="Team ratings" p={r.base.result} />
-        {r.challenger && (
-          <ResultRow label="Form & strength" p={r.challenger.result} />
-        )}
-        {r.trees && <ResultRow label="Boosted trees" p={r.trees.result} />}
-        <View style={{ height: 1, backgroundColor: line }} />
-        <ResultRow label="With context" p={r.m.result} />
-        {r.trees && (
-          <Note>
-            {r.useTrees
-              ? "International clubs use boosted trees with context. The other models provide independent checks."
-              : "Boosted trees compare patterns across competitions. This model is being evaluated separately here."}
-          </Note>
-        )}
-        {r.ratingsOnly && (
-          <Note>
-            National teams use ratings with context. Form is an independent
-            check.
-          </Note>
-        )}
-        {r.risk !== undefined && (
-          <Note>
-            Estimated risk that the form model’s favored side fails to win ·{" "}
-            {pct(r.risk)}. Experimental, learned from earlier matches.
-          </Note>
-        )}
-      </View>
     </>
   );
 }
@@ -404,7 +445,7 @@ export function Teams({
             Player stats
           </T>
           <Note>Recent appearances · tap a column to sort</Note>
-          <PlayerTable players={footballRows(profile.roster)} />
+          <PlayerTable key={i} players={footballRows(profile.roster)} />
         </View>
       )}
       <View style={s.box}>
@@ -421,7 +462,8 @@ export function Teams({
         {xi.map((p) => (
           <View key={p.name} style={{ gap: 8 }}>
             <Tap
-              style={s.row}
+              style={{ ...s.row, minHeight: 44 }}
+              expanded={open === p.name}
               onPress={() => expand(open === p.name ? "" : p.name)}
             >
               <T size={11} color={mint} style={{ width: 38 }}>
@@ -470,7 +512,8 @@ export function Teams({
   );
 }
 export function Lab({ report: r, match }: { report: Report; match: Fixture }) {
-  const { mint, muted, s } = useTheme();
+  const { mint, muted, s, line } = useTheme();
+  const { fontScale } = useWindowDimensions();
   const [minute, setMinute] = useState(0),
     [score, setScore] = useState([0, 0]),
     [depth, choose] = useState(0),
@@ -522,144 +565,150 @@ export function Lab({ report: r, match }: { report: Report; match: Fixture }) {
       ),
     [r.expert, match.at],
   );
+  function changeMinute(value: number) {
+    setMinute(value);
+    if (!value) setScore([0, 0]);
+  }
+  const presets = [0, 30, 45, 60, 75];
   return (
     <>
       <View style={s.box}>
-        <T w={8} size={19}>
-          What if?
-        </T>
-        <Note>
-          Set the score and minute. Each simulated path adapts to the score,
-          clock, dismissals, substitutions and fatigue. This scenario stays
-          separate from the published forecast.
-        </Note>
-        <Segments
-          labels={["Kickoff", "30′", "HT", "60′", "75′"]}
-          value={[0, 30, 45, 60, 75].indexOf(minute)}
-          select={(i) => {
-            setMinute([0, 30, 45, 60, 75][i]);
-            if (!i) setScore([0, 0]);
-          }}
-        />
-        <View style={s.between}>
-          {[-1, 1].map((delta) => (
-            <Tap
-              key={delta}
-              style={s.circle}
-              label={delta < 0 ? "Previous minute" : "Next minute"}
-              disabled={minute + delta < 0 || minute + delta > 90}
-              onPress={() => {
-                setMinute(minute + delta);
-                if (minute + delta === 0) setScore([0, 0]);
+        <View style={{ ...s.between, flexWrap: "wrap" }}>
+          <T w={8} size={19}>
+            What if?
+          </T>
+          <Stepper
+            value={minute}
+            min={0}
+            max={90}
+            decrease="Previous minute"
+            increase="Next minute"
+            onChange={changeMinute}
+          >
+            <T
+              w={8}
+              style={{
+                textAlign: "center",
+                minWidth: 83,
+                fontVariant: ["tabular-nums"],
               }}
             >
-              <T>{delta < 0 ? "−" : "+"}</T>
-            </Tap>
-          ))}
-          <T>Minute {minute}′</T>
+              Minute {minute}′
+            </T>
+          </Stepper>
         </View>
-        {[match.home, match.away].map((t, i) => (
-          <View key={t} style={s.row}>
-            <T style={{ flex: 1 }}>{t}</T>
-            {[-1, 0, 1].map((delta) =>
-              delta === 0 ? (
-                <T key={0} w={8} size={20}>
-                  {score[i]}
-                </T>
-              ) : (
-                <Tap
-                  key={delta}
-                  label={(delta > 0 ? "Add goal " : "Remove goal ") + t}
-                  disabled={
-                    !minute || score[i] + delta < 0 || score[i] + delta > 10
-                  }
-                  style={s.circle}
-                  onPress={() =>
-                    setScore(score.map((v, k) => v + Number(i === k) * delta))
-                  }
-                >
-                  <Ionicons
-                    name={delta > 0 ? "add" : "remove"}
-                    size={19}
-                    color={mint}
-                  />
-                </Tap>
-              ),
-            )}
-          </View>
-        ))}
-        <T size={12} color={muted}>
-          Starting red-card scenario
-        </T>
         <Segments
+          labels={["Kickoff", "30′", "HT", "60′", "75′"]}
+          value={presets.indexOf(minute)}
+          select={(i) => changeMinute(presets[i])}
+        />
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {[match.home, match.away].map((team, i) => (
+            <View
+              key={team}
+              style={{
+                flexGrow: 1,
+                flexBasis: 130 * fontScale,
+                maxWidth: "100%",
+                gap: 6,
+                justifyContent: "flex-end",
+              }}
+            >
+              <T w={8} size={13} style={{ textAlign: "center" }}>
+                {team}
+              </T>
+              <Stepper
+                value={score[i]}
+                min={0}
+                max={minute ? 10 : 0}
+                decrease={"Remove goal " + team}
+                increase={"Add goal " + team}
+                onChange={(v) =>
+                  setScore(score.map((n, k) => (k === i ? v : n)))
+                }
+              />
+              <T color={muted} size={12} style={{ textAlign: "center" }}>
+                {i ? "Away" : "Home"} scoring rate
+              </T>
+              <Segments
+                prefix={team + " scoring rate"}
+                labels={["−25%", "Base", "+25%"]}
+                value={pace[i]}
+                select={(v) => setPace(pace.map((n, j) => (i === j ? v : n)))}
+              />
+            </View>
+          ))}
+        </View>
+        {!minute && (
+          <Note>Choose a minute after kickoff to edit the score.</Note>
+        )}
+        <View style={{ height: 1, backgroundColor: line }} />
+        <View style={{ ...s.between, flexWrap: "wrap" }}>
+          <T size={17} w={8}>
+            Scenario results
+          </T>
+          <Tap
+            style={{ minHeight: 44, justifyContent: "center" }}
+            onPress={() => {
+              changeMinute(0);
+              setPace([1, 1]);
+              setPulse(1);
+              setLoad(1);
+              setRed(0);
+              choose(0);
+            }}
+          >
+            <T color={mint} size={13}>
+              Reset scenario
+            </T>
+          </Tap>
+        </View>
+        <View style={{ gap: 8, minHeight: 110 }}>
+          {result ? (
+            <>
+              <ResultRow label="Home / draw / away" p={result.results} />
+              <ResultRow label="Next · 1 / none / 2" p={result.first} />
+              <Note>
+                Over 2.5 · {pct(result.over)} · Both score · {pct(result.both)}
+              </Note>
+              <Note>
+                Win after trailing from this point · home{" "}
+                {pct(result.comeBack[0])}, away {pct(result.comeBack[1])}
+              </Note>
+            </>
+          ) : (
+            <Note>Simulating…</Note>
+          )}
+        </View>
+        <ScenarioSetting
+          label="Red card"
           labels={["None", "Home red", "Away red"]}
           value={red}
           select={setRed}
         />
-        <T size={12} color={muted}>
-          Immediate pressure
-        </T>
-        <Segments
+        <ScenarioSetting
+          label="Pressure"
           labels={["Home", "Balanced", "Away"]}
           value={pulse}
           select={setPulse}
         />
-        {[match.home, match.away].map((t, i) => (
-          <View key={t} style={{ gap: 6 }}>
-            <T size={12} color={muted}>
-              {t} · scoring rate
-            </T>
-            <Segments
-              labels={["−25%", "Model", "+25%"]}
-              value={pace[i]}
-              select={(v) => setPace(pace.map((n, j) => (i === j ? v : n)))}
-            />
-          </View>
-        ))}
-        <T size={12} color={muted}>
-          Late fatigue · both teams
-        </T>
-        <Segments
+        <ScenarioSetting
+          label="Fatigue"
           labels={["Fresh", "Forecast", "Heavy"]}
           value={load}
           select={setLoad}
         />
-        <Tap
-          onPress={() => {
-            setScore([0, 0]);
-            setMinute(0);
-            setPace([1, 1]);
-            setPulse(1);
-            setLoad(1);
-            setRed(0);
-            choose(0);
-          }}
-        >
-          <T color={mint}>Reset scenario</T>
-        </Tap>
-        <T size={12} color={muted}>
-          Simulation runs
-        </T>
-        <Segments
+        <ScenarioSetting
+          label="Runs"
+          labels={["2k", "10k", "50k", "100k"]}
           value={depth}
           select={choose}
-          labels={["2k", "10k", "50k", "100k"]}
         />
-        {result ? (
-          <>
-            <ResultRow label="1  /  X  /  2" p={result.results} />
-            <ResultRow label="Next · 1 / none / 2" p={result.first} />
-            <Note>
-              Over 2.5 · {pct(result.over)} Both score · {pct(result.both)}
-            </Note>
-            <Note>
-              Win after trailing from this point · home{" "}
-              {pct(result.comeBack[0])}, away {pct(result.comeBack[1])}
-            </Note>
-          </>
-        ) : (
-          <Note>Simulating…</Note>
-        )}
+        <Note>
+          Late fatigue applies to both teams. Paths adapt to the score, clock,
+          dismissals and substitutions. Scenarios leave the published forecast
+          unchanged.
+        </Note>
       </View>
       {!!similar.length && (
         <View style={s.box}>
