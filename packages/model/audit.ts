@@ -1,3 +1,4 @@
+import { confidenceReport } from "./confidence.ts";
 import { adjusted } from "./context.ts";
 import { DAY } from "./fit.ts";
 import type { Context } from "./feeds.ts";
@@ -121,6 +122,9 @@ export function report(items: RecordEntry[]) {
   return {
     n: scored.length,
     pending: items.length - scored.length,
+    confidence: confidenceReport(
+      scored.map((r) => ({ probabilities: r.context, outcome: r.outcome! })),
+    ),
     base: score("base"),
     context: score("context"),
   };

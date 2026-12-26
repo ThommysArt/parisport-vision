@@ -1,9 +1,16 @@
 import atpPrior from "./atp-serve.json" with { type: "json" };
 import wtaPrior from "./wta-serve.json" with { type: "json" };
+import { ratingDays, scheduleMargin } from "./nbaFeatures.ts";
 import { predictScore } from "./nbaFit.ts";
 import passing from "./passing.json" with { type: "json" };
 import { type Game, marketsOpen } from "./courts.ts";
-import { history, profile, asOf, type Report } from "./courtSources.ts";
+import {
+  courtHistory,
+  type history,
+  profile,
+  asOf,
+  type Report,
+} from "./courtSources.ts";
 import validation from "./court-evaluation.json" with { type: "json" };
 
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
@@ -90,7 +97,13 @@ export function eventLines(out: Analysis, changes: Record<string, number>) {
     };
   });
 }
-function basketball(g: Game, out: Analysis, scenario: number, report?: Report) {
+function basketball(
+  g: Game,
+  out: Analysis,
+  schedule: ReturnType<typeof courtHistory>["schedule"],
+  scenario: number,
+  report?: Report,
+) {
   const rows = out.rows.map((r) =>
     r.filter(
       (x) =>
@@ -290,8 +303,19 @@ function basketball(g: Game, out: Analysis, scenario: number, report?: Report) {
   const pace = scenario === 3 ? 1.06 : scenario === 4 ? 0.94 : 1;
   if (scenario === 3 || scenario === 4)
     out.context.push("Scoring tempo " + (scenario === 3 ? "+6%" : "−6%"));
+  const ridge = sides.map((_, i) => predictScore(g, rows, i));
+  const { margin, weight } = scheduleMargin(g, schedule);
+  const shift = (weight * (margin - (ridge[0] - ridge[1]))) / 2;
+  out.context.push(
+    "Scoring margin · " +
+      pct(weight) +
+      " opponent-adjusted results, " +
+      pct(1 - weight) +
+      " recent box scores. Older results lose weight over time.",
+  );
   const means = sides.map((s, i) => {
-    const base = predictScore(g, rows, i);
+    // Adjust both sides equally and oppositely to preserve the ridge total.
+    const base = ridge[i] + (i ? -shift : shift);
     return (
       (base +
         (s.tracking
@@ -307,10 +331,11 @@ function basketball(g: Game, out: Analysis, scenario: number, report?: Report) {
     halves = [[], []] as number[][],
     stars = [[], []] as number[][];
   const playerRandom = [generator(g.id + "-home"), generator(g.id + "-away")];
-  const qMean = rows.map((r, i) => {
-    const periods = [0, 1, 2, 3].map(
-      (q) => avg(r.map((x) => x.side.periods[q] ?? 28)) + 28,
-    );
+  const qHistory = rows.map((r) =>
+    [0, 1, 2, 3].map((q) => avg(r.map((x) => x.side.periods[q] ?? 28))),
+  );
+  const qMean = qHistory.map((history, i) => {
+    const periods = history.map((v) => v + 28);
     return periods.map((v) => (means[i] * v) / sum(periods));
   });
   const period = g.period ?? 0;
@@ -374,7 +399,9 @@ function basketball(g: Game, out: Analysis, scenario: number, report?: Report) {
           6,
           Math.round(
             mu * tempo +
-              0.4 * ((sample.side.periods[q] ?? mu) - mu) +
+              // Sample centered residuals. Subtracting the forecast here
+              // silently cancels 40% of every injury or pace adjustment.
+              0.4 * ((sample.side.periods[q] ?? 28) - qHistory[i][q]) +
               0.32 * (triples - s.three * pace) +
               normal() * 4.6,
           ),
@@ -515,6 +542,12 @@ function court(title: string) {
   return "All surfaces";
 }
 function tennis(g: Game, out: Analysis, scenario: number) {
+  if (/next gen(?:eration)? (?:atp )?finals/i.test(g.title)) {
+    out.warnings.push(
+      "Short sets and no-ad scoring are unsupported. Withholding simulations.",
+    );
+    return;
+  }
   const surface =
     scenario > 0 && scenario < 4 ? surfaces[scenario] : court(g.title);
   const slam =
@@ -545,13 +578,13 @@ function tennis(g: Game, out: Analysis, scenario: number) {
     );
   const base = g.tour === "ATP" ? 0.64 : 0.58;
   const sides = g.sides.map((p, i) => {
-    const r = out.rows[i],
-      recent = r.slice(0, 5);
-    const retirement = recent.find(
-      (x) =>
-        /retir|walkover|withdraw|\bret\b/i.test(x.game.status) &&
-        !x.side.winner,
-    );
+    const r = out.rows[i];
+    const incomplete = (x: Rows[number][number]) =>
+      /retir|walkover|withdraw|default|\bret\b|w\/o/i.test(x.game.status);
+    const recent = r.filter((x) => !incomplete(x)).slice(0, 5);
+    const retirement = r
+      .slice(0, 5)
+      .find((x) => incomplete(x) && !x.side.winner);
     if (retirement)
       out.warnings.push(
         p.name + " · recent " + retirement.game.status + ". Verify fitness.",
@@ -598,8 +631,8 @@ function tennis(g: Game, out: Analysis, scenario: number) {
     );
     const pressure = (val(10) + base * 45) / (val(11) + 45);
     const elo = stats?.rating?.[0] ?? 1500;
-    // Tour rank duplicates the Elo signal and measured worse on both tours
-    // when added to the strength; trend carries recent form instead.
+    // Strength within the point-stat model. Tour rankings enter only the
+    // separate opponent-rating estimate below.
     const strength = clamp(
       0.000085 * (elo - 1500) +
         0.003 * trend -
@@ -671,12 +704,33 @@ function tennis(g: Game, out: Analysis, scenario: number) {
   }
   if (sides.some((s) => s.n < 10))
     out.warnings.push("Small sample · fewer than ten matches");
-  const ability = sides.map((s, i) =>
+  const service = sides.map(
+    (s, i) => s.serve - 0.78 * (sides[1 - i].ret - (1 - base)) + s.strength,
+  );
+  // Shrink the gap between the service probabilities toward a separate
+  // estimate of relative strength. Both players keep the same average
+  // service environment, even on a surface with unusually many breaks.
+  const mix = g.tour === "ATP" ? 0.25 : 0.5;
+  const [left, right] = sides;
+  const ranked = sides.every((s) => Number.isInteger(s.rank) && s.rank! > 0);
+  const ratingGap = clamp(
+    (left.elo - right.elo) * (ranked ? 0.00015 : 0.0002) +
+      (ranked ? 0.012 * Math.log(right.rank! / left.rank!) : 0),
+    -0.12,
+    0.12,
+  );
+  const adjustment = (mix * (ratingGap - (service[0] - service[1]))) / 2;
+  out.context.push(
+    "Serve gap · " +
+      pct(mix) +
+      (ranked ? " Elo and tour ranks" : " Elo") +
+      ", " +
+      pct(1 - mix) +
+      " serve, return and form.",
+  );
+  const ability = service.map((p, i) =>
     clamp(
-      s.serve -
-        0.78 * (sides[1 - i].ret - (1 - base)) +
-        s.strength -
-        (scenario === 4 + i ? 0.04 : 0),
+      p + (i ? -adjustment : adjustment) - (scenario === 4 + i ? 0.04 : 0),
       0.43,
       0.79,
     ),
@@ -849,8 +903,14 @@ export function analyze(
   report?: Report,
   trials = 2400,
 ) {
+  const { rows, schedule } = courtHistory(
+    g,
+    feed,
+    now,
+    g.tour === "NBA" ? ratingDays : 100,
+  );
   const out: Analysis = {
-    rows: history(g, feed, now),
+    rows,
     metrics: [],
     markets: [],
     lines: [],
@@ -865,7 +925,7 @@ export function analyze(
     trials,
   };
   if (!marketsOpen(g)) return out;
-  if (g.tour === "NBA") basketball(g, out, scenario, report);
+  if (g.tour === "NBA") basketball(g, out, schedule, scenario, report);
   else tennis(g, out, scenario);
   if (out.wins.length) {
     const check = (

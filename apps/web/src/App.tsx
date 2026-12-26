@@ -1108,7 +1108,7 @@ function History() {
   const labels: Record<string, string> = {
     base: "Team ratings",
     blend: "Ratings & form blend",
-    deployed: "Deployed model",
+    deployed: "Release model",
     trees: "Boosted trees",
     form: "Form specialist",
     selected: "Shortlist selection",

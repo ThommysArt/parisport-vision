@@ -186,7 +186,7 @@ export default function History() {
     <Page title="History">
       <View style={s.box}>
         <T size={20} w={8}>
-          Model performance
+          Release benchmarks
         </T>
         <View style={s.row}>
           {(["domestic", "INT", "CLUB"] as const).map((key, i) => (
@@ -245,10 +245,10 @@ export default function History() {
           1X2 accuracy · log loss. Lower loss is better. Tree weights were
           frozen in August 2025 for this comparison.{" "}
           {pool === "INT"
-            ? "National teams use ratings. The blend did worse on both measures."
+            ? "National teams use ratings with separate score calibration. This table reflects the bundled evaluation."
             : pool === "CLUB"
               ? "Club forecasts use boosted trees. They had the highest accuracy and lowest loss in this replay."
-              : "Domestic forecasts use the blend."}
+              : "Domestic forecasts also use opponent-adjusted ratings where supported. This table reflects the bundled evaluation."}
         </Note>
       </View>
       <View style={s.box}>
@@ -323,6 +323,38 @@ export default function History() {
                 </T>
               </View>
             ))}
+            <T size={15} w={8}>
+              Confidence and coverage
+            </T>
+            <Note>
+              First forecast with context. Each row includes all predictions at
+              or above the threshold.
+            </Note>
+            <View style={s.between}>
+              {["Minimum", "Games", "Predicted", "Correct"].map((title) => (
+                <T key={title} size={12} color={muted}>
+                  {title}
+                </T>
+              ))}
+            </View>
+            {tracking.confidence
+              .slice(1)
+              .map(({ threshold, n, mean, accuracy }) => (
+                <View key={threshold} style={s.between}>
+                  <T size={13}>{Math.round(threshold * 100)}%</T>
+                  <T size={13}>
+                    {n} / {tracking.n}
+                  </T>
+                  <T size={13}>
+                    {mean === null ? "—" : (mean * 100).toFixed(1) + "%"}
+                  </T>
+                  <T size={13}>
+                    {accuracy === null
+                      ? "—"
+                      : (accuracy * 100).toFixed(1) + "%"}
+                  </T>
+                </View>
+              ))}
             <Note>
               Lower log loss means better probabilities. Small samples can be
               misleading.

@@ -1,3 +1,5 @@
+import { nationalForecast } from "./national.ts";
+import { domesticRates } from "./domestic.ts";
 import { treeForecast, type Forest } from "./tree.ts";
 import forest from "./trees.json" with { type: "json" };
 import { location } from "./conditions.ts";
@@ -429,27 +431,46 @@ export function review(
   const global = match.league === "CLUB" || match.league === "INT";
   const blended = primary.map((v, i) => {
     const weight = expert ? (global ? 0.42 : 0.28) : 0;
-    const rate = expert
+    return expert
       ? Math.exp(
           (1 - weight) * Math.log(v) + weight * Math.log(expert.rates[i]),
         )
       : v;
-    return rate * Math.exp(sides[i].attack + sides[1 - i].defence);
   });
-  const candidate = markets(blended[0], blended[1]);
+  const calibrated = domestic
+    ? domesticRates(
+        expert?.league.dynamic,
+        [match.home, match.away],
+        !!match.neutral,
+        blended,
+        day,
+      )
+    : undefined;
+  // Apply current lineup and form changes after combining pre-match rates.
+  const rates = calibrated?.rates ?? blended;
+  const candidate = markets(
+    rates[0] * Math.exp(sides[0].attack + sides[1].defence),
+    rates[1] * Math.exp(sides[1].attack + sides[0].defence),
+    calibrated?.dependence,
+  );
   // Select the scoring strategy per pool. Monthly replay injects a frozen forest.
   const trees = expert
     ? treeForecast(treeModel, expert.vector, match.league, Math.min(kick, now))
     : undefined;
   const ratingsOnly = match.league === "INT";
   const useTrees = match.league === "CLUB" && !!trees;
-  const scoring = useTrees ? trees : ratingsOnly ? base : undefined;
-  const m = scoring
-    ? markets(
-        scoring.home * Math.exp(sides[0].attack + sides[1].defence),
-        scoring.away * Math.exp(sides[1].attack + sides[0].defence),
+  const m = ratingsOnly
+    ? nationalForecast(
+        base.home,
+        base.away,
+        sides.map((s, i) => s.attack + sides[1 - i].defence),
       )
-    : candidate;
+    : useTrees && trees
+      ? markets(
+          trees.home * Math.exp(sides[0].attack + sides[1].defence),
+          trees.away * Math.exp(sides[1].attack + sides[0].defence),
+        )
+      : candidate;
   const challenger = expert
     ? // Give both models the same team news so known absences do not
       // masquerade as disagreement about underlying strength.

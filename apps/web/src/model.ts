@@ -117,14 +117,17 @@ export async function loadModel(
   progress("Fitting international pools");
   await tick();
   const initial = Date.parse(snapshot.asOf);
+  // Rebuild with the same cutoff used by the last successful local run.
+  // Restoring only the rows but fitting at the release date dropped all updates.
+  const last = stored?.last ?? initial;
+  const cut = Math.floor(last / DAY);
   const leagues: Record<string, League> = { ...snapshot.leagues };
   for (const [code, name] of Object.entries(worldNames)) {
-    leagues[code] = fit(results[code] as Row[], initial / DAY, name);
+    leagues[code] = fit(results[code] as Row[], cut, name);
     await tick();
   }
   if (stored) {
     progress("Refitting with your trained ratings");
-    const cut = Math.floor(initial / DAY);
     for (const [code, model] of Object.entries(leagues)) {
       if (code === "INT" || code === "CLUB") continue;
       try {
@@ -140,7 +143,6 @@ export async function loadModel(
 
   progress("Training form specialists");
   await tick();
-  const cut = Math.floor(initial / DAY);
   for (const [code, model] of Object.entries(leagues)) {
     attach(model, results[code] as Row[], cut);
     progress("Trained " + model.name);
@@ -166,7 +168,7 @@ export async function loadModel(
     pack,
     results,
     runs: stored?.runs ?? [],
-    last: stored?.last ?? initial,
+    last,
     lastDownload: stored?.lastDownload ?? 0,
   };
 }

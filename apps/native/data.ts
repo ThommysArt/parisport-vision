@@ -23,6 +23,7 @@ import { DAY, csvRows } from "@vision/model/fit";
 import {
   retrain,
   mergeRows,
+  mergeScores,
   due,
   validate,
   type Results,
@@ -34,7 +35,7 @@ import { conditions, weatherURL } from "@vision/model/conditions";
 import { read, write, remove, usage } from "./storage";
 import scouting from "@vision/model/scouting.json";
 import { worldNames } from "@vision/model/international";
-import { fit, type Row } from "@vision/model/fit";
+import { fit } from "@vision/model/fit";
 import { attach } from "@vision/model/specialists";
 import type { Pack } from "@vision/model/review";
 export const pack: Pack = JSON.parse(scouting.pack);
@@ -91,8 +92,11 @@ for (const [code, name] of Object.entries(worldNames))
   models[code] = fit(archive[code], initial / DAY, name);
 function register(data: Data) {
   data.context.scouting = pack;
+  // An offline fit may include new scoreboard results without moving the
+  // weekly download clock. Rebuild specialists at the actual fit cutoff.
+  const trained = data.runs.find((run) => !run.failed)?.time ?? data.last;
   for (const [code, model] of Object.entries(data.leagues))
-    attach(model, data.results[code], Math.floor(data.last / DAY));
+    attach(model, data.results[code], Math.floor(trained / DAY));
   return data;
 }
 const seed: Data = {
@@ -457,23 +461,7 @@ async function training(mode: string) {
       loss = 0,
       brier = 0;
     for (const code of Object.keys(leagues)) {
-      if (worldNames[code]) {
-        const rows: Row[] = context.games
-          .filter((g) => g.league === code && g.score)
-          .map((g) => [
-            Math.floor(Date.parse(g.at) / DAY),
-            g.home,
-            g.away,
-            g.score![0],
-            g.score![1],
-            -1,
-            -1,
-            -1,
-            -1,
-            Number(g.neutral),
-          ]);
-        results[code] = mergeRows(old.results[code], rows, cut);
-      }
+      results[code] = mergeScores(results[code], context.games, code, cut);
       update({ status: "Fitting " + leagues[code].name });
       await new Promise((resolve) => setTimeout(resolve, 10));
       const result = retrain(results[code], cut, leagues[code].name);

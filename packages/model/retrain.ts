@@ -5,11 +5,51 @@ export type Results = Record<string, Row[]>;
 export function due(last: number, now: number) {
   return now - last >= 7 * DAY;
 }
-export function mergeRows(old: Row[], incoming: Row[], day: number) {
+export function mergeRows(
+  old: Row[],
+  incoming: Row[],
+  day: number,
+  scoreboard = false,
+) {
   const rows = new Map<string, Row>();
-  for (const r of [...old, ...incoming])
-    if (r[0] < day && r[0] >= windowStart(day))
-      rows.set(JSON.stringify(r.slice(0, 3)), r);
+  for (const r of [...old, ...incoming]) {
+    if (!(r[0] < day && r[0] >= windowStart(day))) continue;
+    const key = JSON.stringify(r.slice(0, 3));
+    const prior = rows.get(key);
+    // A cached scoreboard delta can repeat a richer CSV result. Preserve
+    // measurements only when the final score agrees, never across corrections.
+    if (!prior) {
+      rows.set(key, r);
+      continue;
+    }
+    // A provider result with half-time or xG data takes precedence over
+    // the secondary scoreboard. A newer CSV can still correct that record.
+    if (scoreboard && (prior[7] >= 0 || prior[10] !== undefined)) continue;
+    if (prior[3] !== r[3] || prior[4] !== r[4]) {
+      rows.set(key, r);
+      continue;
+    }
+    const merged: Row = [...r];
+    for (const [i, j] of [
+      [5, 6],
+      [7, 8],
+    ] as const) {
+      if ((r[i] < 0 || r[j] < 0) && prior[i] >= 0 && prior[j] >= 0) {
+        merged[i] = prior[i];
+        merged[j] = prior[j];
+      }
+    }
+    if (
+      r[10] === undefined &&
+      prior[10] !== undefined &&
+      prior[11] !== undefined
+    ) {
+      merged[9] ??= prior[9] ?? 0;
+      merged[10] = prior[10];
+      merged[11] = prior[11];
+    }
+    rows.set(key, merged);
+  }
   return [...rows.values()].sort((a, b) => a[0] - b[0]);
 }
 // Hold out four weeks, including all matches on each cutoff day.
@@ -66,7 +106,37 @@ export type ScoreGame = {
   at: string;
   score?: number[];
   neutral?: boolean;
+  pressure?: number[];
 };
+
+export function mergeScores(
+  rows: Row[],
+  games: ScoreGame[],
+  code: string,
+  cut: number,
+) {
+  const incoming: Row[] = [];
+  for (const game of games) {
+    if (game.league !== code || !game.score) continue;
+    const stats = game.pressure;
+    const valid =
+      stats?.length === 2 && stats.every((n) => Number.isFinite(n) && n >= 0);
+    incoming.push([
+      Math.floor(Date.parse(game.at) / DAY),
+      game.home,
+      game.away,
+      game.score[0],
+      game.score[1],
+      valid ? stats[0] : -1,
+      valid ? stats[1] : -1,
+      -1,
+      -1,
+      Number(!!game.neutral),
+    ]);
+  }
+  return incoming.length ? mergeRows(rows, incoming, cut, true) : rows;
+}
+
 // One shared retraining pass for both clients. Result downloads are optional:
 // stored rows and scoreboard results still move the ratings when the provider
 // is unreachable. Ratings stay in place until the whole pass succeeds.
@@ -127,21 +197,8 @@ export async function retrainPools(
         await yieldTick();
       }
     }
-    for (const game of games) {
-      if (!game.score || !merged[game.league]) continue;
-      const row: Row = [
-        Math.floor(Date.parse(game.at) / DAY),
-        game.home,
-        game.away,
-        game.score[0],
-        game.score[1],
-        -1,
-        -1,
-        -1,
-        -1,
-        Number(!!game.neutral),
-      ];
-      merged[game.league] = mergeRows(merged[game.league] ?? [], [row], cut);
+    for (const code of Object.keys(merged)) {
+      merged[code] = mergeScores(merged[code], games, code, cut);
     }
     const fitted: Record<string, League> = {};
     let n = 0,

@@ -22,3 +22,52 @@ export function features(g: Game, rows: Rows, i: number) {
   }
   return [g.neutral ? 0 : i ? -1 : 1, ...team(rows[i]), ...team(rows[1 - i])];
 }
+
+// A margin rating in points, updated by each result relative to the opponent
+// at tip-off. The archive has at most ~340 days. Keep the same bounded
+// lookback in evaluation even if a longer archive is available.
+export const ratingDays = 330;
+export function scheduleMargin(
+  g: Game,
+  schedule: { game: Game; age: number }[], // newest finals first
+) {
+  const teams = new Map<string, { rating: number; age: number; n: number }>();
+  const state = (id: string, age: number) => {
+    const prior = teams.get(id);
+    if (!prior) return { rating: 0, rest: 0, n: 0 };
+    const gap = prior.age - age;
+    return {
+      rating: prior.rating * 2 ** (-gap / 360),
+      rest: gap < 1.5 ? -2 : 0,
+      n: prior.n,
+    };
+  };
+  const expected = (game: Game, age: number) => {
+    const a = state(game.sides[0].id, age);
+    const b = state(game.sides[1].id, age);
+    const margin =
+      (game.neutral ? 0 : 2.2) + a.rating - b.rating + a.rest - b.rest;
+    return { a, b, margin };
+  };
+  for (let i = schedule.length - 1; i >= 0; i--) {
+    const { game, age } = schedule[i];
+    const [home, away] = game.sides;
+    if (
+      !Number.isFinite(home.points) ||
+      !Number.isFinite(away.points) ||
+      home.points === away.points
+    )
+      continue;
+    const { a, b, margin } = expected(game, age);
+    // Clip blowouts before a zero-sum update. A 50-point margin should
+    // not count twice as much as an already decisive 25-point upset.
+    const delta =
+      0.05 * Math.max(-25, Math.min(25, home.points! - away.points! - margin));
+    teams.set(home.id, { rating: a.rating + delta, age, n: a.n + 1 });
+    teams.set(away.id, { rating: b.rating - delta, age, n: b.n + 1 });
+  }
+  const { a, b, margin } = expected(g, 0);
+  // A sparse local feed cannot establish schedule strength on its own.
+  const weight = 0.8 * Math.min(1, a.n / 20, b.n / 20);
+  return { margin, weight };
+}

@@ -60,27 +60,29 @@ export const archived: Game[] = Object.entries(data.NBA.games).map(
     };
   },
 );
-export function history(g: Game, feed: Game[], now: number) {
-  const end = Math.min(Date.parse(g.at), now);
-  const all = new Map<string, Game>();
+// Source both the short box-score window and the longer NBA schedule from
+// the same deduplicated finals, with one pre-match cutoff.
+export function courtHistory(g: Game, feed: Game[], now: number, days = 100) {
+  const tipoff = Date.parse(g.at);
+  const end = Math.min(tipoff, now);
+  const all = new Map<string, { game: Game; age: number }>();
   for (const game of g.tour === "NBA" ? [...archived, ...feed] : feed) {
-    const age = (end - Date.parse(game.at)) / 86400000;
+    const at = Date.parse(game.at);
+    const age = (tipoff - at) / 86400000;
     if (
       game.id === g.id ||
       game.tour !== g.tour ||
       game.state !== "final" ||
-      age <= 0 ||
-      age > 100
+      !(at < end && age <= days)
     )
       continue;
     if (!all.has(game.id) || game.sides.every((s) => s.box))
-      all.set(game.id, game);
+      all.set(game.id, { game, age });
   }
-  const sorted = [...all.values()].sort(
-    (a, b) => Date.parse(b.at) - Date.parse(a.at),
-  );
-  return g.sides.map((s) =>
-    sorted
+  const schedule = [...all.values()].sort((a, b) => a.age - b.age);
+  const recent = schedule.filter((x) => x.age <= 100).map((x) => x.game);
+  const rows = g.sides.map((s) =>
+    recent
       .filter((m) => m.sides.some((p) => p.id === s.id))
       .slice(0, 15)
       .map((m) => {
@@ -88,6 +90,10 @@ export function history(g: Game, feed: Game[], now: number) {
         return { game: m, side: m.sides[i], opp: m.sides[1 - i] };
       }),
   );
+  return { rows, schedule };
+}
+export function history(g: Game, feed: Game[], now: number) {
+  return courtHistory(g, feed, now).rows;
 }
 type Row = ReturnType<typeof history>[number][number];
 export type Player = {

@@ -4,13 +4,13 @@
 // and scores the post-October holdout, so the form-sensitive constants get
 // the same sweep treatment as the football ridge and the NBA L2 penalty.
 // Run from the repository root after generating the profiles with
-// `python3 ml/courts.py` (which caches <season>.csv and <season>_wta.csv).
+// `python3 ml/courts.py` (which date-prefixes the current season's CSVs).
 //
 //   node ml/tennis-replay.mjs
 //
-// The shipped values were set from this replay in December 2026: doubling the
-// trend coefficient and dropping the tour-rank term improved both tours; the
-// workload penalty rarely binds within four days and stays as an assumption.
+// Use --compare for the 1,200-draw point-stat vs. rating blend comparison.
+// The short app feed covers seven previous days. Tournament start dates
+// cannot establish the order of rounds, so entries on the same day stay out.
 import {
   readFileSync,
   writeFileSync,
@@ -18,6 +18,7 @@ import {
   copyFileSync,
   rmSync,
 } from "node:fs";
+import { confidenceReport } from "../packages/model/confidence.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 const cache = process.env.COURT_CACHE || ".court-cache";
@@ -25,13 +26,19 @@ const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 
 // [name, [from, to]] pairs applied to packages/model/courtModel.ts. Each
 // `from` must appear verbatim in the source or the run aborts.
+const compare = process.argv.includes("--compare");
+const pointStats = [
+  "point stats",
+  [['const mix = g.tour === "ATP" ? 0.25 : 0.5;', "const mix = 0;"]],
+];
 const variants = [
+  pointStats,
   ["shipped", []],
   ["trend 0.0015", [["0.003 * trend", "0.0015 * trend"]]],
   ["trend 0.0045", [["0.003 * trend", "0.0045 * trend"]]],
   [
-    "rank term back",
-    [["0.000085 * (elo - 1500)", "0.000085 * (elo - 1500) +\n        0.003 * (p.rank ? Math.log(50 / p.rank) : 0)"]],
+    "no rank",
+    [["const ranked = sides.every", "const ranked = false && sides.every"]],
   ],
   [
     "workload 0",
@@ -82,16 +89,18 @@ function parseSets(score) {
   return sets.length ? sets : null;
 }
 
-function loadMatches(tour, year) {
+function loadMatches(tour, year, date) {
   const file = tour === "WTA" ? year + "_wta.csv" : year + ".csv";
-  const [header, ...lines] = csvRows(readFileSync(join(cache, file), "utf8"));
+  const [header, ...lines] = csvRows(readFileSync(join(cache, date + file), "utf8"));
   const idx = Object.fromEntries(header.map((h, i) => [h, i]));
   const matches = [];
   for (const r of lines) {
     const sets = parseSets(r[idx.score]);
     if (!sets) continue; // retirements, walkovers, odd formats
+    const day = r[idx.tourney_date];
+    const at = day.slice(0, 4) + "-" + day.slice(4, 6) + "-" + day.slice(6) + "T12:00Z";
     matches.push({
-      day: r[idx.tourney_date],
+      day, at, timestamp: Date.parse(at),
       winner: r[idx.winner_name],
       loser: r[idx.loser_name],
       wrank: +(r[idx.winner_rank] || 0),
@@ -106,6 +115,7 @@ function loadMatches(tour, year) {
 }
 
 const bundle = read("packages/model/court-data.json");
+const snapshot = bundle.asOf;
 for (const t of ["ATP", "WTA"]) bundle[t] = read(join(cache, t + "-train.json"));
 bundle.asOf = bundle.year + "-10-01";
 
@@ -129,9 +139,12 @@ writeFileSync(join(base, "court-data.json"), JSON.stringify(bundle));
 
 // Recent completed singles feed the trend and workload terms, exactly as the
 // running app does; without them those coefficients are unverifiable.
-const matches = { ATP: loadMatches("ATP", bundle.year), WTA: loadMatches("WTA", bundle.year) };
+const matches = {
+  ATP: loadMatches("ATP", bundle.year, snapshot),
+  WTA: loadMatches("WTA", bundle.year, snapshot),
+};
 
-for (const [name, replacements] of variants) {
+for (const [name, replacements] of compare ? variants.slice(0, 2) : variants) {
   const folder = mkdtempSync(join(tmpdir(), "pv-tennis-"));
   for (const file of SHIPPED)
     copyFileSync(join(base, file), join(folder, file));
@@ -147,6 +160,7 @@ for (const [name, replacements] of variants) {
   const line = [];
   for (const tour of ["ATP", "WTA"]) {
     const results = [];
+    const forecasts = [];
     let withForm = 0;
     for (const [
       j,
@@ -163,14 +177,10 @@ for (const [name, replacements] of variants) {
         );
       const feed = matches[tour]
         .filter((m) => {
-          const d =
-            Date.parse(
-              m.day.slice(0, 4) + "-" + m.day.slice(4, 6) + "-" + m.day.slice(6) + "T12:00Z",
-            );
-          const age = (at - d) / 86400000;
+          const age = (at - m.timestamp) / 86400000;
           return (
             age > 0 &&
-            age <= 100 &&
+            age <= 7 &&
             (m.winner === players[0] ||
               m.winner === players[1] ||
               m.loser === players[0] ||
@@ -179,7 +189,7 @@ for (const [name, replacements] of variants) {
         })
         .map((m, k) => ({
           id: "F" + k,
-          at: m.day.slice(0, 4) + "-" + m.day.slice(4, 6) + "-" + m.day.slice(6) + "T12:00Z",
+          at: m.at,
           tour,
           state: "final",
           title: m.title,
@@ -189,7 +199,6 @@ for (const [name, replacements] of variants) {
             { id: m.loser, name: m.loser, periods: m.sets.map((s) => s[1]) },
           ],
         }));
-      if (feed.length) withForm++;
       // Pre-match tour ranks from the same season file.
       const row = matches[tour].find(
         (m) =>
@@ -215,9 +224,11 @@ for (const [name, replacements] of variants) {
         at - 1,
         ["", "Hard", "Clay", "Grass"].indexOf(surface),
         undefined,
-        256,
+        compare ? 1200 : 256,
       );
       if (!a.wins.length) continue;
+      forecasts.push({ probabilities: a.wins, outcome: j % 2 });
+      if (feed.length) withForm++;
       const strengths = names.map((s, i) =>
         Math.log(
           (profile(tour, s).all[1] + 3) /
@@ -233,6 +244,10 @@ for (const [name, replacements] of variants) {
       ]);
     }
     const mean = (k) => results.reduce((a, x) => a + x[k], 0) / results.length;
+    if (compare) {
+      console.log(name, tour);
+      console.table(confidenceReport(forecasts).filter((x) => x.threshold > 0.5));
+    }
     line.push(
       tour +
         " n=" + results.length +

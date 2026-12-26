@@ -18,6 +18,11 @@ const data = JSON.parse(
   readFileSync("packages/model/court-data.json", "utf8"),
 );
 const CUTOFF = data.year + "-10-01";
+// Sportsdataverse names the season for its *ending* year. A normal archive
+// ends in spring, so pair the fit with the fall ESPN finals in the pack.
+// Matching event IDs prevent duplicates if an extra season was downloaded.
+for (const [id, game] of Object.entries(data.NBA.games))
+  if (game[0] >= CUTOFF) history[id] = game;
 const read = ([id, points, ast, reb, three, attempts, made, shots, ft]) => ({
   id,
   points,
@@ -59,6 +64,7 @@ for (const g of games) {
       ]);
   } else holdout.push({ game, rows, a: g.a, b: g.b });
 }
+if (!holdout.length) throw Error("No eligible NBA finals after " + CUTOFF);
 console.log(
   "Training examples",
   train.length,

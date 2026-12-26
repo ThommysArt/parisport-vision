@@ -1,7 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { analyze, eventLines } from "./courtModel.ts";
-import { availability, asOf, history, scout } from "./courtSources.ts";
+import { ratingDays, scheduleMargin } from "./nbaFeatures.ts";
+import {
+  availability,
+  asOf,
+  courtHistory,
+  history,
+  scout,
+} from "./courtSources.ts";
 import { type Game, emptyLibrary, pickEvent, pickWinner } from "./courts.ts";
 const now = Date.parse(asOf) + 3600000;
 function game(tour: Game["tour"]): Game {
@@ -256,4 +263,120 @@ test("Tennis resumes a partial set after a tie-break and preserves observed game
   );
   g.sides[1].periods = [];
   assert.equal(analyze(g, [], now).live, undefined);
+});
+
+test("NBA ratings use earlier, unique finals and keep old results out of box averages", () => {
+  const g = game("NBA");
+  g.sides[0].id = "A";
+  g.sides[1].id = "B";
+  const tip = Date.parse(g.at);
+  function final(id: string, days: number) {
+    const m = structuredClone(g);
+    m.id = id;
+    m.at = new Date(tip - days * 86400000).toISOString();
+    m.state = "final";
+    m.sides[0].points = 111;
+    m.sides[1].points = 90;
+    return m;
+  }
+  const old = final("old", 180);
+  const recent = final("recent", 2);
+  const feed = [
+    final(g.id, 9),
+    final("not-yet-known", 0.5),
+    final("invalid", 3),
+    old,
+    recent,
+    recent,
+    final("expired", ratingDays + 1),
+  ];
+  feed[2].at = "invalid";
+  const { rows, schedule } = courtHistory(g, feed, now, ratingDays);
+  assert.deepEqual(
+    rows[0].map((r) => r.game.id),
+    ["recent"],
+  );
+  assert.deepEqual(
+    schedule.filter(({ game }) => game.sides[0].id === "A").map((x) => x.age),
+    [2, 180],
+  );
+  assert.ok(Math.abs(scheduleMargin(g, schedule).weight - 0.08) < 1e-12);
+  assert.equal(scheduleMargin(g, []).weight, 0);
+});
+
+test("NBA margin ratings discount older games, cap blowouts and respect strength of schedule", () => {
+  const g = game("NBA");
+  g.neutral = true;
+  const result = (a: string, b: string, margin: number, age: number) => {
+    const m = structuredClone(g);
+    m.sides[0].id = a;
+    m.sides[1].id = b;
+    m.sides[0].points = 100 + margin;
+    m.sides[1].points = 100;
+    m.state = "final";
+    return { game: m, age };
+  };
+  const rating = (...games: ReturnType<typeof result>[]) =>
+    scheduleMargin(g, games).margin;
+  const win = result("2", "17", 25, 4);
+  assert.equal(rating(win), rating(result("2", "17", 60, 4)));
+  assert.ok(rating(win) > rating({ ...win, age: 150 }));
+  const common = result("2", "other", 5, 4);
+  assert.ok(
+    rating(common, result("other", "third", 20, 7)) >
+      rating(common, result("other", "third", -20, 7)),
+  );
+  assert.equal(rating(win), -rating(result("17", "2", 25, 4)));
+});
+
+test("NBA quarter sampling preserves the requested scoring tempo", () => {
+  const g = game("NBA");
+  const total = (scenario: number) => {
+    const line = analyze(g, [], now, scenario, undefined, 1200).lines[0];
+    return line.values.reduce((a, b) => a + b, 0) / line.values.length;
+  };
+  // Two 6% scenarios should be about 12% apart. Centering historical
+  // quarters on the new forecast used to attenuate that to about 7%.
+  const relative = total(3) / total(4);
+  assert.ok(relative > 1.1 && relative < 1.16);
+});
+
+for (const tour of ["ATP", "WTA"] as const) {
+  test(
+    tour +
+      " treats paired rankings as separate evidence and ignores one-sided ranks or seeds",
+    () => {
+      const g = game(tour);
+      const predict = () => analyze(g, [], now, 0, undefined, 600).wins[0];
+      const unranked = predict();
+      g.sides[0].rank = 1;
+      g.sides[1].seed = 90;
+      assert.equal(predict(), unranked);
+      g.sides[1].rank = 0;
+      assert.equal(predict(), unranked);
+      g.sides[1].rank = 90;
+      const favorite = predict();
+      g.sides[0].rank = 90;
+      g.sides[1].rank = 1;
+      assert.ok(predict() < favorite);
+    },
+  );
+}
+
+test("Tennis retirements warn without moving form and short sets cannot produce regulation markets", () => {
+  const g = game("ATP");
+  const m = structuredClone(g);
+  m.id = "prior";
+  m.at = new Date(now - 86400000).toISOString();
+  m.state = "final";
+  m.status = "Retired";
+  m.sides[0].periods = [0, 0];
+  m.sides[1].periods = [6, 4];
+  m.sides[0].winner = false;
+  m.sides[1].winner = true;
+  const a = analyze(g, [m], now, 0, undefined, 300);
+  assert.ok(a.warnings.some((w) => w.includes("Retired")));
+  assert.deepEqual(a.wins, analyze(g, [], now, 0, undefined, 300).wins);
+  g.title = "Next Gen ATP Finals";
+  assert.equal(analyze(g, [], now).lines.length, 0);
 });
