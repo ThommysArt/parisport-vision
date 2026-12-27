@@ -1,3 +1,4 @@
+import { priceCheck, priceNote } from "@vision/model/priceModel";
 import { PlayerTable } from "./DataViews";
 import { footballRows } from "@vision/model/playerTable";
 import { MatchReport } from "./MatchReport";
@@ -65,6 +66,14 @@ const descriptions: Record<string, string> = {
 
 function Review({ target }: { target: DetailTarget }) {
   const r = target.forecast;
+  const price =
+    target.kind === "game"
+      ? priceCheck(
+          target.game,
+          getData()?.checked[target.game.at.slice(0, 10)],
+          state.now,
+        )
+      : undefined;
   const warnings = r.warnings.length ? (
     r.warnings.map((w, i) => (
       <div key={i} className={`warning ${w.level.toLowerCase()}`}>
@@ -83,6 +92,7 @@ function Review({ target }: { target: DetailTarget }) {
     ["Form & strength", r.challenger?.result],
     ["Boosted trees", r.trees?.result],
     ["With context", r.m.result],
+    ["Price model", price],
   ];
   return (
     <>
@@ -109,10 +119,11 @@ function Review({ target }: { target: DetailTarget }) {
           .map(([label, p]) => (
             <ResultRow key={label} label={label} p={p!} />
           ))}
+        {price && <p className="note">{priceNote(r.m.result, price)}</p>}
         {r.ratingsOnly ? (
           <p className="note">
-            National teams use ratings with context. Form is an independent
-            check.
+            National teams combine goal ratings with opponent-adjusted margins
+            when available. Form is an independent check.
           </p>
         ) : null}
         {r.trees ? (

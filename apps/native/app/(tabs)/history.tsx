@@ -323,6 +323,14 @@ export default function History() {
                 </T>
               </View>
             ))}
+            {tracking.paired.n > 0 && (
+              <Note>
+                Same {tracking.paired.n} games with pre-match odds · Team model{" "}
+                {(tracking.paired.team.accuracy * 100).toFixed(1)}% correct ·
+                Price model {(tracking.paired.price.accuracy * 100).toFixed(1)}%
+                correct
+              </Note>
+            )}
             <T size={15} w={8}>
               Confidence and coverage
             </T>

@@ -337,7 +337,14 @@ async function schedule(
 function withForecasts(data: Data) {
   const now = Date.now();
   if (now < initial) return data;
-  const audit = track(data.audit, data.context, data.leagues, players, now);
+  const audit = track(
+    data.audit,
+    data.context,
+    data.leagues,
+    players,
+    now,
+    data.checked,
+  );
   return audit === data.audit ? data : { ...data, audit };
 }
 async function training(mode: string) {

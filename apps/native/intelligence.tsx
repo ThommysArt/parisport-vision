@@ -1,3 +1,4 @@
+import { priceNote } from "@vision/model/priceModel";
 import { PlayerTable } from "./data-views";
 import { footballRows } from "@vision/model/playerTable";
 import { Pitch } from "./pitch";
@@ -82,7 +83,13 @@ function ResultRow({ label, p }: { label: string; p: number[] }) {
     </View>
   );
 }
-export function Review({ report: r }: { report: Report }) {
+export function Review({
+  report: r,
+  price,
+}: {
+  report: Report;
+  price?: number[];
+}) {
   const { mint, muted, line, danger, amber, other, s } = useTheme();
   const [all, show] = useState(false);
   return (
@@ -110,6 +117,12 @@ export function Review({ report: r }: { report: Report }) {
             }[r.decision]
           }
         </Note>
+        {price && (
+          <>
+            <ResultRow label="Price · 1 / X / 2" p={price} />
+            <Note>{priceNote(r.m.result, price)}</Note>
+          </>
+        )}
         {r.warnings.slice(0, all ? undefined : 3).map((w, i) => (
           <View
             key={i}

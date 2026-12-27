@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyze, eventLines } from "./courtModel.ts";
+import { analyze, eventLines, pointGap } from "./courtModel.ts";
 import { ratingDays, scheduleMargin } from "./nbaFeatures.ts";
 import {
   availability,
@@ -379,4 +379,55 @@ test("Tennis retirements warn without moving form and short sets cannot produce 
   assert.deepEqual(a.wins, analyze(g, [], now, 0, undefined, 300).wins);
   g.title = "Next Gen ATP Finals";
   assert.equal(analyze(g, [], now).lines.length, 0);
+});
+
+test("NBA pregame winner and six-point lines agree and do not depend on the simulation seed", () => {
+  const g = game("NBA");
+  const a = analyze(g, [], now, 0, undefined, 60);
+  const b = analyze({ ...g, id: "another" }, [], now, 0, undefined, 400);
+  assert.deepEqual(a.wins, b.wins);
+  assert.equal(a.wins[0] + a.wins[1], 1);
+  a.wins.forEach((p, i) => {
+    const cover = (o: typeof a) =>
+      o.markets.find((m) => m.label === g.sides[i].name + " by 6+")!.p;
+    assert.ok(cover(a) < p);
+    assert.equal(cover(a), cover(b));
+  });
+});
+
+test("Opponents' shooting efficiency is discounted while their shot volume stays informative", () => {
+  const g = game("NBA");
+  const past = structuredClone(g);
+  past.sides[1].id = "other";
+  past.sides[0].points = 102;
+  past.sides[1].points = 100;
+  const score = (three: number, attempts: number) => {
+    past.sides[1].box = {
+      three,
+      attempts,
+      ast: 0,
+      reb: 0,
+      made: 0,
+      shots: 0,
+      ft: 0,
+    };
+    return scheduleMargin(g, [{ game: past, age: 5 }]).margin;
+  };
+  assert.ok(score(15, 30) > score(9, 30));
+  assert.ok(score(15, 30) > score(15, 40));
+});
+
+test("Tennis point ratings respect player order, court, rank and optional pack fields", () => {
+  const a = [0.02, 0.01, 0.03, -0.05, 0];
+  const b = [0, 0, 0, 0, 0];
+  for (const tour of ["ATP", "WTA"] as const) {
+    const p = pointGap(tour, "Hard", a, b)!;
+    assert.ok(p > 0);
+    assert.equal(pointGap(tour, "Hard", b, a), -p);
+    assert.ok(pointGap(tour, "Clay", a, b)! < 0);
+    assert.ok(pointGap(tour, "Hard", a, b, Math.log(20))! > p);
+    assert.equal(pointGap(tour, "Hard", undefined, b), undefined);
+    assert.equal(pointGap(tour, "Hard", a, [0, 0]), undefined);
+    assert.equal(pointGap(tour, "Hard", a, [0, 0, 0, NaN, 0]), undefined);
+  }
 });

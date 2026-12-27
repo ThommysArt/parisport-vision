@@ -6,32 +6,63 @@ The December 14, 2026 build includes 1,041 NBA game records and derived profiles
 
 ## December 24 model comparison
 
-The comparison uses fresh downloads from the same public providers, 1,200 seeded simulations per match and an October 1, 2026 cutoff. Data and fitted parameters stay outside Git. Only matches with a forecast enter each comparison. Winner accuracy requires probability strictly above 50%. Lower Brier and mean absolute total error (MAE) are better.
+The latest engine made 25 more correct picks across 1,045 scored matches than the original release engine. Most of the gain came from WTA. These are historical development comparisons. The same period informed some model choices and a new future sample is needed.
 
-| Sample | Scored | Winner accuracy before → after | Brier before → after | Total MAE before → after |
+| Sample | Scored | Winner accuracy | Brier | Total MAE |
 | --- | ---: | ---: | ---: | ---: |
-| NBA, earlier finals | 391 | 62.9% → 63.9% | 0.2251 → 0.2241 | 14.82 → 14.69 points |
-| ATP, event ranks and recent scores | 368 | 66.3% → 66.0% | 0.2102 → 0.2096 | 5.19 → 5.18 games |
-| WTA, event ranks and recent scores | 286 | 59.1% → 59.8% | 0.2387 → 0.2338 | 4.94 → 4.98 games |
+| NBA | 391 | 62.9% → 63.9% → 64.2% | 0.2251 → 0.2241 → 0.2221 | 14.82 → 14.69 → 14.73 points |
+| ATP | 368 | 66.3% → 66.0% → 67.1% | 0.2102 → 0.2096 → 0.2099 | 5.19 → 5.18 → 5.11 games |
+| WTA | 286 | 59.1% → 59.8% → 65.0% | 0.2387 → 0.2338 → 0.2294 | 4.94 → 4.98 → 4.90 games |
 
-The NBA change got four more winners right. With event ranks and recent scores, ATP lost one correct winner and WTA gained two. WTA total error increased slightly. The small differences may be sampling or simulation noise. These historical comparisons informed model choices and need prospective testing. They do not establish 95% accuracy. Both replay commands show how often a forecast clears each confidence threshold, including 95%, along with observed accuracy and a Wilson interval. Coverage is relative to scored matches. Repeated participants and tournaments can make outcomes dependent.
+Each row compares the original release method, the first opponent or Elo blend, and the revised model. Lower Brier and mean absolute total error (MAE) are better. The revised model slightly worsened NBA total error and ATP Brier relative to the intermediate version. Each simulator used 1,200 seeded trials per match. A winning prediction must assign the winner more than 50%. The scored sample excludes fixtures without sufficient data.
 
-**NBA.** The ridge still estimates total points. A separate rating tracks each team's scoring margin relative to expectations against its opponent, using up to 330 days of earlier finals. Ratings decay toward zero with a 360-day half-life. The expected margin includes a 2.2-point home advantage outside neutral venues and a two-point penalty for under 36 hours of rest. Each side receives an opposite adjustment of 5% of the margin error, capped at 1.25 points per game. The rating weight increases to 80% once both teams have 20 games. Opposite shifts preserve the ridge total before personnel and pace effects. Resampled quarters now contribute deviations from their historical means. Previously they canceled 40% of changes to projected scoring. These weights are development choices, including exploratory comparisons on earlier seasons. The test uses ESPN finals and excludes passing, player availability and manual scenarios.
+The NBA total regression and tennis profiles use an October 1, 2026 cutoff. NBA schedule and box-score inputs advance after each result. The test excludes individual availability, passing and manual scenarios. Tennis uses event ranks and previous scores from a seven-day window. Tournament starts approximate play dates. All results sharing a start date stay out of one another's recent feed. The simulator cannot reconstruct exact round order or workload. Without ranks or recent scores the revised ATP model scored 67.9% with 0.2090 Brier and WTA scored 64.3% with 0.2321 Brier on the same fixtures.
 
-**Tennis.** The difference in service probabilities blends the existing serve, return and form model with a separate estimate from Elo and the log ratio of two valid singles rankings. The rating estimate is capped at ±12 percentage points and receives 25% weight for ATP and 50% for WTA. Missing or one-sided rankings use Elo alone for this component. Draw seeds never stand in for ranks. The shift is split symmetrically before the fitness scenario and safety bounds. Recent retirements can trigger warnings without contributing to form. Next Gen ATP Finals use shorter sets and no-ad scoring, so the regular simulator withholds those markets.
+**No full-model prediction in this comparison reached 95%.** Among the 17 ATP matches with forecasts of at least 90%, 15 were correct. WTA had 14 correct out of 17. These samples are too small to support a reliable hit-rate claim.
 
-The tennis comparison freezes profiles at October 1 and uses tournament ranks and previous scores from a seven-day window. Tournament starts approximate play dates, so other matches with the same start date stay out. This feed cannot reconstruct round order or exact workload. Earlier seasons and the October–December 2026 sample informed the blend. The regular pack evaluation omits the rank and recent-score feed. With those inputs absent, ATP winner accuracy fell from 68.8% to 67.1% and WTA rose from 59.1% to 61.2%. Brier scores moved from 0.2088 to 0.2086 for ATP and 0.2369 to 0.2332 for WTA. These runs score the same matches as the table. They show how sensitive the estimates are to the available inputs.
+### NBA error analysis
 
-To reproduce, build the local data following the steps below with `COURT_DATE=2026-12-24`. Use a separate source directory for the earlier engine. The commands below leave the benchmark JSON files untouched.
+For 3,504 regular-season games from October 2023 through spring 2026 we isolated the rating that predicts score difference using team results and schedule strength alone. This separate test excludes the total regression and availability terms. The original schedule rating missed 1,143 winners. Of these misses, 561 had a favorite below 60%, 238 ended within three points and 413 would change winner if both teams shot 36% on threes at their actual attempt counts. The categories overlap. This last calculation is a sensitivity check on final scores. A change in shooting would also affect possessions and decisions in a real game.
+
+The revised update discounts 70% of the opposing team's deviation from 36% on threes when updating a team's rating. A team still gets credit for its own makes and faces the full cost of allowing more attempts. Missing shot data uses the score alone. With the same prior information and lookback, accuracy rose from 67.38% to 67.87%, Brier fell from 0.20726 to 0.20697 and margin root mean squared error moved from 14.21 to 14.20 points. Only one fixture cleared 95% confidence. Tests with heavier discounts on both teams' shooting, or higher and lower learning rates, produced mixed results.
+
+Both versions start from a 2.2-point home edge outside neutral venues and a two-point penalty for under 36 hours of rest. Each game updates each side by 5% of its adjusted error, capped at 1.25 points. Ratings use at most 330 days of results with a 360-day half-life. The schedule estimate receives up to 80% weight once both teams have 20 games. Opposite shifts to the team projections preserve the ridge total before personnel and pace effects. Resampling centered quarter errors avoids canceling changes to the projected scoring level.
+
+Pregame winner and six-point margin probabilities now use a logistic distribution centered on the projected gap with a scale of 8.4 points at normal tempo. A six-point win uses a 5.5-point continuous boundary. The same matchup always gets the same pregame probability regardless of trial count or game ID. Live outcomes still condition simulated scores on the actual lead and clock.
+
+### Tennis error analysis
+
+Winning a match does not require winning more games overall. In a separate rolling test of the new point-rating component, 704 winners had no advantage in total games won. In 368 of these matches the rating missed the winner. The model also struggled when recent all-court performance and surface performance pointed to opposite players. That subset accounted for 1,158 misses in 2,579 matches. Clients now flag this disagreement and identify forecasts below 60% confidence.
+
+| Point-rating component | Scored | Accuracy | Brier | Misses below 60% confidence | Misses in deciding sets | Correct at ≥95% confidence |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| ATP | 7,373 | 65.28% | 0.21393 | 1,214 / 2,674 | 1,083 / 2,487 | 41 / 43 |
+| WTA | 6,819 | 66.29% | 0.20919 | 1,069 / 2,322 | 976 / 2,378 | 39 / 40 |
+
+The rolling test scored January 2024 through September 2026 before updating on each tournament date. It used the fitted logistic layer alone, with available ranks, known surfaces and at least three prior qualifying matches per player. Across both tours it reached 95% confidence on just 83 of 14,192 matches (0.58% coverage). The 80 correct picks imply 96.39% conditional accuracy with an approximate Wilson interval of 89.90–98.76%. Match outcomes can be correlated within tournaments and across repeated players. This component check does not measure the app's full simulation. Deciding sets and realized game counts are diagnostics only.
+
+The new profile stores five strength estimates. Fast and slow all-court ratings and separate hard, clay and grass ratings learn from each player's service-point win rate relative to the opponent's. The observed difference minus the entering rating difference is clipped to ±0.24. Both players move in opposite directions with gains of 0.1, 0.025 and 0.05 respectively. Ratings retain 90% of their value across seasons. Short-set events, retirements, walkovers and defaults are excluded from this update.
+
+Two logistic regressions per tour use 13,946 ATP and 12,863 WTA training matches from 2018–23, with prior history from 2016. With both ranks available, the model uses fast and surface differences and the log ratio of ranks. Without ranks it substitutes the slower all-court difference for the rank term. Unknown surfaces use the slow all-court rating. The fitted gap carries 85% weight with 15% left for serve, return and recent form. The adjustment preserves the mean service environment before fitness and safety limits. The regular simulator withholds short-set Next Gen events.
+
+**Existing packs need regeneration to use the new tennis ratings.** If either profile lacks the five values, the client retains the first blend. That blend uses Elo and the log ratio of paired ranks at 25% weight for ATP or 50% for WTA. Missing or one-sided rankings leave Elo alone in this component. Draw seeds never stand in for ranks.
+
+### Reproduce
+
+Build the local court data following the steps below with `COURT_DATE=2026-12-24`. Use a separate source directory for each earlier engine. The commands below read the same generated data without overwriting benchmarks.
 
 ```sh
 git worktree add --detach ../court-baseline 93271af
+git worktree add --detach ../court-intermediate c028103
 node ml/evaluate-courts.mjs --replay ../court-baseline/packages/model
+node ml/evaluate-courts.mjs --replay ../court-intermediate/packages/model
 node ml/evaluate-courts.mjs --replay
 node ml/tennis-replay.mjs --compare
+COURT_DATE=2026-12-24 .venv/bin/python ml/fit-points.py
+node ml/nba-errors.mjs
 ```
 
-The first two runs use identical local packs and omit ranks and recent tennis scores. The last compares the point-stat model with and without the rating blend on the same rank and form inputs. The earlier December 14 figures and coefficient sweeps below describe the previous model.
+The first three replays omit ranks and recent tennis scores. The tennis comparison supplies both inputs to all three model variants. The last two commands isolate the point and schedule components. The earlier December 14 figures and coefficient sweeps below describe the previous model.
 
 ## Data coverage
 

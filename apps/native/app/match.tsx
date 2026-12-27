@@ -1,3 +1,4 @@
+import { priceCheck } from "@vision/model/priceModel";
 import { MatchReport } from "../match-report";
 import { PlayerChoice } from "../player-choice";
 import { DAY } from "@vision/model/fit";
@@ -220,7 +221,13 @@ export default function Match() {
         />
         {tab === 0 && (
           <>
-            <Review report={report} />
+            <Review
+              report={report}
+              price={
+                game &&
+                priceCheck(game, checked[game.at.slice(0, 10)], Date.now())
+              }
+            />
             {!game?.score && (
               <Attack
                 fatigue={report.fatigue}

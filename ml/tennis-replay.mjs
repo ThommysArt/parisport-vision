@@ -8,7 +8,7 @@
 //
 //   node ml/tennis-replay.mjs
 //
-// Use --compare for the 1,200-draw point-stat vs. rating blend comparison.
+// Use --compare for the 1,200-draw comparison of all three rating layers.
 // The short app feed covers seven previous days. Tournament start dates
 // cannot establish the order of rounds, so entries on the same day stay out.
 import {
@@ -29,10 +29,14 @@ const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 const compare = process.argv.includes("--compare");
 const pointStats = [
   "point stats",
-  [['const mix = g.tour === "ATP" ? 0.25 : 0.5;', "const mix = 0;"]],
+  [
+    ['const mix = g.tour === "ATP" ? 0.25 : 0.5;', "const mix = 0;"],
+    ["ratings: stats?.points", "ratings: undefined"],
+  ],
 ];
 const variants = [
   pointStats,
+  ["previous blend", [["ratings: stats?.points", "ratings: undefined"]]],
   ["shipped", []],
   ["trend 0.0015", [["0.003 * trend", "0.0015 * trend"]]],
   ["trend 0.0045", [["0.003 * trend", "0.0045 * trend"]]],
@@ -116,7 +120,13 @@ function loadMatches(tour, year, date) {
 
 const bundle = read("packages/model/court-data.json");
 const snapshot = bundle.asOf;
-for (const t of ["ATP", "WTA"]) bundle[t] = read(join(cache, t + "-train.json"));
+for (const t of ["ATP", "WTA"]) {
+  bundle[t] = read(join(cache, t + "-train.json"));
+  if (!Object.values(bundle[t]).some((p) => p.points?.length === 5))
+    console.warn(
+      t + " profiles lack point ratings. The shipped model will use the previous blend. Rebuild with ml/courts.py for the full comparison.",
+    );
+}
 bundle.asOf = bundle.year + "-10-01";
 
 const SHIPPED = [
@@ -144,7 +154,7 @@ const matches = {
   WTA: loadMatches("WTA", bundle.year, snapshot),
 };
 
-for (const [name, replacements] of compare ? variants.slice(0, 2) : variants) {
+for (const [name, replacements] of compare ? variants.slice(0, 3) : variants) {
   const folder = mkdtempSync(join(tmpdir(), "pv-tennis-"));
   for (const file of SHIPPED)
     copyFileSync(join(base, file), join(folder, file));

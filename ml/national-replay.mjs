@@ -5,9 +5,23 @@ import { adjusted } from "../packages/model/context.ts";
 import { attach } from "../packages/model/specialists.ts";
 import { fit, DAY, epoch } from "../packages/model/fit.ts";
 import { markets } from "../packages/model/index.ts";
+import {
+  nationalForecast,
+  nationalMargin,
+} from "../packages/model/national.ts";
 
 import { confidenceReport } from "../packages/model/confidence.ts";
 
+function deviation(team) {
+  const values = team.recent.map(([, x, y]) => x - y);
+  const mean = values.reduce((a, b) => a + b, 0) / values.length;
+  return Math.sqrt(
+    values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length,
+  );
+}
+function pick(m) {
+  return m.result.indexOf(Math.max(...m.result));
+}
 const rows = JSON.parse(readFileSync(0, "utf8")).sort((a, b) => a[0] - b[0]);
 const dev = process.argv.includes("--development");
 const end = epoch(dev ? "2024-01-01" : "2026-12-01");
@@ -49,10 +63,34 @@ for (let start = epoch(dev ? "2020-01-01" : "2024-01-01"); start < end;) {
     const u = f.base.home,
       v = f.base.away;
     const previous = markets(u * Math.exp(delta[0]), v * Math.exp(delta[1]));
+    const calibrated = nationalForecast(u, v, delta);
     const next = f.m;
+    const margin = nationalMargin(
+      { home, away, neutral },
+      f.expert?.league.national,
+    );
+    if (margin === undefined) throw Error("No national opponent rating");
+    const teams = f.expert.teams;
+    const volatile = teams.every((t) => t.recent.length >= 5)
+      ? teams.some((t) => deviation(t) >= 2)
+      : null;
     comparisons.push({
       previous,
+      calibrated,
+      // Rejected challenger, kept for reproducible comparison.
+      drawBoost: markets(
+        next.home,
+        next.away,
+        0.12 +
+          0.23 * Math.exp(-0.5 * (Math.log(next.home / next.away) / 0.08) ** 2),
+      ),
       next,
+      day: d,
+      year: new Date(d * DAY).getUTCFullYear(),
+      neutral: !!neutral,
+      volatile,
+      split: (u - v) * margin < 0,
+      balanced: Math.abs(0.25 * Math.log(u / v) + 0.25 * margin) < 0.05,
       outcome: x > y ? 0 : x === y ? 1 : 2,
       x,
       y,
@@ -61,13 +99,24 @@ for (let start = epoch(dev ? "2020-01-01" : "2024-01-01"); start < end;) {
   start = stop;
 }
 console.log("Missing prior rating", skipped);
-for (const key of ["previous", "next"]) {
+for (const key of ["previous", "calibrated", "drawBoost", "next"]) {
   const avg = (fn) =>
     comparisons.reduce((s, row) => s + fn(row[key], row), 0) /
     comparisons.length;
   console.dir(
     {
       key,
+      correct: comparisons.filter((r) => pick(r[key]) === r.outcome).length,
+      drawPicks: comparisons.filter((r) => pick(r[key]) === 1).length,
+      fixed: comparisons.filter(
+        (r) => pick(r.calibrated) !== r.outcome && pick(r[key]) === r.outcome,
+      ).length,
+      lost: comparisons.filter(
+        (r) => pick(r.calibrated) === r.outcome && pick(r[key]) !== r.outcome,
+      ).length,
+      drawsCorrect: comparisons.filter(
+        (r) => pick(r[key]) === 1 && r.outcome === 1,
+      ).length,
       logLoss: avg((m, r) => -Math.log(Math.max(1e-12, m.result[r.outcome]))),
       brier: avg((m, r) =>
         m.result.reduce((s, p, i) => s + (p - Number(i === r.outcome)) ** 2, 0),
@@ -83,4 +132,91 @@ for (const key of ["previous", "next"]) {
     },
     { depth: null },
   );
+}
+
+// Compare identical matches. Stratify by pre-match information. Group
+// prediction changes by month so shared team form doesn't count as fully
+// independent evidence within a tournament window.
+function summarize(label, include) {
+  const sample = comparisons.filter(include);
+  const count = (fn) => sample.filter(fn).length;
+  return {
+    label,
+    n: sample.length,
+    previous: count((r) => pick(r.previous) === r.outcome),
+    calibrated: count((r) => pick(r.calibrated) === r.outcome),
+    next: count((r) => pick(r.next) === r.outcome),
+    draws: count((r) => r.outcome === 1),
+    expectedDraws: +sample.reduce((s, r) => s + r.next.result[1], 0).toFixed(1),
+    withDrawBoost: +sample
+      .reduce((s, r) => s + r.drawBoost.result[1], 0)
+      .toFixed(1),
+    expectedCorrect: +sample
+      .reduce((s, r) => s + Math.max(...r.next.result), 0)
+      .toFixed(1),
+  };
+}
+console.table([
+  summarize("All", () => true),
+  ...[...new Set(comparisons.map((r) => r.year))].map((y) =>
+    summarize(y, (r) => r.year === y),
+  ),
+  summarize("Neutral", (r) => r.neutral),
+  summarize("Home venue", (r) => !r.neutral),
+  summarize("Opposing ratings", (r) => r.split),
+  summarize("Near level", (r) => r.balanced),
+  summarize("High recent spread", (r) => r.volatile === true),
+  summarize("Low recent spread", (r) => r.volatile === false),
+  summarize("Limited history", (r) => r.volatile === null),
+  summarize("Below 50%", (r) => Math.max(...r.next.result) < 0.5),
+  summarize(
+    "50% to below 70%",
+    (r) =>
+      Math.max(...r.next.result) >= 0.5 && Math.max(...r.next.result) < 0.7,
+  ),
+  summarize("70% or higher", (r) => Math.max(...r.next.result) >= 0.7),
+]);
+const surprises = comparisons.filter(
+  (r) => r.next.result[r.outcome] < 0.1,
+).length;
+const expected = comparisons.reduce(
+  (s, r) => s + r.next.result.filter((p) => p < 0.1).reduce((a, b) => a + b, 0),
+  0,
+);
+console.log({ surprises, expected });
+const misses = comparisons.filter((r) => pick(r.next) !== r.outcome);
+console.log({
+  misses: misses.length,
+  draws: misses.filter((r) => r.outcome === 1).length,
+  calledDraw: misses.filter((r) => pick(r.next) === 1).length,
+  oppositeWinner: misses.filter((r) => r.outcome !== 1 && pick(r.next) !== 1)
+    .length,
+  byOneGoal: misses.filter((r) => Math.abs(r.x - r.y) === 1).length,
+});
+for (const key of ["previous", "calibrated"]) {
+  for (const [metric, fn] of Object.entries({
+    accuracy: (m, r) => Number(pick(m) === r.outcome),
+    logLoss: (m, r) => -Math.log(Math.max(1e-12, m.result[r.outcome])),
+  })) {
+    const diff = (r) => fn(r.next, r) - fn(r[key], r);
+    const avg =
+      comparisons.reduce((s, r) => s + diff(r), 0) / comparisons.length;
+    const sums = new Map();
+    for (const r of comparisons) {
+      const month = new Date(r.day * DAY).toISOString().slice(0, 7);
+      sums.set(month, (sums.get(month) ?? 0) + diff(r) - avg);
+    }
+    const se =
+      Math.sqrt(
+        ([...sums.values()].reduce((s, v) => s + v * v, 0) * sums.size) /
+          (sums.size - 1),
+      ) / comparisons.length;
+    console.log({
+      key,
+      metric,
+      avg,
+      months: sums.size,
+      interval95: [avg - 1.96 * se, avg + 1.96 * se],
+    });
+  }
 }

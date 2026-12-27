@@ -5,6 +5,8 @@ type Rating = {
   weakness: number;
   last: number;
   entryGames: number;
+  signals: number[];
+  observations: number;
 };
 type Dynamic = {
   teams: Map<string, Rating>;
@@ -24,6 +26,11 @@ export function trainDomestic(rows: Row[], cut: number): Dynamic | undefined {
     .sort((a, b) => a[0] - b[0]);
   if (games.length < 380) return;
   const teams = new Map<string, Rating>();
+  // Opponent-adjusted pressure at two speeds, long-run conversion above
+  // pressure, and two win/draw/loss ratings. Track the league home advantage
+  // of each measurement separately. Residuals are relative to the opposition.
+  const venue = [0.3, 0.3, 0, 0.13, 0.13];
+  const gains = [0.115, 0.018, 0.008, 0.008, 0.115];
   // Decayed league totals with 50 pseudo-matches of initial support.
   let home = 75,
     away = 60,
@@ -43,6 +50,8 @@ export function trainDomestic(rows: Row[], cut: number): Dynamic | undefined {
       weakness: prior,
       last: day,
       entryGames: entrant ? 10 : 0,
+      signals: entrant ? [-0.38, -0.38, -0.07, -0.2, -0.2] : [0, 0, 0, 0, 0],
+      observations: 0,
     };
     teams.set(name, fresh);
     return fresh;
@@ -73,6 +82,17 @@ export function trainDomestic(rows: Row[], cut: number): Dynamic | undefined {
       expected ? xg! : measured ? p * scale : g;
     const r = 0.03 * (0.4 * x + 0.6 * quality(x, ph, xh) - u);
     const s = 0.03 * (0.4 * y + 0.6 * quality(y, pa, xa) - v);
+    const margin = x - y;
+    const chances = measured ? ph - pa : expected ? xh - xa : margin;
+    const result = Math.sign(margin);
+    const readings = [chances, chances, margin - chances, result, result];
+    for (let i = 0; i < gains.length; i++) {
+      const forecast = t.signals[i] - o.signals[i] + (neutral ? 0 : venue[i]);
+      const change = gains[i] * (readings[i] - forecast);
+      t.signals[i] += change;
+      o.signals[i] -= change;
+      if (!neutral) venue[i] += 0.002 * (readings[i] - venue[i]);
+    }
     function update(
       team: Rating,
       attack: number,
@@ -83,6 +103,7 @@ export function trainDomestic(rows: Row[], cut: number): Dynamic | undefined {
       team.attack = bound(team.attack + attack, 0.9);
       team.weakness = bound(team.weakness + weakness, 0.9);
       team.last = d;
+      if (measured || expected) team.observations++;
       if (team.entryGames > 0) {
         scored += gf;
         conceded += ga;
@@ -112,6 +133,7 @@ export function domesticRates(
   neutral: boolean,
   blend: number[],
   day: number,
+  primary: number[] = blend,
 ) {
   if (!model) return;
   const h = model.teams.get(names[0]),
@@ -122,7 +144,27 @@ export function domesticRates(
   const y = Math.log(neutral ? common : model.away) + a.attack + h.weakness;
   const [u, v] = blend.map(Math.log);
   const mean = 0.065 + (0.3 * (u + v)) / 2 + (0.45 * (x + y)) / 2;
-  const gap = (0.54 * (u - v)) / 2 + (0.58 * (x - y)) / 2;
+  const scoringGap = (0.54 * (u - v)) / 2 + (0.58 * (x - y)) / 2;
+  // A separately fitted 1X2 model learns the strength difference directly.
+  // Leave the closer calls mostly to the scoring model and cap the direct
+  // estimate on malformed or extreme inputs. Preserve the same log pace.
+  const [fast, slow, conversion, record, form] = h.signals.map(
+    (value, i) => value - a.signals[i],
+  );
+  const balance = bound(
+    (neutral ? 0 : 0.065) +
+      (0.43 * Math.log(primary[0] / primary[1])) / 2 +
+      0.12 * fast +
+      0.09 * slow +
+      0.055 * conversion +
+      0.2 * record +
+      0.03 * form,
+    1.5,
+  );
+  const support = Math.min(1, h.observations / 5, a.observations / 5);
+  const separation = (Math.abs(scoringGap) + Math.abs(balance)) / 2;
+  const weight = support * Math.max(0.25, Math.min(1, separation / 0.2));
+  const gap = scoringGap + weight * (balance - scoringGap);
   return {
     rates: [Math.exp(mean + gap), Math.exp(mean - gap)],
     dependence: model.dependence,

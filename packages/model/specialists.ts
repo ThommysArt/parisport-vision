@@ -1,3 +1,4 @@
+import { trainNational } from "./national.ts";
 import { worldNames } from "./international.ts";
 import { trainDomestic } from "./domestic.ts";
 import timing from "./timing.json" with { type: "json" };
@@ -38,6 +39,7 @@ type Analogue = {
   vector: number[];
 };
 export type Specialist = {
+  national?: ReturnType<typeof trainNational>;
   dynamic?: ReturnType<typeof trainDomestic>;
   teams: Record<string, Form>;
   weights: number[];
@@ -165,6 +167,8 @@ export function attach(model: League, rows: Row[], cut: number) {
     !Object.values(worldNames).includes(model.name)
   )
     trainedLeague.dynamic = trainDomestic(rows, cut);
+  if (model.name === "INT" || model.name === worldNames.INT)
+    trainedLeague.national = trainNational(rows, cut);
   trained.set(model, trainedLeague);
 }
 export function specialist(model: League, match: Fixture, day: number) {

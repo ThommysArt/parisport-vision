@@ -1,4 +1,4 @@
-import { nationalForecast } from "./national.ts";
+import { nationalForecast, nationalMargin } from "./national.ts";
 import { domesticRates } from "./domestic.ts";
 import { treeForecast, type Forest } from "./tree.ts";
 import forest from "./trees.json" with { type: "json" };
@@ -444,6 +444,7 @@ export function review(
         !!match.neutral,
         blended,
         day,
+        primary,
       )
     : undefined;
   // Apply current lineup and form changes after combining pre-match rates.
@@ -458,12 +459,25 @@ export function review(
     ? treeForecast(treeModel, expert.vector, match.league, Math.min(kick, now))
     : undefined;
   const ratingsOnly = match.league === "INT";
+  if (
+    ratingsOnly &&
+    (base.home - base.away) *
+      (nationalMargin(match, expert?.league.national) ?? 0) <
+      0
+  )
+    warn(
+      "Opposing team ratings",
+      "The goal model and opponent-adjusted margins favor opposite teams.",
+      "Watch",
+    );
   const useTrees = match.league === "CLUB" && !!trees;
   const m = ratingsOnly
     ? nationalForecast(
         base.home,
         base.away,
         sides.map((s, i) => s.attack + sides[1 - i].defence),
+        match,
+        expert?.league.national,
       )
     : useTrees && trees
       ? markets(

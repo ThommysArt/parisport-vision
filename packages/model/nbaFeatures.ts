@@ -59,12 +59,26 @@ export function scheduleMargin(
     )
       continue;
     const { a, b, margin } = expected(game, age);
-    // Clip blowouts before a zero-sum update. A 50-point margin should
-    // not count twice as much as an already decisive 25-point upset.
-    const delta =
-      0.05 * Math.max(-25, Math.min(25, home.points! - away.points! - margin));
-    teams.set(home.id, { rating: a.rating + delta, age, n: a.n + 1 });
-    teams.set(away.id, { rating: b.rating - delta, age, n: b.n + 1 });
+    // A team's defensive rating should respond less to its opponent's
+    // unusually hot or cold shooting. Retain the full effect of shot volume.
+    const extra = (side: Game["sides"][number]) => {
+      const box = side.box;
+      return box && box.attempts >= box.three && box.three >= 0
+        ? 3 * (box.three - 0.36 * box.attempts)
+        : 0;
+    };
+    const delta = (error: number) => 0.05 * Math.max(-25, Math.min(25, error));
+    const error = home.points! - away.points! - margin;
+    teams.set(home.id, {
+      rating: a.rating + delta(error + 0.7 * extra(away)),
+      age,
+      n: a.n + 1,
+    });
+    teams.set(away.id, {
+      rating: b.rating + delta(-error + 0.7 * extra(home)),
+      age,
+      n: b.n + 1,
+    });
   }
   const { a, b, margin } = expected(g, 0);
   // A sparse local feed cannot establish schedule strength on its own.

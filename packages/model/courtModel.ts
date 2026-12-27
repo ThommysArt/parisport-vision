@@ -483,7 +483,16 @@ function basketball(
     }));
   const margins = points[0].map((x, i) => x - points[1][i]),
     totals = points[0].map((x, i) => x + points[1][i]);
-  const win = rate(margins, (x) => x > 0);
+  // Use one continuous margin distribution before tipoff. A change to
+  // simulation count or fixture ID must not flip a close pregame pick.
+  // Live projections still condition on the clock and current score.
+  const projected = means[0] - means[1];
+  const cover = (edge: number) => 1 / (1 + Math.exp(-edge / (8.4 * pace)));
+  const win = live ? rate(margins, (x) => x > 0) : cover(projected);
+  if (!live)
+    out.context.push(
+      "Win and 6+ probabilities use a historical margin distribution. Quarter and player projections use simulated scores.",
+    );
   out.wins = [win, 1 - win];
   out.score = points.map(median).join(" : ");
   range(out, "Total points", totals);
@@ -512,7 +521,9 @@ function basketball(
     market(
       out,
       name + " by 6+",
-      rate(margins, (x) => (i ? -x : x) >= 6),
+      live
+        ? rate(margins, (x) => (i ? -x : x) >= 6)
+        : cover((i ? -projected : projected) - 5.5),
     );
   }
   out.context.push(
@@ -540,6 +551,41 @@ function court(title: string) {
   )
     return "Hard";
   return "All surfaces";
+}
+// Relative strength inferred from opponent-adjusted point margins. Older
+// packs do not contain this vector. Treat partial pairs as unavailable.
+export function pointGap(
+  tour: Game["tour"],
+  surface: string,
+  a: number[] | undefined,
+  b: number[] | undefined,
+  rankLogRatio?: number,
+) {
+  if (
+    !a ||
+    !b ||
+    a.length !== 5 ||
+    b.length !== 5 ||
+    !a.every(Number.isFinite) ||
+    !b.every(Number.isFinite)
+  )
+    return;
+  const delta = a.map((v, i) => v - b[i]);
+  const index = ["Hard", "Clay", "Grass"].indexOf(surface);
+  // Missing surface falls back to the long all-court rating.
+  const court = index < 0 ? delta[1] : delta[index + 2];
+  const [fast, slow] = delta;
+  // Paired logistic regression on 2018–23 matches. Scale 18 converts
+  // match log odds to the approximate best-of-three service gap.
+  const gap =
+    rankLogRatio === undefined
+      ? tour === "ATP"
+        ? 0.311 * fast + 0.2 * slow + 0.366 * court
+        : 0.41 * fast + 0.147 * slow + 0.231 * court
+      : tour === "ATP"
+        ? 0.31 * fast + 0.365 * court + (0.164 * rankLogRatio) / 18
+        : 0.378 * fast + 0.205 * court + (0.182 * rankLogRatio) / 18;
+  return clamp(gap, -0.12, 0.12);
 }
 function tennis(g: Game, out: Analysis, scenario: number) {
   if (/next gen(?:eration)? (?:atp )?finals/i.test(g.title)) {
@@ -656,6 +702,7 @@ function tennis(g: Game, out: Analysis, scenario: number) {
       pressure,
       trend,
       rank: p.rank,
+      ratings: stats?.points,
       strength,
       ace: ratio(val(6), val(2)),
       df: ratio(val(7), val(2)),
@@ -719,15 +766,47 @@ function tennis(g: Game, out: Analysis, scenario: number) {
     -0.12,
     0.12,
   );
-  const adjustment = (mix * (ratingGap - (service[0] - service[1]))) / 2;
-  out.context.push(
-    "Serve gap · " +
-      pct(mix) +
-      (ranked ? " Elo and tour ranks" : " Elo") +
-      ", " +
-      pct(1 - mix) +
-      " serve, return and form.",
+  const opponentGap = pointGap(
+    g.tour,
+    surface,
+    left.ratings,
+    right.ratings,
+    ranked ? Math.log(right.rank! / left.rank!) : undefined,
   );
+  const weight = opponentGap === undefined ? mix : 0.85;
+  const adjustment =
+    (weight * ((opponentGap ?? ratingGap) - (service[0] - service[1]))) / 2;
+  if (opponentGap !== undefined) {
+    const courtIndex = ["Hard", "Clay", "Grass"].indexOf(surface);
+    if (courtIndex >= 0 && left.ratings && right.ratings) {
+      const current = left.ratings[0] - right.ratings[0];
+      const specific =
+        left.ratings[courtIndex + 2] - right.ratings[courtIndex + 2];
+      if (current * specific < 0)
+        out.warnings.push(
+          "Recent point results and " +
+            surface.toLowerCase() +
+            " court ratings favor different players.",
+        );
+    }
+    out.context.push(
+      "Serve gap · " +
+        pct(weight) +
+        " opponent-adjusted point ratings" +
+        (ranked ? " and ranks" : "") +
+        ", " +
+        pct(1 - weight) +
+        " serve, return and form.",
+    );
+  } else
+    out.context.push(
+      "Serve gap · " +
+        pct(mix) +
+        (ranked ? " Elo and tour ranks" : " Elo") +
+        ", " +
+        pct(1 - mix) +
+        " serve, return and form.",
+    );
   const ability = service.map((p, i) =>
     clamp(
       p + (i ? -adjustment : adjustment) - (scenario === 4 + i ? 0.04 : 0),
@@ -928,6 +1007,10 @@ export function analyze(
   if (g.tour === "NBA") basketball(g, out, schedule, scenario, report);
   else tennis(g, out, scenario);
   if (out.wins.length) {
+    if (Math.max(...out.wins) < 0.6)
+      out.warnings.push(
+        "Close matchup · neither side reaches a 60% win probability.",
+      );
     const check = (
       validation as Record<string, { n?: number; totalMAE?: number }>
     )[g.tour];

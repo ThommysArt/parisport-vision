@@ -11,6 +11,8 @@ import unicodedata
 import urllib.request
 from collections import defaultdict
 
+from point_ratings import PointRatings
+
 root = pathlib.Path(__file__).resolve().parents[1]
 cache = pathlib.Path(os.environ.get("COURT_CACHE", root / ".court-cache"))
 cache.mkdir(exist_ok=True)
@@ -63,13 +65,18 @@ def tennis(tour):
             return [h, a, stamp, first[name], matches[name]]
 
         return {
-            name: dict(v, bio=bio(name))
+            name: dict(
+                v,
+                bio=bio(name),
+                points=[round(x, 6) for x in points.ratings[name]],
+            )
             for name, v in profiles.items()
             if v["all"][0] >= 3 and recent[name] >= year - 1
         }
 
     profiles = defaultdict(lambda: defaultdict(lambda: [0] * 12))
     ratings = defaultdict(lambda: 1500.0)
+    points = PointRatings()
     validation = []
     frozen = None
     for row in sorted(
@@ -82,6 +89,7 @@ def tennis(tour):
             frozen = snapshot()
         season = int(day[:4])
         if last_year is not None and season != last_year:
+            points.decay()
             for name, stats in profiles.items():
                 for key in ["all", "Hard", "Clay", "Grass", "Carpet"]:
                     if key in stats:
@@ -211,6 +219,15 @@ def tennis(tour):
             delta = 24 / (1 + 10 ** ((ratings[names[0]] - ratings[names[1]]) / 400))
             ratings[names[0]] += delta
             ratings[names[1]] -= delta
+            if "[" not in row["score"] and "Next Gen" not in row["tourney_name"]:
+                points.observe(
+                    names,
+                    row["surface"],
+                    [
+                        (num(p + "_1stWon") + num(p + "_2ndWon")) / num(p + "_svpt")
+                        for p in ("w", "l")
+                    ],
+                )
         for i, name in enumerate(names):
             recent[name] = season
             profiles[name]["rating"] = [round(ratings[name])]
