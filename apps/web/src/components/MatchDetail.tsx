@@ -9,6 +9,7 @@ import { Star, Shirt } from "lucide-react";
 import { formationRows } from "@vision/model/formation";
 import { useEffect, useState } from "react";
 import type { Fixture } from "@vision/model";
+import { halftimeScenarios } from "@vision/model/halftime";
 import { scorer } from "@vision/model";
 import type { EventGame } from "@vision/model/feeds";
 import type { Absence } from "@vision/model/context";
@@ -129,7 +130,9 @@ function Review({ target }: { target: DetailTarget }) {
         {r.trees ? (
           <p className="note">
             {r.useTrees
-              ? "International clubs use boosted trees with context. The other models provide independent checks."
+              ? r.clubMargin === undefined
+                ? "International clubs use boosted trees with context."
+                : "The club forecast combines boosted trees, scoring rates and opponent strength across domestic and international games."
               : "Boosted trees compare patterns across competitions. This model is being evaluated separately here."}
           </p>
         ) : null}
@@ -890,6 +893,38 @@ function Lab({ target }: { target: DetailTarget }) {
           </p>
         )}
       </Panel>
+      {f.league !== "CLUB" &&
+        f.league !== "INT" &&
+        (p.minute === 0 || p.minute === 45) && (
+          <Panel>
+            <details key={p.minute} open={p.minute === 45}>
+              <summary>Halftime scenarios</summary>
+              <p className="note">
+                Full-time chances by halftime score. This comparison uses the
+                pre-match rates and score alone. Scenario controls affect the
+                simulation above.
+              </p>
+              <div className="result-row subtle">
+                <span>At the break</span>
+                <span>Home</span>
+                <span>Draw</span>
+                <span>Away</span>
+              </div>
+              {halftimeScenarios(
+                target.forecast.m,
+                p.minute === 45 ? p.score : undefined,
+              ).map(({ label, p: probabilities }, i) => (
+                <ResultRow
+                  key={label}
+                  label={
+                    (i === 0 && p.minute === 45 ? "Selected · " : "") + label
+                  }
+                  p={probabilities}
+                />
+              ))}
+            </details>
+          </Panel>
+        )}
       {similar.length ? (
         <Panel>
           <h2>Similar situations</h2>

@@ -1,3 +1,4 @@
+import { priorSignal, type PriorSignal } from "./historicalStrength.ts";
 import type { League } from "./index.ts";
 
 // Day in UTC, teams, goals, pressure proxies, first-half goals.
@@ -12,8 +13,9 @@ export type Row = [
   number,
   number,
   number?, // neutral venue
-  number?, // home xG
-  number?, // away xG
+  (number | null)?, // missing xG uses explicit null before optional history
+  (number | null)?,
+  PriorSignal?,
 ];
 export const DAY = 86400000;
 export const epoch = (iso: string) => Math.floor(Date.parse(iso) / DAY);
@@ -69,7 +71,7 @@ export function csvRows(text: string, code: string): Row[] {
     const known = xg.every(
       (v) => v && Number.isFinite(+v) && +v >= 0 && +v < 20,
     );
-    out.push([
+    const row: Row = [
       day,
       h,
       a,
@@ -79,8 +81,12 @@ export function csvRows(text: string, code: string): Row[] {
       pressure("A"),
       Number(val("HTHG") || -1),
       Number(val("HTAG") || -1),
-      ...(known ? ([0, Number(xg[0]), Number(xg[1])] as const) : ([] as const)),
-    ]);
+    ];
+    const signal = priorSignal(val);
+    if (known || signal)
+      row.push(0, known ? Number(xg[0]) : null, known ? Number(xg[1]) : null);
+    if (signal) row.push(signal);
+    out.push(row);
   }
   return out;
 }
@@ -128,7 +134,7 @@ export function fit(
     const weight =
       2 ** (-age / (global ? 730 : 210)) *
       (signals ? 1 + 0.7 * 2 ** (-age / 14) : 1);
-    const hasXg = signals && xh !== undefined && xa !== undefined;
+    const hasXg = signals && xh != null && xa != null;
     const mix = hasXg ? 0.55 : signals && ph >= 0 && pa >= 0 ? 0.32 : 0;
     h.push(id(home), id(away));
     a.push(id(away), id(home));

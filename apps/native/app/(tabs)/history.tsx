@@ -247,7 +247,7 @@ export default function History() {
           {pool === "INT"
             ? "National teams use ratings with separate score calibration. This table reflects the bundled evaluation."
             : pool === "CLUB"
-              ? "Club forecasts use boosted trees. They had the highest accuracy and lowest loss in this replay."
+              ? "Club forecasts combine boosted trees with scoring rates and opponent strength when domestic records are available."
               : "Domestic forecasts also use opponent-adjusted ratings where supported. This table reflects the bundled evaluation."}
         </Note>
       </View>

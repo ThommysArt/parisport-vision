@@ -31,15 +31,20 @@ try {
     "wta-serve.json",
     "courtSources.ts",
     "courtModel.ts",
+    ...(existsSync(join(source, "tennisForecast.ts"))
+      ? ["tennisForecast.ts"]
+      : []),
     "courts.ts",
     "feedCache.ts",
-    "court-evaluation.json",
   ])
     copyFileSync(
       join(file.endsWith(".ts") ? source : "packages/model", file),
       join(folder, file),
     );
   writeFileSync(join(folder, "court-data.json"), JSON.stringify(bundle));
+  // The evaluator must also work in a new checkout. Do not feed a
+  // previous run's validation statistics to the model being scored.
+  writeFileSync(join(folder, "court-evaluation.json"), "{}");
   // Passing is a live supplement outside this historical experiment.
   writeFileSync(
     join(folder, "passing.json"),
@@ -66,7 +71,7 @@ try {
         Date.parse(g.at) - 1,
         scenario,
         undefined,
-        replay ? 1200 : 256,
+        1200,
       );
       if (!a.wins.length) return;
       forecasts.push({ probabilities: a.wins, outcome: winner });
@@ -89,6 +94,7 @@ try {
         Math.abs(total - mid),
         Number(total >= lo && total <= hi),
         (1 - simple) ** 2,
+        Number(simple > 0.5),
       ]);
     }
     if (tour === "NBA") {
@@ -146,6 +152,7 @@ try {
       totalMAE: mean(2),
       intervalCoverage: mean(3),
       simpleRecordBrier: mean(4),
+      simpleRecordAccuracy: mean(5),
     };
     // A tour with no scored games (e.g. no private NBA pack in the cache)
     // must not write nulls into the shipped files.
@@ -166,14 +173,16 @@ try {
         },
         record: {
           n: stats.n,
-          accuracy: stats.accuracy,
+          accuracy: stats.simpleRecordAccuracy,
           brier: stats.simpleRecordBrier,
         },
       };
     }
     console.log(tour, { eligible, ...stats });
     if (replay)
-      console.table(confidenceReport(forecasts).filter((x) => x.threshold > 0.5));
+      console.table(
+        confidenceReport(forecasts).filter((x) => x.threshold > 0.5),
+      );
   }
   if (!replay) {
     writeFileSync(

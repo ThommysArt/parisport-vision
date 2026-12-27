@@ -8,7 +8,7 @@
 //
 //   node ml/tennis-replay.mjs
 //
-// Use --compare for the 1,200-draw comparison of all three rating layers.
+// Use --compare for the 1,200-draw comparison of the four rating layers.
 // The short app feed covers seven previous days. Tournament start dates
 // cannot establish the order of rounds, so entries on the same day stay out.
 import {
@@ -27,22 +27,30 @@ const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 // [name, [from, to]] pairs applied to packages/model/courtModel.ts. Each
 // `from` must appear verbatim in the source or the run aborts.
 const compare = process.argv.includes("--compare");
+const previous = [
+  ['!ranked && g.tour === "ATP"', "false"],
+  ["const career = careerEstimate(", "const career = undefined && careerEstimate("],
+  ["const scale = career || opponentGap !== undefined ? 0.85 : 1;", "const scale = 1;"],
+  ["const forecast = live", "const forecast = true"],
+];
 const pointStats = [
   "point stats",
   [
+    ...previous,
     ['const mix = g.tour === "ATP" ? 0.25 : 0.5;', "const mix = 0;"],
     ["ratings: stats?.points", "ratings: undefined"],
   ],
 ];
 const variants = [
   pointStats,
-  ["previous blend", [["ratings: stats?.points", "ratings: undefined"]]],
+  ["previous blend", [...previous, ["ratings: stats?.points", "ratings: undefined"]]],
+  ["point ratings", previous],
   ["shipped", []],
   ["trend 0.0015", [["0.003 * trend", "0.0015 * trend"]]],
   ["trend 0.0045", [["0.003 * trend", "0.0045 * trend"]]],
   [
     "no rank",
-    [["const ranked = sides.every", "const ranked = false && sides.every"]],
+    [["rank: p.rank,", "rank: undefined,"]],
   ],
   [
     "workload 0",
@@ -137,6 +145,7 @@ const SHIPPED = [
   "wta-serve.json",
   "courtSources.ts",
   "courtModel.ts",
+  "tennisForecast.ts",
   "courts.ts",
   "feedCache.ts",
   "passing.json",
@@ -154,7 +163,7 @@ const matches = {
   WTA: loadMatches("WTA", bundle.year, snapshot),
 };
 
-for (const [name, replacements] of compare ? variants.slice(0, 3) : variants) {
+for (const [name, replacements] of compare ? variants.slice(0, 4) : variants) {
   const folder = mkdtempSync(join(tmpdir(), "pv-tennis-"));
   for (const file of SHIPPED)
     copyFileSync(join(base, file), join(folder, file));

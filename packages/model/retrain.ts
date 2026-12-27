@@ -24,7 +24,7 @@ export function mergeRows(
     }
     // A provider result with half-time or xG data takes precedence over
     // the secondary scoreboard. A newer CSV can still correct that record.
-    if (scoreboard && (prior[7] >= 0 || prior[10] !== undefined)) continue;
+    if (scoreboard && (prior[7] >= 0 || prior[10] != null)) continue;
     if (prior[3] !== r[3] || prior[4] !== r[4]) {
       rows.set(key, r);
       continue;
@@ -39,14 +39,16 @@ export function mergeRows(
         merged[j] = prior[j];
       }
     }
-    if (
-      r[10] === undefined &&
-      prior[10] !== undefined &&
-      prior[11] !== undefined
-    ) {
+    if (r[10] == null && prior[10] != null && prior[11] != null) {
       merged[9] ??= prior[9] ?? 0;
       merged[10] = prior[10];
       merged[11] = prior[11];
+    }
+    if (!r[12] && prior[12]) {
+      merged[9] ??= prior[9] ?? 0;
+      merged[10] ??= null;
+      merged[11] ??= null;
+      merged[12] = prior[12];
     }
     rows.set(key, merged);
   }
@@ -211,7 +213,7 @@ export async function retrainPools(
       const result = retrain(merged[code] ?? [], cut, old.name);
       validate(result.league);
       fitted[code] = result.league;
-      attach(result.league, merged[code] ?? [], cut);
+      attach(result.league, merged[code] ?? [], cut, merged);
       n += result.n;
       hits += result.hits;
       loss += result.loss;

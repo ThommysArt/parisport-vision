@@ -144,7 +144,7 @@ export async function loadModel(
   progress("Training form specialists");
   await tick();
   for (const [code, model] of Object.entries(leagues)) {
-    attach(model, results[code] as Row[], cut);
+    attach(model, results[code] as Row[], cut, results);
     progress("Trained " + model.name);
     await tick();
   }

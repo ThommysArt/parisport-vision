@@ -7,6 +7,7 @@ import { useState, useMemo, useEffect } from "react";
 import { View, Linking } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { type adjusted } from "@vision/model/context";
+import { halftimeScenarios } from "@vision/model/halftime";
 import { analogues, simulate } from "@vision/model/specialists";
 import { DAY } from "@vision/model/fit";
 import { type Fixture } from "@vision/model";
@@ -117,6 +118,12 @@ export function Review({
             }[r.decision]
           }
         </Note>
+        {r.clubMargin !== undefined && (
+          <Note>
+            The club forecast combines boosted trees, scoring rates and opponent
+            strength across domestic and international games.
+          </Note>
+        )}
         {price && (
           <>
             <ResultRow label="Price · 1 / X / 2" p={price} />
@@ -674,6 +681,15 @@ export function Lab({ report: r, match }: { report: Report; match: Fixture }) {
           <Note>Simulating…</Note>
         )}
       </View>
+      {match.league !== "CLUB" &&
+        match.league !== "INT" &&
+        (minute === 0 || minute === 45) && (
+          <Halftime
+            key={minute}
+            rates={r.m}
+            score={minute === 45 ? score : undefined}
+          />
+        )}
       {!!similar.length && (
         <View style={s.box}>
           <T w={8} size={18}>
@@ -711,5 +727,35 @@ export function Lab({ report: r, match }: { report: Report; match: Fixture }) {
         </View>
       )}
     </>
+  );
+}
+
+function Halftime({ rates, score }: { rates: Report["m"]; score?: number[] }) {
+  const { s, mint } = useTheme();
+  const [open, toggle] = useState(!!score);
+  return (
+    <View style={s.box}>
+      <Tap onPress={() => toggle(!open)}>
+        <View style={s.between}>
+          <T w={8}>Halftime scenarios</T>
+          <T color={mint}>{open ? "Hide" : "Show"}</T>
+        </View>
+      </Tap>
+      {open && (
+        <>
+          <Note>
+            Full-time chances by halftime score, in home, draw and away order.
+            Only pre-match rates and the score enter this comparison.
+          </Note>
+          {halftimeScenarios(rates, score).map(({ label, p }, i) => (
+            <ResultRow
+              key={label}
+              label={(i === 0 && score ? "Selected · " : "") + label}
+              p={p}
+            />
+          ))}
+        </>
+      )}
+    </View>
   );
 }

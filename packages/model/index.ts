@@ -43,7 +43,7 @@ function hitTwo(x: number, y: number) {
   if (x < 2) return 0;
   return (x * (x - 1)) / ((y + 1) * (y + 2));
 }
-function poisson(rate: number) {
+export function poisson(rate: number) {
   if (!Number.isFinite(rate) || rate <= 0 || rate > 20)
     throw RangeError("Invalid goal rate");
   const p = [Math.exp(-rate)];

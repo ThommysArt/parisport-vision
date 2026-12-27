@@ -96,7 +96,7 @@ function register(data: Data) {
   // weekly download clock. Rebuild specialists at the actual fit cutoff.
   const trained = data.runs.find((run) => !run.failed)?.time ?? data.last;
   for (const [code, model] of Object.entries(data.leagues))
-    attach(model, data.results[code], Math.floor(trained / DAY));
+    attach(model, data.results[code], Math.floor(trained / DAY), data.results);
   return data;
 }
 const seed: Data = {
@@ -410,6 +410,7 @@ async function training(mode: string) {
       });
       context.press = [...reports.values()];
       const squads = { ...context.squads };
+      const incomplete = new Set(context.incompleteSquads);
       try {
         const fpl = squadNews(
           JSON.parse(
@@ -456,11 +457,14 @@ async function training(mode: string) {
               )
                 delete squads[team];
             Object.assign(squads, fresh);
+            incomplete.delete(code);
           } catch {
+            incomplete.add(code);
             newsMissing = true;
           }
         },
       );
+      context.incompleteSquads = [...incomplete];
       context.squads = squads;
     }
     let n = 0,
@@ -474,7 +478,7 @@ async function training(mode: string) {
       const result = retrain(results[code], cut, leagues[code].name);
       validate(result.league);
       leagues[code] = result.league;
-      attach(result.league, results[code], cut);
+      attach(result.league, results[code], cut, results);
       n += result.n;
       hits += result.hits;
       loss += result.loss;

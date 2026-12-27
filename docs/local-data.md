@@ -35,6 +35,10 @@ pnpm data save /absolute/new-private-directory
 
 Use authorized name-to-ID pairs in `historical-crests.json` and dated team-to-[passes, potential assists] averages in `passing.json` for those optional displays. Never commit generated packs, source caches or builds. Check the release date, provider coverage and historical assumptions before relying on an evaluation. Some integration tests intentionally target the December 2026 pack and need matching fixtures when rolling to a new season.
 
+## Incomplete squad reports
+
+By default the football build stops when a squad report is missing. For a local rebuild with unavailable reports, setting `ALLOW_PARTIAL_SQUADS=1` during training records affected competitions and prints the missing paths. Review warns about partial coverage before lineup confirmation. An unrelated parsing or file access error still stops the build.
+
 ## Testing without provider access
 
 In a disposable clean checkout only, install dependencies and run `node tests/fixtures.mjs`, then follow [CI](../.github/workflows/check.yml). The generator makes invented scores, weights, players and events for regression tests, including names used by lookup tests. It never downloads data. Both client entry points reject these fixtures outside the isolated jsdom harness. Never publish CI output, mix fixtures with real inputs or train in that checkout. Discard the checkout afterwards. Test results establish software behavior only.

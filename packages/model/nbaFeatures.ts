@@ -23,6 +23,15 @@ export function features(g: Game, rows: Rows, i: number) {
   return [g.neutral ? 0 : i ? -1 : 1, ...team(rows[i]), ...team(rows[1 - i])];
 }
 
+// A team's defensive rating should respond less to its opponent's
+// unusually hot or cold shooting. Retain the full effect of shot volume.
+function shootingDeviation(side: Game["sides"][number]) {
+  const box = side.box;
+  return box && box.attempts >= box.three && box.three >= 0
+    ? 3 * (box.three - 0.36 * box.attempts)
+    : 0;
+}
+
 // A margin rating in points, updated by each result relative to the opponent
 // at tip-off. The archive has at most ~340 days. Keep the same bounded
 // lookback in evaluation even if a longer archive is available.
@@ -59,23 +68,15 @@ export function scheduleMargin(
     )
       continue;
     const { a, b, margin } = expected(game, age);
-    // A team's defensive rating should respond less to its opponent's
-    // unusually hot or cold shooting. Retain the full effect of shot volume.
-    const extra = (side: Game["sides"][number]) => {
-      const box = side.box;
-      return box && box.attempts >= box.three && box.three >= 0
-        ? 3 * (box.three - 0.36 * box.attempts)
-        : 0;
-    };
     const delta = (error: number) => 0.05 * Math.max(-25, Math.min(25, error));
     const error = home.points! - away.points! - margin;
     teams.set(home.id, {
-      rating: a.rating + delta(error + 0.7 * extra(away)),
+      rating: a.rating + delta(error + 0.7 * shootingDeviation(away)),
       age,
       n: a.n + 1,
     });
     teams.set(away.id, {
-      rating: b.rating + delta(-error + 0.7 * extra(home)),
+      rating: b.rating + delta(-error + 0.7 * shootingDeviation(home)),
       age,
       n: b.n + 1,
     });
@@ -84,4 +85,108 @@ export function scheduleMargin(
   // A sparse local feed cannot establish schedule strength on its own.
   const weight = 0.8 * Math.min(1, a.n / 20, b.n / 20);
   return { margin, weight };
+}
+
+// Learn team strength from wins and losses separately from points scored.
+// The graph re-evaluates the whole opposition at the forecast date. Its
+// weighted linear equations have the form
+// (6 + games) * rating = adjusted margin sum + opponent rating sum.
+export function matchStrength(
+  g: Game,
+  schedule: Parameters<typeof scheduleMargin>[1],
+  ridge: number,
+) {
+  const prior = scheduleMargin(g, schedule);
+  const fallback = {
+    margin: ridge + prior.weight * (prior.margin - ridge),
+    ensemble: false,
+    weight: prior.weight,
+    scale: 8.4,
+    disagreement: false,
+  };
+  if (prior.weight < 0.8) return fallback;
+
+  const teams = new Map<string, number>();
+  const index = (id: string) => {
+    if (!teams.has(id)) teams.set(id, teams.size);
+    return teams.get(id)!;
+  };
+  const home = index(g.sides[0].id);
+  const away = index(g.sides[1].id);
+  for (const { game } of schedule)
+    for (const side of game.sides) index(side.id);
+  const n = teams.size;
+  // Do not allocate an unbounded square matrix from an external feed.
+  if (n < 10 || n > 64) return fallback;
+  const last = new Float64Array(n).fill(Infinity);
+  const slow = new Float64Array(n),
+    fast = new Float64Array(n);
+  const matrix = new Float64Array(n * n);
+  const support = new Float64Array(n).fill(6);
+  const residual = new Float64Array(n);
+  const advance = (i: number, age: number) => {
+    const gap = last[i] - age;
+    slow[i] *= 2 ** (-gap / 360);
+    fast[i] *= 2 ** (-gap / 100);
+    last[i] = age;
+    return gap < 1.5 ? -2 : 0;
+  };
+  for (let i = schedule.length - 1; i >= 0; i--) {
+    const { game, age } = schedule[i];
+    const [a, b] = game.sides;
+    const diff = a.points! - b.points!;
+    if (!Number.isFinite(a.points) || !Number.isFinite(b.points) || diff === 0)
+      continue;
+    const h = index(a.id),
+      t = index(b.id);
+    const offset = (game.neutral ? 0 : 2.2) + advance(h, age) - advance(t, age);
+    function update(rating: Float64Array, gain: number) {
+      const expected = rating[h] - rating[t] + offset;
+      const p = 1 / (1 + Math.exp(-expected / 8.4));
+      const change =
+        gain * Math.max(-25, Math.min(25, 34 * (Number(diff > 0) - p)));
+      rating[h] += change;
+      rating[t] -= change;
+    }
+    update(slow, 0.025);
+    update(fast, 0.11);
+    const w = 2 ** (-age / 35);
+    support[h] += w;
+    support[t] += w;
+    matrix[h * n + t] += w;
+    matrix[t * n + h] += w;
+    residual[h] += w * (diff - offset + 0.7 * shootingDeviation(b));
+    residual[t] += w * (-diff + offset + 0.7 * shootingDeviation(a));
+  }
+  const site = (g.neutral ? 0 : 2.2) + advance(home, 0) - advance(away, 0);
+  let current = new Float64Array(n),
+    next = new Float64Array(n);
+  for (let step = 0; step < 6; step++) {
+    for (let i = 0; i < n; i++) {
+      let total = residual[i];
+      for (let j = 0; j < n; j++) total += matrix[i * n + j] * current[j];
+      next[i] = total / support[i];
+    }
+    [current, next] = [next, current];
+  }
+  const graph = current[home] - current[away];
+  const long = slow[home] - slow[away];
+  const short = fast[home] - fast[away];
+  // A fast results tracker partly repeats recent margins. In a joint
+  // logistic fit the correction is negative, damping short winning streaks.
+  const margin =
+    1.1 * site +
+    0.45 * (prior.margin - site) +
+    0.5 * graph +
+    0.65 * long -
+    0.15 * short;
+  // Training seasons showed greater outcome uncertainty before January.
+  const scale = new Date(g.at).getUTCMonth() >= 9 ? 8.4 / 0.9 : 8.4;
+  return {
+    margin,
+    ensemble: true,
+    weight: prior.weight,
+    scale,
+    disagreement: (site + long) * (site + graph) < 0,
+  };
 }

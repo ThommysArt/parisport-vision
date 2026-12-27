@@ -1,3 +1,4 @@
+import { clubForecast } from "./club.ts";
 import { nationalForecast, nationalMargin } from "./national.ts";
 import { domesticRates } from "./domestic.ts";
 import { treeForecast, type Forest } from "./tree.ts";
@@ -114,6 +115,13 @@ export function review(
   const pack = context.scouting;
   const profiles = sides.map((s) => s.profile);
   const confirmed = match.lineups;
+  if (!confirmed && context.incompleteSquads?.includes(match.league))
+    warn(
+      "Partial squad coverage",
+      "Some injury or suspension reports were unavailable at the last fit. Check the starting lineups.",
+      "Watch",
+      "Squad",
+    );
   const venue = location(
     match.venueId,
     "awayId" in match ? String(match.awayId) : undefined,
@@ -471,19 +479,30 @@ export function review(
       "Watch",
     );
   const useTrees = match.league === "CLUB" && !!trees;
+  const clubMargin = useTrees
+    ? nationalMargin(match, expert?.league.club)
+    : undefined;
+  if (
+    trees &&
+    clubMargin !== undefined &&
+    (trees.home - trees.away) * clubMargin < 0
+  )
+    warn(
+      "Opposing club ratings",
+      "Boosted trees and the combined domestic and international record favor opposite clubs.",
+      "Watch",
+    );
+  const adjustments = sides.map((s, i) => s.attack + sides[1 - i].defence);
   const m = ratingsOnly
     ? nationalForecast(
         base.home,
         base.away,
-        sides.map((s, i) => s.attack + sides[1 - i].defence),
+        adjustments,
         match,
         expert?.league.national,
       )
     : useTrees && trees
-      ? markets(
-          trees.home * Math.exp(sides[0].attack + sides[1].defence),
-          trees.away * Math.exp(sides[1].attack + sides[0].defence),
-        )
+      ? clubForecast(trees, base, adjustments, !!match.neutral, clubMargin)
       : candidate;
   const challenger = expert
     ? // Give both models the same team news so known absences do not
@@ -580,6 +599,7 @@ export function review(
     m,
     trees,
     useTrees,
+    clubMargin,
     ratingsOnly,
     candidate,
     warnings,

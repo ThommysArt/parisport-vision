@@ -1,5 +1,7 @@
 # Historical court model evaluation
 
+For the latest models and multi-season tests, see the [NBA](nba-experts.md) and [tennis](tennis-experts.md) reports. The updated benchmark runs 1,200 trials and calculates the simple record baseline’s accuracy from its own predictions. Older exports copied the main forecast’s accuracy into that field.
+
 This report describes a private December 2026 pack. The public source excludes the data and weights. CI fixtures are invented and have no predictive significance. Review [provider limits](../THIRD_PARTY.md) and [setup](local-data.md) before importing data.
 
 The December 14, 2026 build includes 1,041 NBA game records and derived profiles for 293 ATP and 299 WTA players. The UI shows estimates only for upcoming fixtures. Team IDs and normalized player names are matched within a tour. Unmatched names reduce coverage.

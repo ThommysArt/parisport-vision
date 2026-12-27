@@ -1,5 +1,5 @@
 // Run from the repository root with Football-Data CSVs in data/raw/<season>.
-// No snapshot results or prices enter these forecasts. The client modules
+// Prices can enter only through prior completed games. The client modules
 // import pack files, but no generated tree, venue or timing data is used.
 import { readFileSync } from "node:fs";
 import {
@@ -9,18 +9,28 @@ import {
   DAY,
   windowStart,
 } from "../packages/model/fit.ts";
+import {
+  trainHistory,
+  historyInputs,
+} from "../packages/model/historicalStrength.ts";
 import { attach } from "../packages/model/specialists.ts";
 import { adjusted } from "../packages/model/context.ts";
 import { confidenceReport } from "../packages/model/confidence.ts";
 import { markets } from "../packages/model/index.ts";
 
+const seasonOnly = process.argv.includes("--season-prices");
 const weekly = process.argv.includes("--weekly");
 const calibrate = process.argv.includes("--calibrate");
-const dev = calibrate || process.argv.includes("--development");
+const fitHistory = process.argv.includes("--fit-history");
+const stripPrices =
+  calibrate || fitHistory || process.argv.includes("--no-history-prices");
+const dev = fitHistory || calibrate || process.argv.includes("--development");
 const from = epoch(
-  calibrate ? "2018-08-01" : dev ? "2020-08-01" : "2024-08-01",
+  calibrate || fitHistory ? "2018-08-01" : dev ? "2020-08-01" : "2024-08-01",
 );
-const end = epoch(calibrate ? "2023-08-01" : dev ? "2024-08-01" : "2026-12-22");
+const end = epoch(
+  calibrate || fitHistory ? "2023-08-01" : dev ? "2024-08-01" : "2026-12-22",
+);
 const codes = [
   "E0",
   "SP1",
@@ -76,7 +86,18 @@ for (const code of codes) {
     );
     const test = rows.filter((r) => r[0] >= start && r[0] < stop);
     if (test.length) {
-      const history = rows.filter((r) => r[0] < start);
+      const seasonStart =
+        Date.UTC(
+          new Date(start * DAY).getUTCFullYear() -
+            Number(new Date(start * DAY).getUTCMonth() < 6),
+          6,
+          1,
+        ) / DAY;
+      const earlier = rows.filter((r) => r[0] < start);
+      const archived = fitHistory ? trainHistory(earlier) : undefined;
+      const history = earlier.map((r) =>
+        stripPrices || (seasonOnly && r[0] < seasonStart) ? r.slice(0, 12) : r,
+      );
       const model = fit(history, start, code);
       attach(model, history, start);
       const covered = new Set(Object.keys(model.teams));
@@ -100,6 +121,32 @@ for (const code of codes) {
           start * DAY,
           { cutoff: Infinity },
         );
+        const ratings = archived ?? f.expert?.league.dynamic?.history;
+        const priorPrices =
+          ratings && known
+            ? historyInputs(ratings, [home, away], d, false)
+            : undefined;
+        if (fitHistory) {
+          const [i, j] = f.sides.map(
+            (s, i) => s.attack + f.sides[1 - i].defence,
+          );
+          // Fit on pre-context rates. Both models receive identical adjustments.
+          if (priorPrices && f.expert?.league.dynamic)
+            records.push([
+              x,
+              y,
+              (Math.log(f.m.home * f.m.away) - i - j) / 2,
+              (Math.log(f.m.home / f.m.away) - i + j) / 2,
+              (i + j) / 2,
+              (i - j) / 2,
+              f.expert.league.dynamic.dependence,
+              priorPrices.strength,
+              priorPrices.pace,
+              priorPrices.weight,
+              priorPrices.totalWeight,
+            ]);
+          continue;
+        }
         if (calibrate) {
           const dynamic = f.expert?.league.dynamic;
           const h = dynamic?.teams.get(home),
@@ -144,6 +191,9 @@ for (const code of codes) {
           x,
           y,
           pick,
+          rates: [f.m.home, f.m.away],
+          halftime: [ht, at],
+          historyWeight: priorPrices?.weight ?? 0,
           changed: pick !== prior.result.indexOf(Math.max(...prior.result)),
           eventualGap: Math.abs(x - y),
           aheadAtHalf: ht >= 0 && at >= 0 && direction * (ht - at) > 0,
@@ -216,7 +266,7 @@ function errors(sample) {
 function meanAccuracy(sample, key) {
   return sample.reduce((n, r) => n + r[key].accuracy, 0) / sample.length;
 }
-if (calibrate || process.argv.includes("--predictions")) {
+if (calibrate || fitHistory || process.argv.includes("--predictions")) {
   console.log(JSON.stringify(records));
 } else
   console.log(
@@ -226,6 +276,8 @@ if (calibrate || process.argv.includes("--predictions")) {
         cadence: weekly ? "seven days" : "monthly",
         errors: {
           all: errors(records),
+          historical: errors(records.filter((r) => r.historyWeight > 0)),
+          fullySupported: errors(records.filter((r) => r.historyWeight === 1)),
           drawAtLeast28: errors(
             records.filter((r) => r.probabilities[1] >= 0.28),
           ),

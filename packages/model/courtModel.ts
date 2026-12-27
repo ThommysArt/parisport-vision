@@ -1,6 +1,7 @@
+import { careerEstimate, setForecast } from "./tennisForecast.ts";
 import atpPrior from "./atp-serve.json" with { type: "json" };
 import wtaPrior from "./wta-serve.json" with { type: "json" };
-import { ratingDays, scheduleMargin } from "./nbaFeatures.ts";
+import { ratingDays, matchStrength } from "./nbaFeatures.ts";
 import { predictScore } from "./nbaFit.ts";
 import passing from "./passing.json" with { type: "json" };
 import { type Game, marketsOpen } from "./courts.ts";
@@ -304,15 +305,25 @@ function basketball(
   if (scenario === 3 || scenario === 4)
     out.context.push("Scoring tempo " + (scenario === 3 ? "+6%" : "−6%"));
   const ridge = sides.map((_, i) => predictScore(g, rows, i));
-  const { margin, weight } = scheduleMargin(g, schedule);
-  const shift = (weight * (margin - (ridge[0] - ridge[1]))) / 2;
-  out.context.push(
-    "Scoring margin · " +
-      pct(weight) +
-      " opponent-adjusted results, " +
-      pct(1 - weight) +
-      " recent box scores. Older results lose weight over time.",
-  );
+  const ridgeMargin = ridge[0] - ridge[1];
+  const strength = matchStrength(g, schedule, ridgeMargin);
+  const shift = (strength.margin - ridgeMargin) / 2;
+  if (strength.ensemble) {
+    out.context.push(
+      "The margin combines recent scores adjusted for opponent strength with short- and long-term win records. The total comes from recent box scores.",
+    );
+    if (strength.disagreement)
+      out.warnings.push(
+        "The recent scoring model and longer-term win record favor opposite teams.",
+      );
+  } else
+    out.context.push(
+      "Scoring margin · " +
+        pct(strength.weight) +
+        " opponent-adjusted results, " +
+        pct(1 - strength.weight) +
+        " recent box scores. Older results lose weight over time.",
+    );
   const means = sides.map((s, i) => {
     // Adjust both sides equally and oppositely to preserve the ridge total.
     const base = ridge[i] + (i ? -shift : shift);
@@ -487,7 +498,8 @@ function basketball(
   // simulation count or fixture ID must not flip a close pregame pick.
   // Live projections still condition on the clock and current score.
   const projected = means[0] - means[1];
-  const cover = (edge: number) => 1 / (1 + Math.exp(-edge / (8.4 * pace)));
+  const cover = (edge: number) =>
+    1 / (1 + Math.exp(-edge / (strength.scale * pace)));
   const win = live ? rate(margins, (x) => x > 0) : cover(projected);
   if (!live)
     out.context.push(
@@ -773,9 +785,30 @@ function tennis(g: Game, out: Analysis, scenario: number) {
     right.ratings,
     ranked ? Math.log(right.rank! / left.rank!) : undefined,
   );
-  const weight = opponentGap === undefined ? mix : 0.85;
+  const career = careerEstimate(
+    g.tour,
+    surface,
+    left,
+    right,
+    service[0] - service[1],
+  );
+  // ATP without both ranks relies more heavily on opponent strength.
+  const weight =
+    opponentGap === undefined && career === undefined
+      ? mix
+      : !ranked && g.tour === "ATP"
+        ? 0.9
+        : 0.85;
+  const rawGap = service[0] - service[1];
+  const target =
+    career && opponentGap !== undefined && g.tour === "ATP"
+      ? 0.9 * career.gap + 0.1 * opponentGap
+      : (career?.gap ?? opponentGap ?? ratingGap);
+  // A 15% reduction moderates overconfidence in the estimated margin.
+  // Keep the paired mean unchanged. Apply fitness scenarios afterwards.
+  const scale = career || opponentGap !== undefined ? 0.85 : 1;
   const adjustment =
-    (weight * ((opponentGap ?? ratingGap) - (service[0] - service[1]))) / 2;
+    (scale * (weight * target + (1 - weight) * rawGap) - rawGap) / 2;
   if (opponentGap !== undefined) {
     const courtIndex = ["Hard", "Clay", "Grass"].indexOf(surface);
     if (courtIndex >= 0 && left.ratings && right.ratings) {
@@ -789,6 +822,18 @@ function tennis(g: Game, out: Analysis, scenario: number) {
             " court ratings favor different players.",
         );
     }
+  }
+  if (career !== undefined) {
+    out.context.push(
+      "Serve gap · " +
+        pct(weight) +
+        " career, rank and court experience with " +
+        career.source +
+        ", " +
+        pct(1 - weight) +
+        " serve, return and form.",
+    );
+  } else if (opponentGap !== undefined) {
     out.context.push(
       "Serve gap · " +
         pct(weight) +
@@ -822,7 +867,6 @@ function tennis(g: Game, out: Analysis, scenario: number) {
     doubles = [[], []] as number[][],
     sets = [[], []] as number[][],
     ties: number[] = [],
-    first: number[] = [],
     stages = Array.from({ length: best }, () => [0, 0]);
   // Replay completed sets, then resume at the last reported game boundary.
   const [a, b] = g.sides.map((s) => s.periods);
@@ -904,7 +948,6 @@ function tennis(g: Game, out: Analysis, scenario: number) {
       }
       const w = set[0] > set[1] ? 0 : 1;
       stages[sum(sc)][w]++;
-      if (!sum(sc)) first.push(w);
       sc[w]++;
     }
     const key = sc.join("–");
@@ -919,15 +962,27 @@ function tennis(g: Game, out: Analysis, scenario: number) {
     }
     ties.push(tie);
   }
-  const win = rate(sets[0], (x) => x > best / 2);
+  const forecast = live
+    ? undefined
+    : setForecast(ability[0], ability[1], best, slam);
+  const win = forecast?.win ?? rate(sets[0], (x) => x > best / 2);
+  const setScores =
+    forecast?.scores ??
+    new Map([...scores].map(([key, v]) => [key, v / out.trials]));
+  const setStages =
+    forecast?.stages ?? stages.map((s) => s.map((p) => p / out.trials));
+  if (forecast)
+    out.context.push(
+      "Match and set chances combine nine form scenarios. Point simulations estimate game totals and player stats.",
+    );
   out.wins = [win, 1 - win];
-  out.score = [...scores].sort((a, b) => b[1] - a[1])[0][0];
-  stages.forEach((s, i) => {
+  out.score = [...setScores].sort((a, b) => b[1] - a[1])[0][0];
+  setStages.forEach((s, i) => {
     if (sum(s))
       out.flow.push({
         label: "S" + (i + 1),
-        left: s[0] / out.trials,
-        right: s[1] / out.trials,
+        left: s[0],
+        right: s[1],
       });
     if (sum(s))
       out.periods.push({
@@ -942,27 +997,16 @@ function tennis(g: Game, out: Analysis, scenario: number) {
   range(out, pointLabel, pts);
   line(out, "Total games", total);
   line(out, pointLabel, pts);
-  market(
-    out,
-    "Deciding set",
-    rate(
-      sets[0].map((x, i) => x + sets[1][i]),
-      (x) => x === best,
-    ),
-  );
+  market(out, "Deciding set", sum(setStages[best - 1]));
   market(
     out,
     "Any tie-break",
     rate(ties, (x) => x > 0),
   );
-  for (const [score, n] of scores) market(out, "Sets " + score, n / out.trials);
+  for (const [score, n] of setScores) market(out, "Sets " + score, n);
   for (let i = 0; i < 2; i++) {
     const name = g.sides[i].name;
-    market(
-      out,
-      name + " wins set 1",
-      rate(first, (x) => x === i),
-    );
+    market(out, name + " wins set 1", setStages[0][i]);
     const prefix = name + (live ? " remaining" : "");
     range(out, prefix + " aces", aces[i]);
     line(out, prefix + " aces", aces[i]);

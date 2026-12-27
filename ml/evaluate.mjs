@@ -1,6 +1,7 @@
 import frozen from "./trees-replay.json" with { type: "json" };
 import snapshot from "../packages/model/snapshot.json" with { type: "json" };
 import { fit, epoch, DAY } from "../packages/model/fit.ts";
+import { markets } from "../packages/model/index.ts";
 import { attach } from "../packages/model/specialists.ts";
 import { adjusted } from "../packages/model/context.ts";
 import { writeFileSync } from "node:fs";
@@ -22,7 +23,7 @@ for (const [code, data] of Object.entries(rows)) {
     const test = data.filter((m) => m[0] >= start && m[0] < stop);
     if (test.length) {
       const model = fit(data, start, code);
-      attach(model, data, start);
+      attach(model, data, start, rows);
       const context = {
         games: [],
         squads: {},
@@ -40,19 +41,24 @@ for (const [code, data] of Object.entries(rows)) {
 
         model.teams[h] ??= [0, 0];
         model.teams[a] ??= [0, 0];
-        const { base, m, candidate, challenger, risk, trees } = adjusted(
-          model,
-          f,
-          context,
-          {},
-          [],
-          start * DAY,
-          frozen,
-        );
+        const { base, m, candidate, challenger, risk, trees, expert, sides } =
+          adjusted(model, f, context, {}, [], start * DAY, frozen);
         const truth = x > y ? 0 : x === y ? 1 : 2;
         for (const [name, q] of Object.entries({
           base,
-          blend: candidate,
+          // The domestic candidate includes the deployed calibration.
+          // Rebuild the original 72/28 blend for a distinct comparison.
+          blend:
+            group === "domestic" && expert
+              ? markets(
+                  base.home ** 0.72 *
+                    expert.rates[0] ** 0.28 *
+                    Math.exp(sides[0].attack + sides[1].defence),
+                  base.away ** 0.72 *
+                    expert.rates[1] ** 0.28 *
+                    Math.exp(sides[1].attack + sides[0].defence),
+                )
+              : candidate,
           deployed: m,
           trees: trees ?? base,
           form: challenger ?? base,

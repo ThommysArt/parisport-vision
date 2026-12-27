@@ -1,3 +1,4 @@
+import { historyRates, trainHistory } from "./historicalStrength.ts";
 import { windowStart, type Row } from "./fit.ts";
 
 type Rating = {
@@ -13,6 +14,7 @@ type Dynamic = {
   home: number;
   away: number;
   dependence: number;
+  history: ReturnType<typeof trainHistory>;
 };
 
 const bound = (x: number, limit: number) =>
@@ -77,8 +79,8 @@ export function trainDomestic(rows: Row[], cut: number): Dynamic | undefined {
     }
     const scale = (home + away) / pressure;
     const measured = ph >= 0 && pa >= 0;
-    const expected = xh !== undefined && xa !== undefined;
-    const quality = (g: number, p: number, xg?: number) =>
+    const expected = xh != null && xa != null;
+    const quality = (g: number, p: number, xg?: number | null) =>
       expected ? xg! : measured ? p * scale : g;
     const r = 0.03 * (0.4 * x + 0.6 * quality(x, ph, xh) - u);
     const s = 0.03 * (0.4 * y + 0.6 * quality(y, pa, xa) - v);
@@ -119,6 +121,7 @@ export function trainDomestic(rows: Row[], cut: number): Dynamic | undefined {
   }
   return {
     teams,
+    history: trainHistory(games),
     home: home / n,
     away: away / n,
     dependence: bound(prior + gradient / information, 0.12),
@@ -164,9 +167,19 @@ export function domesticRates(
   const support = Math.min(1, h.observations / 5, a.observations / 5);
   const separation = (Math.abs(scoringGap) + Math.abs(balance)) / 2;
   const weight = support * Math.max(0.25, Math.min(1, separation / 0.2));
-  const gap = scoringGap + weight * (balance - scoringGap);
+  const priorGap = scoringGap + weight * (balance - scoringGap);
+  const historical = historyRates(
+    model.history,
+    names,
+    day,
+    neutral,
+    priorGap,
+    mean,
+  );
+  const gap = historical?.gap ?? priorGap;
+  const tempo = historical?.mean ?? mean;
   return {
-    rates: [Math.exp(mean + gap), Math.exp(mean - gap)],
+    rates: [Math.exp(tempo + gap), Math.exp(tempo - gap)],
     dependence: model.dependence,
   };
 }
