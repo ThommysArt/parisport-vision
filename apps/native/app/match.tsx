@@ -110,21 +110,21 @@ export default function Match() {
     );
   const { home, away, league } = f;
   const matchKey = params.id || [league, home, away].join("|");
-  const report = adjusted(
+  const teamReport = adjusted(
     leagues[league],
     f,
     context,
     players,
     prefs.changes[matchKey],
   );
-  const { m, sides } = report;
+  const { m, sides } = teamReport;
   const spread = handicap - 2.5;
   const game = context.games.find((g) => g.id === params.id);
   const picks =
     tab === 3 && game && !game.score && !game.ended
       ? eventChoices(
           game,
-          report,
+          teamReport,
           Date.now() - checked[game.at.slice(0, 10)] <= 2 * DAY,
           Date.parse(game.at) > Date.now(),
         )
@@ -138,6 +138,11 @@ export default function Match() {
       Date.now(),
       !!prefs.changes[matchKey]?.length,
     );
+  const report = {
+    ...teamReport,
+    price: outlook?.price,
+    combined: outlook?.combined,
+  };
   const option = (label: string, p: number, key = label) => {
     const pick = picks.find((x) => x.label === key);
     const active = prefs.pinned?.[matchKey] === key;
@@ -230,11 +235,7 @@ export default function Match() {
         />
         {tab === 0 && (
           <>
-            <Review
-              report={report}
-              price={outlook?.price}
-              combined={outlook?.combined}
-            />
+            <Review report={report} />
             {!game?.score && (
               <Attack
                 fatigue={report.fatigue}
@@ -246,9 +247,7 @@ export default function Match() {
           </>
         )}
         {tab === 1 && <Teams report={report} match={f} />}
-        {tab === 2 && (
-          <Lab report={report} match={f} combined={outlook?.combined} />
-        )}
+        {tab === 2 && <Lab report={report} match={f} />}
         {tab <= 1 && <TeamNews sides={sides} matchKey={matchKey} />}
         {tab === 3 && (
           <>

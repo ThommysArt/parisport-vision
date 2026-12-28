@@ -15,7 +15,10 @@ import { type Fixture } from "@vision/model";
 import { Reveal } from "./motion";
 import { T, Note, Tap, Kit } from "./ui";
 import { pct, day } from "./data";
-type Report = ReturnType<typeof adjusted>;
+type Report = ReturnType<typeof adjusted> & {
+  price?: number[];
+  combined?: number[];
+};
 
 export function Segments({
   labels,
@@ -85,15 +88,8 @@ function ResultRow({ label, p }: { label: string; p: number[] }) {
     </View>
   );
 }
-export function Review({
-  report: r,
-  price,
-  combined,
-}: {
-  report: Report;
-  price?: number[];
-  combined?: number[];
-}) {
+export function Review({ report: r }: { report: Report }) {
+  const { price, combined } = r;
   const { mint, muted, line, danger, amber, other, s } = useTheme();
   const [all, show] = useState(false);
   const leadNote = r.expert?.league.dynamic
@@ -502,15 +498,7 @@ export function Teams({
     </>
   );
 }
-export function Lab({
-  report: r,
-  match,
-  combined,
-}: {
-  report: Report;
-  match: Fixture;
-  combined?: number[];
-}) {
+export function Lab({ report: r, match }: { report: Report; match: Fixture }) {
   const { mint, muted, s } = useTheme();
   const [minute, setMinute] = useState(0),
     [score, setScore] = useState([0, 0]),
@@ -708,7 +696,7 @@ export function Lab({
           <Halftime
             key={minute}
             rates={r.m}
-            combined={combined}
+            combined={r.combined}
             score={minute === 45 ? score : undefined}
           />
         )}
