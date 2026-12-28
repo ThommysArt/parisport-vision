@@ -314,9 +314,15 @@ export default function History() {
                 Accuracy · Log loss
               </T>
             </View>
-            {(["context", "base"] as const).map((key) => (
+            {(["headline", "context", "base"] as const).map((key) => (
               <View style={s.between} key={key}>
-                <T>{key === "base" ? "Base model" : "With context"}</T>
+                <T>
+                  {key === "base"
+                    ? "Base model"
+                    : key === "headline"
+                      ? "Headline"
+                      : "With context"}
+                </T>
                 <T>
                   {(tracking[key].accuracy * 100).toFixed(1)}% ·{" "}
                   {tracking[key].loss.toFixed(4)}
@@ -335,8 +341,9 @@ export default function History() {
               Confidence and coverage
             </T>
             <Note>
-              First forecast with context. Each row includes all predictions at
-              or above the threshold.
+              First headline forecast, including the team forecast when prices
+              were unavailable. Each row includes all predictions at or above
+              the threshold.
             </Note>
             <View style={s.between}>
               {["Minimum", "Games", "Predicted", "Correct"].map((title) => (
@@ -430,7 +437,9 @@ export default function History() {
                 {e.outcome !== undefined && (
                   <T color={mint} size={12}>
                     Result · {["Home", "Draw", "Away"][e.outcome]} ·{" "}
-                    {e.context.indexOf(Math.max(...e.context)) === e.outcome
+                    {(e.headline ?? e.context).indexOf(
+                      Math.max(...(e.headline ?? e.context)),
+                    ) === e.outcome
                       ? "Top choice correct"
                       : "Top choice missed"}
                   </T>

@@ -1,3 +1,4 @@
+import { trainDrawModel, drawRates } from "./drawModel.ts";
 import { historyRates, trainHistory } from "./historicalStrength.ts";
 import { windowStart, type Row } from "./fit.ts";
 
@@ -14,6 +15,7 @@ type Dynamic = {
   home: number;
   away: number;
   dependence: number;
+  draws: ReturnType<typeof trainDrawModel>;
   history: ReturnType<typeof trainHistory>;
 };
 
@@ -121,6 +123,7 @@ export function trainDomestic(rows: Row[], cut: number): Dynamic | undefined {
   }
   return {
     teams,
+    draws: trainDrawModel(games),
     history: trainHistory(games),
     home: home / n,
     away: away / n,
@@ -178,6 +181,17 @@ export function domesticRates(
   );
   const gap = historical?.gap ?? priorGap;
   const tempo = historical?.mean ?? mean;
+  if (!neutral) {
+    const corrected = drawRates(
+      model.draws,
+      names,
+      day,
+      gap,
+      tempo,
+      model.dependence,
+    );
+    if (corrected) return corrected;
+  }
   return {
     rates: [Math.exp(tempo + gap), Math.exp(tempo - gap)],
     dependence: model.dependence,

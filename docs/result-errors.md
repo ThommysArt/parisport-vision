@@ -1,28 +1,49 @@
-# What a second football forecast adds
+# Predicting the result when experts disagree
 
-In 9,227 league games with usable opening prices, the revised team model got 4,843 winners or draws right. A separate price model got 4,882 right. All 39 extra correct picks came from 710 fixtures where their top choices differed. **Even the stronger forecast in that group missed 443 times.** Disagreement is a reason to take uncertainty seriously.
+The headline now combines the [team forecast](draw-model.md) with a calibrated price forecast. In a retrospective replay covering **all 9,232 games** it picked 4,891 correctly (52.98%). The previous headline at `c3f32d0` picked 4,846 (52.49%). The updated team forecast alone picked 4,851. Adding the market corrected 292 misses and lost 252 correct picks. Seven-day refits gave 4,886 headline hits on the same fixtures.
 
-The app shows both forecasts in Review for supported domestic games with a complete pre-match result book checked within 48 hours. A message identifies conflicting picks. The price model uses provider quotes only. The team model uses [earlier matches](historical-strength.md), including historical prices, and excludes the current book. Changing a slip price cannot change either prediction. The team model continues to drive scenarios and goal markets. Feeding the prices into the value estimate would count the same evidence twice.
+## Where the change helps
 
-## Matched evaluation
-
-Use the [domestic monthly replay](football-model.md#monthly-replay) from August 2024 through 21 December 2026. Join the two forecasts by competition, date and both teams, and check that scores match. Five of 9,232 games lacked acceptable opening prices. As in the monthly replay, 89 games used a league-average fallback for missing ratings. With both teams rated, the price model got 4,837 of 9,138 right and the team model got 4,802.
+The [monthly replay](football-model.md#monthly-replay) runs August 2024 through December 21, 2026. League, date, both teams and final scores must match across sources. The full result includes five games without acceptable prices, using team probabilities. It also retains 89 games with average ratings for teams missing at the cutoff. The following comparison covers the 9,227 with acceptable prices.
 
 | Approach | Correct | Accuracy | Log loss | Three-way Brier |
 | --- | ---: | ---: | ---: | ---: |
-| Revised team model | 4,843 | 52.49% | 0.98293 | 0.58596 |
+| Team model | 4,848 | 52.54% | 0.98192 | 0.58531 |
 | Normalized opening prices | 4,872 | 52.80% | 0.97570 | 0.58077 |
 | Calibrated prices | 4,882 | 52.91% | 0.97447 | 0.58022 |
+| Combined | 4,888 | 52.97% | 0.97409 | 0.58000 |
 
-The replay uses Bet365 opening prices from Football-Data. It excludes closing columns. The app receives the latest available DraftKings prices from ESPN. The sources and timing differ. Native History freezes the two predictions on the first observation and compares only settled games with both predictions present. Older records and matches first observed without prices stay out of the paired comparison. The app needs that prospective check before assuming the historical difference will transfer.
+- On 729 disagreements between team and price predictions, the combined forecast picked 270 correctly. The team forecast got 237 and the price forecast got 271. On 8,498 agreements the combined model gained seven correct picks. The six-pick gain over the price model could be noise.
+- When all three team-model probabilities were below 45%, the combined model got 1,367 of 3,272 right, up from 1,338. It ranked a draw first in 25 games across the full sample, with eight correct. None of its full-schedule predictions reached 95% confidence.
+- The team favorite finished with more red cards in 565 games. It won 174. The combined forecast got 209 results right in these games. Red cards and actual halftime and final scores are only used as labels in this analysis.
 
-## Failure analysis
+## Inputs and fallback
 
-- The team model expected about 4,363 misses from the sum of one minus the largest probability. It made 4,384. The number of misses is close to what its own probabilities imply. This does not establish a ceiling.
-- With no team-model outcome above or equal to 45%, the team model got 1,299 of 3,169 right and calibrated prices got 1,329. Close contests accounted for 1,870 team-model misses.
-- Of 9,224 fixtures with both card counts, the team model's favorite finished with more red cards in 576. Only 174 of those favorites won. These are final totals. The timing and circumstances of each dismissal are unknown. Neither forecast uses future cards.
-- The calibrated model ranked draws first in only 19 matches. The team model missed 2,343 draws. Neither model solves draw prediction by ranking the draw first more often.
-- No price forecast reached 95% confidence. Comparing only the highest probabilities changes the population. It cannot establish 95% accuracy across the fixture list.
+The replay uses Bet365 opening prices from Football-Data. Closing columns are excluded. The app uses a single DraftKings book from the ESPN schedule. Quoted markets, timestamps and coverage differ. For example, the frozen December 27 pack had quotes on only 123 of 248 games still ahead late that day across all competitions. The replay is a proxy for a fully covered feed. Native History freezes the actual first headline alongside its inputs and reports accuracy on all settled fixtures. Older records preserve the team forecast that was displayed then.
+
+A supported, non-neutral domestic match needs three valid outcomes checked within 48 hours before kickoff. With missing, stale or invalid quotes, an edited squad, a finished or started fixture, or a hypothetical matchup, the team forecast takes over. The app uses the goal model independently for simulations and value estimates. Changing a slip price cannot change the headline. A team's probability in Markets can therefore differ from the combined result shown in Review.
+
+The [combined result model](../packages/model/priceModel.ts) estimates two log contrasts. The first separates home and away. The second compares draw probability to the geometric mean of the win probabilities. The correction learns how the difference between team and market strength changes for close contests and heavy favorites. Its weight is negative near parity and capped at 0.22 for heavy favorites. The draw estimate also uses the strength gap and seasonal indicators. We fitted residuals with ridge regularization on 15,510 priced development matches using the earlier team model. We tested multiple specifications on later games and subsequently updated the team inputs. Treat the results as retrospective.
+
+## Transfer check
+
+We froze the combined specification and tested another ten divisions outside the app's original eleven using the same monthly protocol. This offline experiment applies the classifier to those leagues without adding them to the live feed. The 8,981 games included 16 team-only fallbacks.
+
+| Model | Correct | Accuracy | Log loss |
+| --- | ---: | ---: | ---: |
+| Previous team model | 4,269 | 47.53% | 1.03759 |
+| Updated team model | 4,256 | 47.39% | 1.03787 |
+| Combined, with fallback | 4,364 | 48.59% | 1.02740 |
+
+The update gained 95 picks over the previous release of the team model. The team adjustment alone lost 13. On the 8,965 priced games, the combined model and price model tied at 4,354 correct. The price model had slightly better log loss (1.02728 vs 1.02750).
+
+To repeat, use the same CSV layout for E2, E3, EC, SC1, SC2, SC3, I2, SP2, F2 and D2. The transfer flag is restricted to evaluation. Run these commands in the [domestic replay directory](football-model.md#reproduce) with the current replay scripts. For coefficient fitting, use the team predictions from `c3f32d0` before the draw adjustment.
+
+```sh
+node ml/domestic-replay.mjs --transfer --predictions | node ml/result-errors.mjs
+node ml/domestic-replay.mjs --weekly --predictions | node ml/result-errors.mjs
+node ml/domestic-replay.mjs --development --predictions | node ml/result-errors.mjs --fit-combined | python ml/calibrate_combined.py
+```
 
 ## Calibration and reproduction
 

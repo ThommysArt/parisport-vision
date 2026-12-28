@@ -77,3 +77,67 @@ test("A price forecast freezes with its team estimate and is only evaluated on m
   assert.equal(summary.paired.price.accuracy, 1);
   assert.equal(summary.paired.team.loss, -Math.log(first[0].context[0]));
 });
+
+import { matchResult, combinedResult } from "./priceModel.ts";
+
+test("Headline uses provider and team probabilities without modifying the independent simulation", () => {
+  const team = Object.freeze([0.24, 0.28, 0.48]) as unknown as number[];
+  const result = matchResult(game, team, now, now);
+  assert.deepEqual(result.combined, result.result);
+  assert.deepEqual(result.price, priceCheck(game, now, now));
+  assert.ok(result.result[0] > result.result[2]);
+  assert.ok(Math.abs(result.result.reduce((s, n) => s + n, 0) - 1) < 1e-12);
+  assert.notDeepEqual(result.result, result.price);
+  assert.deepEqual(matchResult(game, team, now, now, true).result, team);
+  for (const [fixture, checked] of [
+    [game, undefined],
+    [game, now - 3 * DAY],
+    [{ ...game, ended: true }, now],
+    [{ ...game, quotes: quotes.slice(1) }, now],
+    [{ ...game, league: "CLUB" }, now],
+  ] as const) {
+    assert.equal(matchResult(fixture, team, checked, now).result, team);
+  }
+  assert.equal(matchResult(game, team, now, Date.parse(game.at)).result, team);
+  assert.ok(
+    combinedResult([0, 0, 1], result.price!, now / DAY).every(
+      (x) => Number.isFinite(x) && x >= 0,
+    ),
+  );
+});
+
+test("Journal keeps the actual first headline, including when a later lineup changes the result odds", () => {
+  const f = data.fixtures.find((g) => g.league === "E0")!;
+  const g = { ...game, home: f.home, away: f.away };
+  const context = { ...JSON.parse(data.context), games: [g] };
+  const checked = { [data.asOf]: now };
+  const [first] = track([], context, data.leagues, {}, now, checked);
+  assert.deepEqual(
+    first.headline,
+    matchResult(g, first.context, now, now).result,
+  );
+  assert.deepEqual(first.updates?.[0].result, first.headline);
+  const [second] = track(
+    [first],
+    { ...context, games: [{ ...g, lineups: [[], []], quotes: [] }] },
+    data.leagues,
+    {},
+    now + 1,
+    checked,
+  );
+  assert.deepEqual(second.headline, first.headline);
+  assert.deepEqual(second.price, first.price);
+  assert.equal(second.updates?.length, 2);
+  const summary = report([
+    { ...first, outcome: 0 },
+    {
+      ...first,
+      id: "legacy",
+      headline: undefined,
+      context: [0.1, 0.2, 0.7],
+      outcome: 2,
+    },
+  ]);
+  assert.equal(summary.headline.accuracy, 1);
+  assert.equal(summary.confidence[0].accuracy, 1);
+});

@@ -1,4 +1,4 @@
-import { priceCheck } from "@vision/model/priceModel";
+import { matchResult } from "@vision/model/priceModel";
 import { MatchReport } from "../match-report";
 import { PlayerChoice } from "../player-choice";
 import { DAY } from "@vision/model/fit";
@@ -129,6 +129,15 @@ export default function Match() {
           Date.parse(game.at) > Date.now(),
         )
       : [];
+  const outlook =
+    game &&
+    matchResult(
+      game,
+      m.result,
+      checked[game.at.slice(0, 10)],
+      Date.now(),
+      !!prefs.changes[matchKey]?.length,
+    );
   const option = (label: string, p: number, key = label) => {
     const pick = picks.find((x) => x.label === key);
     const active = prefs.pinned?.[matchKey] === key;
@@ -223,10 +232,8 @@ export default function Match() {
           <>
             <Review
               report={report}
-              price={
-                game &&
-                priceCheck(game, checked[game.at.slice(0, 10)], Date.now())
-              }
+              price={outlook?.price}
+              combined={outlook?.combined}
             />
             {!game?.score && (
               <Attack

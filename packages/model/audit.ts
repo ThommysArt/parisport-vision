@@ -1,4 +1,4 @@
-import { priceCheck } from "./priceModel.ts";
+import { matchResult } from "./priceModel.ts";
 import { confidenceReport } from "./confidence.ts";
 import { adjusted } from "./context.ts";
 import { DAY } from "./fit.ts";
@@ -12,6 +12,7 @@ export type RecordEntry = {
   base: number[];
   context: number[];
   price?: number[];
+  headline?: number[];
   outcome?: number;
   match?: string;
   updates?: { at: number; stage: string; result: number[]; decision: string }[];
@@ -85,7 +86,13 @@ export function track(
       [],
       now,
     );
-    const update = { at: now, stage, result: m.result, decision };
+    const { result, price } = matchResult(
+      g,
+      m.result,
+      checked[g.at.slice(0, 10)],
+      now,
+    );
+    const update = { at: now, stage, result, decision };
     if (existing) {
       next.set(g.id, { ...existing, updates: [...existing.updates!, update] });
       changed = true;
@@ -99,7 +106,8 @@ export function track(
       recorded: now,
       base: base.result,
       context: m.result,
-      price: priceCheck(g, checked[g.at.slice(0, 10)], now),
+      headline: result,
+      price,
       decision,
       warnings: warnings.map((w) => w.title),
     });
@@ -110,11 +118,14 @@ export function track(
 
 export function report(items: RecordEntry[]) {
   const scored = items.filter((x) => x.outcome !== undefined);
-  function score(key: "base" | "context" | "price", sample = scored) {
+  function score(
+    key: "base" | "context" | "price" | "headline",
+    sample = scored,
+  ) {
     let hits = 0,
       loss = 0;
     for (const item of sample) {
-      const p = item[key]!;
+      const p = item[key] ?? item.context;
       hits += Number(p.indexOf(Math.max(...p)) === item.outcome);
       loss -= Math.log(Math.max(1e-12, p[item.outcome!]));
     }
@@ -135,8 +146,12 @@ export function report(items: RecordEntry[]) {
     n: scored.length,
     pending: items.length - scored.length,
     confidence: confidenceReport(
-      scored.map((r) => ({ probabilities: r.context, outcome: r.outcome! })),
+      scored.map((r) => ({
+        probabilities: r.headline ?? r.context,
+        outcome: r.outcome!,
+      })),
     ),
+    headline: score("headline"),
     base: score("base"),
     context: score("context"),
   };
@@ -152,7 +167,7 @@ export function reviewReport(items: RecordEntry[]) {
   const alerts = resolved.filter(flagged);
   const kept = resolved.filter((x) => !flagged(x));
   const misses = (rows: RecordEntry[]) =>
-    rows.reduce((a, x) => a + 1 - hits(x.context, x.outcome!), 0);
+    rows.reduce((a, x) => a + 1 - hits(x.headline ?? x.context, x.outcome!), 0);
   const missed = misses(resolved);
   const caught = misses(alerts);
   const stages = ["72 hours", "24 hours", "Lineups"].flatMap((stage) => {
@@ -165,7 +180,7 @@ export function reviewReport(items: RecordEntry[]) {
       if (!u || u.at >= Date.parse(x.kickoff)) continue;
       n++;
       correct += hits(u.result, x.outcome!);
-      first += hits(x.context, x.outcome!);
+      first += hits(x.headline ?? x.context, x.outcome!);
       loss -= Math.log(Math.max(1e-12, u.result[x.outcome!]));
     }
     return n

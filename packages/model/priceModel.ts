@@ -57,11 +57,65 @@ export function priceCheck(
   return priceForecast(game.quotes)?.result;
 }
 
-export function priceNote(team: number[], price: number[]) {
+export function priceNote(
+  team: number[],
+  price: number[],
+  combined?: number[],
+) {
   const different =
     team.indexOf(Math.max(...team)) !== price.indexOf(Math.max(...price));
   return (
-    (different ? "The two forecasts favor different outcomes. " : "") +
-    "The price model uses recent three-way odds. It is separate from the team forecast and simulations."
+    (different ? "The team and price models favor different outcomes. " : "") +
+    (combined
+      ? "The headline combines the team forecast with recent three-way prices. Simulations and value estimates use the team model alone."
+      : "The price model uses recent three-way odds. Your scenario uses the team model alone.")
   );
+}
+
+// A dedicated pre-kickoff result classifier. Keep the team's score grid
+// untouched for scenario analysis and for comparing value against a book.
+// The inputs are a team forecast and the calibrated price model above.
+export function combinedResult(team: number[], price: number[], day: number) {
+  const [h, d, a] = price.map(Math.log);
+  const [u, v, w] = team.map((p) => Math.log(Math.max(p, 1e-12)));
+  // Recover the original market log contrasts before applying the fitted
+  // residuals. The price calibration uses away as its reference category.
+  const gap = (h - a + 0.05) / 2.26;
+  const draw = (d - (h + a) / 2 - 0.065) / 1.13;
+  const teamGap = (u - w) / 2;
+  const teamDraw = v - (u + w) / 2;
+  const month = new Date(day * DAY).getUTCMonth() + 1;
+  const window =
+    month === 1 ? 0.1 : month === 8 ? 0.035 : month === 5 ? -0.015 : 0;
+  // Close games and heavy favorites have different disagreement effects.
+  // Limit extrapolation in the thin tail of the fitted market distribution.
+  const weight = Math.min(0.22, 0.182 * Math.abs(gap) - 0.077);
+  const contrast = (h - a) / 2 + 0.002 - 0.003 * gap + weight * (teamGap - gap);
+  const tie =
+    d -
+    (h + a) / 2 -
+    0.021 -
+    0.153 * draw +
+    0.088 * (teamDraw - draw) -
+    0.031 * gap * gap -
+    0.079 * Math.abs(gap) +
+    window;
+  const masses = [contrast, tie, -contrast].map((x) => Math.exp(x));
+  const sum = masses.reduce((s, p) => s + p, 0);
+  return masses.map((p) => p / sum);
+}
+
+export function matchResult(
+  game: EventGame,
+  team: number[],
+  checked: number | undefined,
+  now: number,
+  edited = false,
+) {
+  const price = priceCheck(game, checked, now);
+  const combined =
+    price && !edited
+      ? combinedResult(team, price, Math.floor(Date.parse(game.at) / DAY))
+      : undefined;
+  return { result: combined ?? team, price, combined };
 }

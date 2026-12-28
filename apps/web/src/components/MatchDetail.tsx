@@ -1,4 +1,5 @@
-import { priceCheck, priceNote } from "@vision/model/priceModel";
+import { leadRiskNote } from "@vision/model/leadPaths";
+import { matchResult, priceNote } from "@vision/model/priceModel";
 import { PlayerTable } from "./DataViews";
 import { footballRows } from "@vision/model/playerTable";
 import { MatchReport } from "./MatchReport";
@@ -65,16 +66,28 @@ const descriptions: Record<string, string> = {
   Abstain: "Conflicting or incomplete evidence. Excluded from automatic picks.",
 };
 
+function outlook(target: DetailTarget) {
+  const team = target.forecast.m.result;
+  if (target.kind !== "game")
+    return { result: team, price: undefined, combined: undefined };
+  const { game } = target;
+  return matchResult(
+    game,
+    team,
+    getData()?.checked[game.at.slice(0, 10)],
+    state.now,
+    !!state.changes[game.id]?.length,
+  );
+}
 function Review({ target }: { target: DetailTarget }) {
   const r = target.forecast;
-  const price =
-    target.kind === "game"
-      ? priceCheck(
-          target.game,
-          getData()?.checked[target.game.at.slice(0, 10)],
-          state.now,
-        )
-      : undefined;
+  const { price, combined } = outlook(target);
+  const leadNote = r.expert?.league.dynamic
+    ? leadRiskNote(
+        r.m,
+        r.sides.map((s) => s.team),
+      )
+    : undefined;
   const warnings = r.warnings.length ? (
     r.warnings.map((w, i) => (
       <div key={i} className={`warning ${w.level.toLowerCase()}`}>
@@ -94,6 +107,7 @@ function Review({ target }: { target: DetailTarget }) {
     ["Boosted trees", r.trees?.result],
     ["With context", r.m.result],
     ["Price model", price],
+    ["Combined", combined],
   ];
   return (
     <>
@@ -120,7 +134,10 @@ function Review({ target }: { target: DetailTarget }) {
           .map(([label, p]) => (
             <ResultRow key={label} label={label} p={p!} />
           ))}
-        {price && <p className="note">{priceNote(r.m.result, price)}</p>}
+        {price && (
+          <p className="note">{priceNote(r.m.result, price, combined)}</p>
+        )}
+        {leadNote && <p className="note">{leadNote}</p>}
         {r.ratingsOnly ? (
           <p className="note">
             National teams combine goal ratings with opponent-adjusted margins
@@ -1204,7 +1221,9 @@ function Markets({ target }: { target: DetailTarget }) {
 }
 
 export function MatchDetail({ target }: { target: DetailTarget }) {
-  const r = target.forecast;
+  // Only the header shows the result classifier. Tabs still receive
+  // the original goal model for scenarios and independent comparisons.
+  const r = { m: { ...target.forecast.m, result: outlook(target).result } };
   const f = targetFixture(target);
   const game = target.kind === "game" ? target.game : undefined;
   const league = getData()?.leagues[f.league];

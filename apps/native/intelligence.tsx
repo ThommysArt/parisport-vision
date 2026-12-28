@@ -1,3 +1,4 @@
+import { leadRiskNote } from "@vision/model/leadPaths";
 import { priceNote } from "@vision/model/priceModel";
 import { PlayerTable } from "./data-views";
 import { footballRows } from "@vision/model/playerTable";
@@ -87,12 +88,20 @@ function ResultRow({ label, p }: { label: string; p: number[] }) {
 export function Review({
   report: r,
   price,
+  combined,
 }: {
   report: Report;
   price?: number[];
+  combined?: number[];
 }) {
   const { mint, muted, line, danger, amber, other, s } = useTheme();
   const [all, show] = useState(false);
+  const leadNote = r.expert?.league.dynamic
+    ? leadRiskNote(
+        r.m,
+        r.sides.map((s) => s.team),
+      )
+    : undefined;
   return (
     <>
       <View style={s.box}>
@@ -127,9 +136,13 @@ export function Review({
         {price && (
           <>
             <ResultRow label="Price · 1 / X / 2" p={price} />
-            <Note>{priceNote(r.m.result, price)}</Note>
+            {combined && (
+              <ResultRow label="Combined · 1 / X / 2" p={combined} />
+            )}
+            <Note>{priceNote(r.m.result, price, combined)}</Note>
           </>
         )}
+        {leadNote && <Note>{leadNote}</Note>}
         {r.warnings.slice(0, all ? undefined : 3).map((w, i) => (
           <View
             key={i}

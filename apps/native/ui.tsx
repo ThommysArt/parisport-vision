@@ -1,3 +1,5 @@
+import { matchResult } from "@vision/model/priceModel";
+import type { EventGame } from "@vision/model/feeds";
 import { useTheme } from "./theme";
 import { nativeDriver, useReduced, Reveal } from "./motion";
 import { useState, useRef } from "react";
@@ -218,9 +220,20 @@ export function Hero({
 }) {
   const { lime, ink, s } = useTheme();
   const {
-    data: { leagues },
+    data: { leagues, checked },
+    prefs,
   } = useVision();
   const { home, away, at, league } = match;
+  const game = "id" in match ? (match as EventGame) : undefined;
+  const headline = game
+    ? matchResult(
+        game,
+        m.result,
+        checked[at.slice(0, 10)],
+        Date.now(),
+        !!prefs.changes[game.id]?.length,
+      ).result
+    : m.result;
   const score =
     "score" in match && Array.isArray(match.score) ? match.score : undefined;
   return (
@@ -286,8 +299,8 @@ export function Hero({
         </View>
         <View style={{ height: 106 }} />
         <View style={{ ...s.row, alignItems: "flex-end", gap: 6 }}>
-          {m.result.map((p, i) => {
-            const best = p === Math.max(...m.result);
+          {headline.map((p, i) => {
+            const best = p === Math.max(...headline);
             return (
               <Reveal
                 key={i}

@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { Game } from "./courts.ts";
-import { matchStrength, scheduleMargin } from "./nbaFeatures.ts";
+import {
+  matchStrength,
+  matchupCorrection,
+  scheduleMargin,
+} from "./nbaFeatures.ts";
 
 function matchup(a: string, b: string): Game {
   return {
@@ -85,5 +89,65 @@ test("NBA warns when the recent margin and longer win record favor opposite side
   assert.deepEqual(
     matchStrength(g, [{ game: incomplete, age: 1 }, ...schedule], 0),
     out,
+  );
+});
+
+test("NBA road load excludes neutral, older and future games", () => {
+  const schedule = season();
+  const g = matchup("A", "B");
+  const trip = matchup("C", "A");
+  trip.state = "final";
+  trip.neutral = false;
+  trip.sides[0].points = 115;
+  trip.sides[1].points = 118;
+  const withTrip = (age: number) => [{ game: trip, age }, ...schedule];
+  assert.equal(matchupCorrection(g, withTrip(2)), -0.15);
+  assert.equal(matchupCorrection(g, withTrip(10)), -0.15);
+  assert.equal(matchupCorrection(g, withTrip(10.01)), 0);
+  assert.equal(matchupCorrection(g, withTrip(-1)), 0);
+  assert.equal(matchupCorrection(g, withTrip(0)), 0);
+  assert.equal(matchupCorrection(g, withTrip(2).slice(0, 20)), 0);
+  trip.neutral = true;
+  assert.equal(matchupCorrection(g, withTrip(2)), 0);
+});
+
+test("Repeat wins shrink the duplicated matchup signal symmetrically", () => {
+  const g = matchup("A", "B");
+  const previous = matchup("A", "B");
+  previous.id = "older";
+  previous.state = "final";
+  previous.sides[0].points = 100;
+  previous.sides[1].points = 94;
+  const schedule = [{ game: previous, age: 1 }, ...season()];
+  const adjustment = matchupCorrection(g, schedule);
+  assert.ok(Math.abs(adjustment + 14 / 31) < 1e-10);
+  assert.equal(matchupCorrection(matchup("B", "A"), schedule), -adjustment);
+  assert.equal(matchupCorrection({ ...g, id: "older" }, schedule), 0);
+  assert.equal(matchupCorrection(g, Array(26).fill(schedule[0])), -3);
+});
+
+test("A two-point defense adjustment needs five complete boxes for both teams", () => {
+  const g = matchup("A", "B");
+  const schedule = season();
+  for (const { game } of schedule) {
+    game.sides[1].box = {
+      made: game.sides[0].id === "A" ? 39 : 34,
+      three: 9,
+      shots: 75,
+      attempts: 25,
+      ast: 20,
+      reb: 40,
+      ft: 12,
+    };
+  }
+  const adjustment = matchupCorrection(g, schedule);
+  assert.equal(adjustment, -0.5);
+  const base = matchStrength(g, schedule, 0);
+  assert.equal(base.correction, adjustment);
+  delete schedule[0].game.sides[1].box;
+  assert.equal(matchupCorrection(g, schedule), 0);
+  assert.ok(
+    Math.abs(matchStrength(g, schedule, 0).margin - base.margin + adjustment) <
+      1e-10,
   );
 });

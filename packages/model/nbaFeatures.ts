@@ -87,6 +87,60 @@ export function scheduleMargin(
   return { margin, weight };
 }
 
+// Estimate what the schedule and win ratings still miss. Positive means
+// more points for the first team relative to the second. Road load and
+// shot conversion are separate from the existing back-to-back adjustment.
+export function matchupCorrection(
+  g: Game,
+  schedule: Parameters<typeof scheduleMargin>[1],
+) {
+  const values = g.sides.map(({ id }, side) => {
+    let count = 0,
+      road = 0,
+      rematches = 0,
+      defense = 0,
+      boxes = 0;
+    for (const { game, age } of schedule) {
+      if (
+        !(age > 0 && age <= ratingDays) ||
+        game.id === g.id ||
+        game.state !== "final"
+      )
+        continue;
+      const i = game.sides.findIndex((s) => s.id === id);
+      if (i < 0) continue;
+      const team = game.sides[i],
+        opp = game.sides[1 - i];
+      if (
+        !Number.isFinite(team.points) ||
+        !Number.isFinite(opp.points) ||
+        team.points === opp.points
+      )
+        continue;
+      if (age <= 10 && i === 1 && !game.neutral) road++;
+      // A direct win has already lifted one rating and lowered the other.
+      if (opp.id === g.sides[1 - side].id)
+        rematches += Math.sign(team.points! - opp.points!);
+      if (count < 5 && opp.box) {
+        const made = opp.box.made - opp.box.three;
+        const shots = opp.box.shots - opp.box.attempts;
+        if (made >= 0 && made <= shots && shots > 0 && shots <= 140) {
+          defense += 2 * (made - 0.53 * shots);
+          boxes++;
+        }
+      }
+      if (++count === 50) break;
+    }
+    return { count, road, rematches, defense, boxes };
+  });
+  const [a, b] = values;
+  if (Math.min(a.count, b.count) < 20) return 0;
+  const two = a.boxes === 5 && b.boxes === 5 ? (a.defense - b.defense) / 5 : 0;
+  const repeat = a.rematches / a.count - b.rematches / b.count;
+  const adjustment = 0.15 * (b.road - a.road) - 0.05 * two - 7 * repeat;
+  return Math.min(3, Math.max(-3, adjustment));
+}
+
 // Learn team strength from wins and losses separately from points scored.
 // The graph re-evaluates the whole opposition at the forecast date. Its
 // weighted linear equations have the form
@@ -99,6 +153,7 @@ export function matchStrength(
   const prior = scheduleMargin(g, schedule);
   const fallback = {
     margin: ridge + prior.weight * (prior.margin - ridge),
+    correction: 0,
     ensemble: false,
     weight: prior.weight,
     scale: 8.4,
@@ -182,8 +237,12 @@ export function matchStrength(
     0.15 * short;
   // Training seasons showed greater outcome uncertainty before January.
   const scale = new Date(g.at).getUTCMonth() >= 9 ? 8.4 / 0.9 : 8.4;
+  // The correction was fitted as a log-odds residual with 8.4 points
+  // per logit. Convert it back to units of this season's margin scale.
+  const correction = (matchupCorrection(g, schedule) * scale) / 8.4;
   return {
-    margin,
+    margin: margin + correction,
+    correction,
     ensemble: true,
     weight: prior.weight,
     scale,

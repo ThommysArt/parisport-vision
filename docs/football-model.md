@@ -1,5 +1,9 @@
 # Domestic football forecasts
 
+The current [headline result forecast](result-errors.md) scored 4,891 of 9,232 pre-match results (52.98%) in a replay with historical opening prices. The [updated team model](draw-model.md) alone scored 4,851 (52.55%). [Lead-risk estimates](lead-errors.md) use the team forecast to distinguish a draw from a loss after leading at the break.
+
+## Earlier comparison at `c3f32d0`
+
 The domestic model estimates both scoring pace and the relative strengths of the two teams. It learns from pressure, finishing, results and past expectations against different opponents. On 9,232 subsequent league games it made **55 more correct top picks** than the original release. Of those, 51 came from adding [historical strength and pace](historical-strength.md). The forecast can run without a current match price.
 
 ## Monthly replay

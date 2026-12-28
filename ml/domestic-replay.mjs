@@ -31,19 +31,12 @@ const from = epoch(
 const end = epoch(
   calibrate || fitHistory ? "2023-08-01" : dev ? "2024-08-01" : "2026-12-22",
 );
-const codes = [
-  "E0",
-  "SP1",
-  "D1",
-  "I1",
-  "F1",
-  "P1",
-  "N1",
-  "B1",
-  "T1",
-  "SC0",
-  "E1",
-];
+// These additional divisions are reserved for a transfer check.
+const transfer = process.argv.includes("--transfer");
+if (transfer && dev) throw Error("Transfer leagues are for evaluation only");
+const codes = transfer
+  ? ["E2", "E3", "EC", "SC1", "SC2", "SC3", "I2", "SP2", "F2", "D2"]
+  : ["E0", "SP1", "D1", "I1", "F1", "P1", "N1", "B1", "T1", "SC0", "E1"];
 const iso = (day) => new Date(day * DAY).toISOString();
 const records = [];
 

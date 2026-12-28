@@ -1,3 +1,4 @@
+import { matchResult } from "@vision/model/priceModel";
 import { SlipMarkets, priceLabel } from "./components/SlipMarkets";
 import { SportBuilder } from "./components/SportBuilder";
 import { saveCourts } from "./store";
@@ -128,7 +129,15 @@ function GameCard({
   const selected = game.id === state.selected;
   const started = Date.parse(game.at) <= state.now;
   const fav = state.favorites.has(game.id);
-  const p = forecast?.m.result;
+  const p =
+    forecast &&
+    matchResult(
+      game,
+      forecast.m.result,
+      getData()?.checked[game.at.slice(0, 10)],
+      state.now,
+      !!state.changes[game.id]?.length,
+    ).result;
   return (
     <article className={selected ? "ticket chosen" : "ticket"}>
       <Action

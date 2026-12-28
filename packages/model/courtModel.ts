@@ -312,6 +312,14 @@ function basketball(
     out.context.push(
       "The margin combines recent scores adjusted for opponent strength with short- and long-term win records. The total comes from recent box scores.",
     );
+    if (Math.abs(strength.correction) >= 0.1)
+      out.context.push(
+        "Road workload, two-point defense and repeat opponents shift the projected margin by " +
+          fmt(Math.abs(strength.correction)) +
+          " points toward " +
+          g.sides[strength.correction > 0 ? 0 : 1].name +
+          ".",
+      );
     if (strength.disagreement)
       out.warnings.push(
         "The recent scoring model and longer-term win record favor opposite teams.",

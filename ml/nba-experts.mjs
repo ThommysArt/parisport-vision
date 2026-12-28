@@ -21,8 +21,10 @@ const read = (
   winner: points > other[1],
   box: { ast, reb, three, attempts, made, shots, ft },
 });
-const games = Object.values(source)
-  .map(([at, a, b]) => ({
+const games = Object.entries(source)
+  .map(([id, [at, a, b]]) => ({
+    id,
+    state: "final",
     at,
     time: Date.parse(at) / 86400000,
     sides: [read(a, b), read(b, a)],
@@ -104,7 +106,8 @@ for (let i = 0; i < games.length; i++) {
       ensemble: model.ensemble,
       previous: ridge + old.weight * (old.margin - ridge),
       schedule: old.margin,
-      combined: model.margin,
+      combined: model.margin - model.correction,
+      updated: model.margin,
       scale: model.scale,
     });
   }
@@ -123,7 +126,13 @@ function report(group) {
       (g) => g.previous * g.margin > 0 && g.combined * g.margin <= 0,
     ).length,
   };
-  for (const key of ["previous", "schedule", "combined"]) {
+  stats.updatedCorrected = group.filter(
+    (g) => g.combined * g.margin <= 0 && g.updated * g.margin > 0,
+  ).length;
+  stats.updatedRegressed = group.filter(
+    (g) => g.combined * g.margin > 0 && g.updated * g.margin <= 0,
+  ).length;
+  for (const key of ["previous", "schedule", "combined", "updated"]) {
     let correct = 0,
       brier = 0,
       loss = 0,
@@ -132,7 +141,11 @@ function report(group) {
       hits = 0;
     for (const g of group) {
       const p =
-        1 / (1 + Math.exp(-g[key] / (key === "combined" ? g.scale : 8.4)));
+        1 /
+        (1 +
+          Math.exp(
+            -g[key] / (key === "combined" || key === "updated" ? g.scale : 8.4),
+          ));
       const hit = g[key] * g.margin > 0;
       correct += Number(hit);
       brier += (p - Number(g.margin > 0)) ** 2;
