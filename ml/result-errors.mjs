@@ -112,7 +112,9 @@ const reds = rows.filter((g) => g.pick !== 1 && g.cards.every(Number.isFinite));
 const sentOff = reds.filter(
   (g) => g.cards[g.pick / 2] > g.cards[1 - g.pick / 2],
 );
-if (!fit && !combinedFit)
+if (!fit && !combinedFit && process.argv.includes("--halftime"))
+  console.log(JSON.stringify(all));
+else if (!fit && !combinedFit)
   console.log(
     JSON.stringify(
       {

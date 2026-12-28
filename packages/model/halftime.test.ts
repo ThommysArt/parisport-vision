@@ -37,3 +37,39 @@ test("Conditional forecasts keep all three results and are symmetric at every le
     }
   }
 });
+
+test("Only a difference in the pre-match forecasts moves the halftime scenarios", () => {
+  const rates = { home: 1.45, away: 1.3 };
+  const team = [0.4, 0.28, 0.32],
+    combined = [0.55, 0.25, 0.2];
+  const base = halftimeForecast(rates, [0, 0]);
+  assert.deepEqual(
+    halftimeForecast(rates, [0, 0], { team, combined: team }),
+    base,
+  );
+  const revised = halftimeForecast(rates, [0, 0], { team, combined });
+  assert.deepEqual(revised.raw, base.raw);
+  assert.ok(revised.result[0] > base.result[0]);
+  assert.deepEqual(
+    halftimeScenarios(rates, [0, 0], { team, combined })[0].p,
+    revised.result,
+  );
+  const draw = halftimeForecast(rates, [0, 0], {
+    team,
+    combined: [0.35, 0.37, 0.28],
+  });
+  assert.ok(draw.result[1] > base.result[1]);
+});
+test("Market adjustments respect reversed teams, leads and tiny probabilities", () => {
+  const team = [0.6, 0.4, 0],
+    combined = [0.48, 0.29, 0.23];
+  const f = halftimeForecast({ home: 2, away: 1 }, [1, 2], { team, combined });
+  const r = halftimeForecast({ home: 1, away: 2 }, [2, 1], {
+    team: team.toReversed(),
+    combined: combined.toReversed(),
+  });
+  assert.ok(
+    f.result.every((p, i) => p > 0 && Math.abs(p - r.result[2 - i]) < 1e-10),
+  );
+  assert.ok(Math.abs(f.result.reduce((a, b) => a + b) - 1) < 1e-10);
+});

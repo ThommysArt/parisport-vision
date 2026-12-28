@@ -777,6 +777,7 @@ function Lab({ target }: { target: DetailTarget }) {
   const lab = state.lab;
   if (!data || !lab) return null;
   const p = lab.params;
+  const { combined } = outlook(target);
   const before = Math.floor((Date.parse(f.at) || Date.now()) / DAY);
   const similar = analogues(target.forecast.expert, before);
   const result = lab.result;
@@ -917,9 +918,11 @@ function Lab({ target }: { target: DetailTarget }) {
             <details key={p.minute} open={p.minute === 45}>
               <summary>Halftime scenarios</summary>
               <p className="note">
-                Full-time chances by halftime score. This comparison uses the
-                pre-match rates and score alone. Scenario controls affect the
-                simulation above.
+                Full-time chances by halftime score.{" "}
+                {combined
+                  ? "Includes pre-match prices alongside team ratings."
+                  : "Uses team ratings without prices."}{" "}
+                Scenario controls affect the simulation above.
               </p>
               <div className="result-row subtle">
                 <span>At the break</span>
@@ -930,6 +933,9 @@ function Lab({ target }: { target: DetailTarget }) {
               {halftimeScenarios(
                 target.forecast.m,
                 p.minute === 45 ? p.score : undefined,
+                combined
+                  ? { team: target.forecast.m.result, combined }
+                  : undefined,
               ).map(({ label, p: probabilities }, i) => (
                 <ResultRow
                   key={label}

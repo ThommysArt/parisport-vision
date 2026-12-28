@@ -1,6 +1,30 @@
 # Forecasts at the break
 
-The new [team scoring adjustment](draw-model.md) changes the rates supplied to this model. The same 9,229-game test with those rates gave 5,710 correct at halftime (61.87%) against 5,680 for independent halves. That is 11 fewer correct forecasts than the earlier calibration below, with lower log loss (0.80799). Of 676 at or above 95% confidence, 659 were correct (97.49%, 7.32% coverage). All these tests use the observed score at halftime. The combined pre-match result model never enters this calculation.
+In **Simulate → HT**, compare the full-time probabilities for the selected halftime score with other common scorelines. The score is a hypothetical input before kickoff. The replay below supplies the observed halftime score, so it measures a different task from predicting the winner before kickoff.
+
+## Adding the pre-match forecast
+
+The comparison starts with the [team scoring adjustment](draw-model.md) and the score-based calibration described below. If a [combined forecast](result-errors.md) is available before kickoff, take the log ratio of combined to team probability for each outcome. Add 0.83 times half the difference between home and away log ratios to the win contrast. Add 0.16 times the difference between the draw log ratio and the average of the two others to the draw contrast. Normalize all three probabilities together. Matching forecasts leave the model unchanged.
+
+Only the pre-match comparison uses that additional information in the app. Once a game starts the comparison falls back to team rates and the chosen score. It never uses live odds. Red cards, pressure, fatigue and scoring overrides affect the separate path simulation. The lead-risk calculation in Review also stays independent of market prices for that game.
+
+The two new coefficients minimize penalized log loss across 13,568 games from August 2020 through December 2023. The upstream models used development data through July 2024. The replay pairs frozen pre-match estimates with halftime scores from August 2024 through December 21, 2026. Three matches lacked a halftime score. We tested several specifications in this period, so these results are retrospective.
+
+| Halftime comparison | Games | Correct before → after | Log loss before → after | Brier before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Monthly refit | 9,229 | 5,710 → 5,738 | 0.80799 → 0.80395 | 0.47474 → 0.47252 |
+| Level at halftime | 3,600 | 1,570 → 1,595 | 1.03355 → 1.02972 | 0.62551 → 0.62299 |
+| Weekly refit | 9,229 | 5,731 → 5,747 | 0.80623 → 0.80383 | 0.47373 → 0.47244 |
+| Ten additional divisions | 8,981 | 5,375 → 5,418 | 0.84628 → 0.84005 | 0.50004 → 0.49616 |
+
+The monthly comparison corrected 200 misses and gave up 172 correct calls. Of the 28 net gains, nine came after 0–0 and 16 after other ties. Accuracy was **62.17%** across all 9,229. At or above 95% confidence the model got 681 of 697 correct (97.70%, 7.55% coverage). In the additional divisions it got 373 of 380 correct at that threshold (98.16%, 4.23% coverage).
+
+To reproduce with the [result replay inputs](result-errors.md), use the same CSV and package layout. Add `--weekly` or `--transfer` to the last domestic replay command for the other evaluations. Omit the middle stage to evaluate the team-only comparison.
+
+```sh
+node ml/domestic-replay.mjs --predictions --development | node ml/result-errors.mjs --halftime | node ml/halftime-replay.mjs --fit-prices | python ml/calibrate_halftime_prices.py
+node ml/domestic-replay.mjs --predictions | node ml/result-errors.mjs --halftime | node ml/halftime-replay.mjs
+```
 
 ## Earlier comparison at `c3f32d0`
 

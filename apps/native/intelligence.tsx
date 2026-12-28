@@ -502,7 +502,15 @@ export function Teams({
     </>
   );
 }
-export function Lab({ report: r, match }: { report: Report; match: Fixture }) {
+export function Lab({
+  report: r,
+  match,
+  combined,
+}: {
+  report: Report;
+  match: Fixture;
+  combined?: number[];
+}) {
   const { mint, muted, s } = useTheme();
   const [minute, setMinute] = useState(0),
     [score, setScore] = useState([0, 0]),
@@ -700,6 +708,7 @@ export function Lab({ report: r, match }: { report: Report; match: Fixture }) {
           <Halftime
             key={minute}
             rates={r.m}
+            combined={combined}
             score={minute === 45 ? score : undefined}
           />
         )}
@@ -743,7 +752,15 @@ export function Lab({ report: r, match }: { report: Report; match: Fixture }) {
   );
 }
 
-function Halftime({ rates, score }: { rates: Report["m"]; score?: number[] }) {
+function Halftime({
+  rates,
+  score,
+  combined,
+}: {
+  rates: Report["m"];
+  score?: number[];
+  combined?: number[];
+}) {
   const { s, mint } = useTheme();
   const [open, toggle] = useState(!!score);
   return (
@@ -758,9 +775,15 @@ function Halftime({ rates, score }: { rates: Report["m"]; score?: number[] }) {
         <>
           <Note>
             Full-time chances by halftime score, in home, draw and away order.
-            Only pre-match rates and the score enter this comparison.
+            {combined
+              ? "Includes pre-match prices alongside team ratings."
+              : "Uses team ratings without prices."}
           </Note>
-          {halftimeScenarios(rates, score).map(({ label, p }, i) => (
+          {halftimeScenarios(
+            rates,
+            score,
+            combined ? { team: rates.result, combined } : undefined,
+          ).map(({ label, p }, i) => (
             <ResultRow
               key={label}
               label={(i === 0 && score ? "Selected · " : "") + label}

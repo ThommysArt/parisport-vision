@@ -1,10 +1,14 @@
 import { poisson } from "./index.ts";
 
+// Both distributions must come from the same pre-kickoff observation.
+type Pregame = { team: number[]; combined: number[] };
+
 // Conditional full-time 1X2 given a specific score at the break.
 // The score-only comparison deliberately excludes in-play overrides.
 export function halftimeForecast(
   { home, away }: { home: number; away: number },
   score: number[],
+  pregame?: Pregame,
 ) {
   if (
     score.length !== 2 ||
@@ -28,7 +32,7 @@ export function halftimeForecast(
   const lead = Math.max(-2, Math.min(2, h - a)),
     size = Math.abs(lead);
   const goals = Math.min(6, h + a);
-  const contrast =
+  let contrast =
     (0.935 * Math.log(p / q)) / 2 +
     0.058 * gap -
     0.078 * lead -
@@ -39,7 +43,7 @@ export function halftimeForecast(
     (goals === 1 ? 0.018 * lead : 0) +
     0.072 * goals * gap -
     (goals === 0 ? 0.055 * gap : 0);
-  const draw =
+  let draw =
     0.833 * Math.log(d / Math.sqrt(p * q)) +
     0.032 +
     0.129 * pace -
@@ -50,6 +54,15 @@ export function halftimeForecast(
     (goals === 0 ? 0.014 : 0) -
     0.001 * goals -
     0.195 * gap * gap;
+  // Only the difference between the two pre-match estimates is new
+  // information. Fit win balance and draw corrections separately.
+  if (pregame) {
+    const [hShift, dShift, aShift] = pregame.combined.map((v, i) =>
+      Math.log(Math.max(v, 1e-12) / Math.max(pregame.team[i], 1e-12)),
+    );
+    contrast += (0.83 * (hShift - aShift)) / 2;
+    draw += 0.16 * (dShift - (hShift + aShift) / 2);
+  }
   const weights = [contrast, draw, -contrast].map((x) => Math.exp(x));
   const total = weights.reduce((s, n) => s + n, 0);
   return { raw, result: weights.map((n) => n / total) };
@@ -58,6 +71,7 @@ export function halftimeForecast(
 export function halftimeScenarios(
   rates: { home: number; away: number },
   score?: number[],
+  pregame?: Pregame,
 ) {
   const cases = [
     [0, 0],
@@ -72,5 +86,8 @@ export function halftimeScenarios(
     .filter(
       (s, i) => i === 0 || !score || s[0] !== score[0] || s[1] !== score[1],
     )
-    .map((s) => ({ label: s.join("–"), p: halftimeForecast(rates, s).result }));
+    .map((s) => ({
+      label: s.join("–"),
+      p: halftimeForecast(rates, s, pregame).result,
+    }));
 }

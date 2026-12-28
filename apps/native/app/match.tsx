@@ -246,7 +246,9 @@ export default function Match() {
           </>
         )}
         {tab === 1 && <Teams report={report} match={f} />}
-        {tab === 2 && <Lab report={report} match={f} />}
+        {tab === 2 && (
+          <Lab report={report} match={f} combined={outlook?.combined} />
+        )}
         {tab <= 1 && <TeamNews sides={sides} matchKey={matchKey} />}
         {tab === 3 && (
           <>
