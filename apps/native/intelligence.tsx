@@ -762,11 +762,13 @@ function Halftime({
       {open && (
         <>
           <Note>
-            Full-time chances by halftime score, in home, draw and away order.
-            {combined
-              ? "Includes pre-match prices alongside team ratings."
-              : "Uses team ratings without prices."}
+            Full-time chances in home, draw and away order. Only the halftime
+            score changes here.
           </Note>
+          <ResultRow
+            label={combined ? "Combined · kickoff" : "Team model"}
+            p={combined ?? rates.result}
+          />
           {halftimeScenarios(
             rates,
             score,

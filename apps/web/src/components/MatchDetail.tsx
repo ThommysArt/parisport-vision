@@ -918,18 +918,19 @@ function Lab({ target }: { target: DetailTarget }) {
             <details key={p.minute} open={p.minute === 45}>
               <summary>Halftime scenarios</summary>
               <p className="note">
-                Full-time chances by halftime score.{" "}
-                {combined
-                  ? "Includes pre-match prices alongside team ratings."
-                  : "Uses team ratings without prices."}{" "}
-                Scenario controls affect the simulation above.
+                Full-time chances by halftime score. Only the score changes
+                here. The other controls affect the simulation above.
               </p>
               <div className="result-row subtle">
-                <span>At the break</span>
+                <span>Forecast</span>
                 <span>Home</span>
                 <span>Draw</span>
                 <span>Away</span>
               </div>
+              <ResultRow
+                label={combined ? "Combined · kickoff" : "Team model"}
+                p={combined ?? target.forecast.m.result}
+              />
               {halftimeScenarios(
                 target.forecast.m,
                 p.minute === 45 ? p.score : undefined,
