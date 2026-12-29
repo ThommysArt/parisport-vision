@@ -1,5 +1,35 @@
 # International club forecasts
 
+The latest [club model](../packages/model/club.ts) got **891 of 1,619 results right (55.03%)**. Its largest gain came on 252 games where the trees and opponent ratings disagreed. It picked 117 correctly, up from 107. Outside that group the update lost three net picks. In total 50 errors were fixed and 43 correct predictions were lost.
+
+## Which games cause errors?
+
+Each game appears once, in the first applicable pre-match category. Uneven exposure means that one team's weighted appearances plus one exceed three times the other's. Unusual pace means the absolute sum of the two adjusted pace estimates exceeds half a goal.
+
+| Category | Games | Correct before → after | Missed draws |
+| --- | ---: | ---: | ---: |
+| No combined rating | 135 | 69 → 69 | 38 |
+| Opposing ratings | 252 | 107 → 117 | 51 |
+| Uneven exposure | 485 | 288 → 288 | 101 |
+| Unusual pace | 279 | 158 → 156 | 56 |
+| Other rated clubs | 468 | 262 → 261 | 105 |
+
+All 351 draws went unpicked. Of the 377 other errors, 223 were decided by one goal and 154 by two or more. Final margins are diagnostics only.
+
+## Coverage and validation
+
+The top 80% slice retains 1,296 games, rounding up. Each model orders predictions by the largest of the three pre-match probabilities. Ties keep fixture order. The slice rose from 750 to **762 correct (58.80%)**. Even an oracle keeping every correct call and discarding only errors could get at most 891 of those 1,296 right (68.75%) with these picks. Two forecasts reached 95% confidence. Both were correct but represented 0.12% of the schedule.
+
+On the same full test as the earlier comparison below, log loss fell from 0.97138 to 0.96705 and three-way Brier fell from 0.57686 to 0.57372. Over 2.5 Brier fell from 0.23824 to 0.23627 while both-score Brier rose from 0.24842 to 0.24850. In 2025 the model gained four picks but log loss rose from 0.95500 to 0.95648. In 2026 it gained three and log loss fell from 0.97800 to 0.97133.
+
+## Exposure and pace specialists
+
+Many clubs outside the domestic archive have relatively few recorded matches. A broad history can proxy both competition level and archive coverage. Treat the effect as specific to these sources. The exposure expert computes log(1 + weighted appearances) with a 1,800-day half-life across the domestic and international network. The pace expert compares each historical total with 2.4 × cosh(adjusted margin / 2), capping both at six. Its weighted residual is shrunk by adding eight matches of zero residual to the denominator. The model compares the two exposures, adds both pace effects, and caps the total's log adjustment at ±0.45.
+
+We compared market-derived and pressure-derived historical margins, separate win ratings, short-term trends, opponent spread, competition exposure and pace. Score likelihood and result loss favored different adjustments. The deployed coefficients compromise between the two on 4,703 rated development games from January 2020 through July 2025. Correct calls there rose from 2,536 to 2,557. We examined later results during selection, so this evidence is retrospective. The replay uses the same monthly cutoff and data as below. Add `--predictions` to `node ml/club-replay.mjs` to export the dated probabilities, primary categories and outcome labels for the coverage audit.
+
+## Earlier comparison at `d5d6e5b`
+
 Clubs play relatively few international games. A team facing a particularly tough domestic schedule can look ordinary in the standings and have only a handful of international results. The new comparison puts both schedules into one network, using the same team names as the fixture feed. In the December 27 pack, 118 of 338 domestic clubs also had cross-border history. Missing aliases limit those connections.
 
 The [network solver](../packages/model/national.ts) learns team differences and a venue effect from earlier games. It averages one-year and four-year half-lives, limits the influence of blowouts and removes home advantage for neutral matches. The club model excludes national teams. Domestic prices have no role in this network.

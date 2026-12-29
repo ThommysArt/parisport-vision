@@ -1,3 +1,4 @@
+import { journalKey, recordForecasts } from "./journal";
 import { clearFeeds, feedJson, useBrowserFeeds } from "@vision/model/feedCache";
 import { collectSheets, mergeSheets } from "@vision/model/recent";
 import { emptyLibrary, type Library } from "@vision/model/courts";
@@ -594,6 +595,7 @@ export async function clearBrowserData() {
     "pv-appearance",
     "pv-material",
     "pv-model",
+    journalKey,
   ])
     localStorage.removeItem(key);
   location.reload();
@@ -672,6 +674,7 @@ export async function enrichGame(game: EventGame) {
       }
     }
     if (changed) {
+      recordForecasts(data,Date.now());
       forecastCache.clear();
       notify();
     }
@@ -834,6 +837,7 @@ export async function refreshFixtures() {
   ].sort((a, b) => a.at.localeCompare(b.at));
   for (const day of checkedDays) data.checked[day] = now;
   saveChecked();
+  recordForecasts(data,Date.now());
   forecastCache.clear();
   state.slip.built = undefined;
   state.slip.chosen = undefined;

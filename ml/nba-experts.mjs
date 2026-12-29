@@ -1,9 +1,13 @@
+import { coverageReport } from "../packages/model/coverage.ts";
+import { archivedOpening } from "./nba-archive.mjs";
 // Score winner forecasts only. Refit the team scoring ridge at the start
 // of each season and keep the same pregame schedule for both systems.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   features,
+  nbaOpening,
+  nbaOpeningShift,
   matchStrength,
   scheduleMargin,
   ratingDays,
@@ -62,6 +66,59 @@ function fit() {
   return w;
 }
 const results = [];
+const marketPath = process.env.NBA_OPENINGS;
+const prices = marketPath ? JSON.parse(readFileSync(marketPath, "utf8")) : {};
+const all = [];
+function record(g, model, cold) {
+  const sides = g.sides.map((s) => ({ id: s.id, periods: [] }));
+  const quote = archivedOpening(
+    nbaOpening,
+    prices[g.id],
+    sides[0].id,
+    sides[1].id,
+  );
+  const pre = {
+    at: g.at,
+    timed: true,
+    tour: "NBA",
+    state: "scheduled",
+    sides,
+    nbaOpening: quote,
+  };
+  const drift = nbaOpeningShift(
+    pre,
+    Date.parse(g.at) - 1,
+    0,
+    model.margin,
+    model.scale,
+  );
+  const margin = g.sides[0].points - g.sides[1].points;
+  const p = 1 / (1 + Math.exp(-(model.margin + (drift ?? 0)) / model.scale));
+  const group = cold
+    ? "Sparse history"
+    : quote && quote.logit * model.margin < 0
+      ? "Price conflict"
+      : model.disagreement
+        ? "Rating conflict"
+        : Math.max(p, 1 - p) < 0.6
+          ? "Close forecast"
+          : "Clear favorite";
+  all.push({
+    id: g.id,
+    day: Math.floor(g.time),
+    p: [p, 1 - p],
+    y: Number(margin < 0),
+    group,
+    year,
+    cold,
+    source: quote?.source,
+    actual: margin,
+    team: model.margin,
+    old: model.margin - model.recalibration,
+    scale: model.scale,
+  });
+}
+
 let first = 0,
   year,
   w;
@@ -78,7 +135,9 @@ for (let i = 0; i < games.length; i++) {
   for (let j = i - 1; j >= first; j--) {
     const game = games[j],
       age = g.time - game.time;
-    if (age <= 0) continue;
+    // Only tip-off timestamps are in the archive. Give earlier games six
+    // hours to finish, including when estimating opponents' opponents.
+    if (age < 0.25) continue;
     schedule.push({ game, age });
     if (age > 100) continue;
     g.sides.forEach((s, k) => {
@@ -92,12 +151,21 @@ for (let i = 0; i < games.length; i++) {
         });
     });
   }
+  const holdout = year >= 2023 && year < 2026;
+  if (
+    holdout &&
+    rows.some((r) => r.length < 4 || g.time - r[0].game.time > 35)
+  ) {
+    const model = matchStrength(g, schedule, 0);
+    if (model.ensemble) record(g, model, true);
+  }
   if (rows.some((r) => r.length < 4)) continue;
   const x = rows.map((r, k) => features(g, rows, k));
   if (w && rows.every((r) => g.time - r[0].game.time <= 35)) {
     const ridge = w.reduce((s, v, j) => s + v * (x[0][j] - x[1][j]), 0);
     const old = scheduleMargin(g, schedule);
     const model = matchStrength(g, schedule, ridge);
+    if (holdout) record(g, model, false);
     const margin = g.sides[0].points - g.sides[1].points;
     results.push({
       year,
@@ -106,7 +174,8 @@ for (let i = 0; i < games.length; i++) {
       ensemble: model.ensemble,
       previous: ridge + old.weight * (old.margin - ridge),
       schedule: old.margin,
-      combined: model.margin - model.correction,
+      combined: model.margin - model.correction - model.recalibration,
+      prior: model.margin - model.recalibration,
       updated: model.margin,
       scale: model.scale,
     });
@@ -132,7 +201,7 @@ function report(group) {
   stats.updatedRegressed = group.filter(
     (g) => g.combined * g.margin > 0 && g.updated * g.margin <= 0,
   ).length;
-  for (const key of ["previous", "schedule", "combined", "updated"]) {
+  for (const key of ["previous", "schedule", "combined", "prior", "updated"]) {
     let correct = 0,
       brier = 0,
       loss = 0,
@@ -144,7 +213,10 @@ function report(group) {
         1 /
         (1 +
           Math.exp(
-            -g[key] / (key === "combined" || key === "updated" ? g.scale : 8.4),
+            -g[key] /
+              (key === "combined" || key === "updated" || key === "prior"
+                ? g.scale
+                : 8.4),
           ));
       const hit = g[key] * g.margin > 0;
       correct += Number(hit);
@@ -168,28 +240,77 @@ function report(group) {
   }
   return stats;
 }
-const later = results.filter((g) => g.year >= 2023 && g.year < 2026);
-console.log(
-  JSON.stringify(
-    {
-      development: report(
-        results.filter((g) => g.year >= 2016 && g.year < 2021),
-      ),
-      validation: report(
-        results.filter((g) => g.year >= 2021 && g.year < 2023),
-      ),
-      later: report(later),
-      disagreement: report(later.filter((g) => g.disagree)),
-      agreement: report(later.filter((g) => !g.disagree)),
-      close: report(later.filter((g) => Math.abs(g.margin) <= 3)),
-      bySeason: Object.fromEntries(
-        [2023, 2024, 2025].map((year) => [
-          year,
-          report(later.filter((g) => g.year === year)),
-        ]),
-      ),
-    },
-    null,
-    2,
-  ),
-);
+// Include unpriced and unrated games in the coverage denominator. Only
+// --predictions without --all emits a compact list of scored games.
+const byId = new Map(all.map((r) => [r.id, r]));
+const fixtures = games
+  .filter((g) => g.at >= "2023-10" && g.at < "2026-10")
+  .map(
+    (g) =>
+      byId.get(g.id) ?? {
+        id: g.id,
+        day: Math.floor(g.time),
+        p: null,
+        y: Number(g.sides[1].points > g.sides[0].points),
+        group: "Insufficient history",
+      },
+  );
+function audit(rows) {
+  const { all, selected, total, unavailable } = coverageReport(
+    rows.map(({ p, y }) => ({ probabilities: p ?? undefined, outcome: y })),
+  );
+  const hit = (rows) =>
+    rows.filter((r) => r.p[r.y] >= 0.5 && (r.p[r.y] > 0.5 || r.y === 0)).length;
+  const cutoff = rows.filter((r) => r.p && Math.max(...r.p) >= 0.95);
+  return {
+    fixtures: total,
+    unavailable,
+    games: all.n,
+    correct: all.hits,
+    top80: { games: selected.n, correct: selected.hits },
+    high95: { games: cutoff.length, correct: hit(cutoff) },
+  };
+}
+if (process.argv.includes("--predictions")) {
+  console.log(JSON.stringify(process.argv.includes("--all") ? fixtures : all));
+  process.exitCode = 0;
+} else {
+  const later = results.filter((g) => g.year >= 2023 && g.year < 2026);
+  console.log(
+    JSON.stringify(
+      {
+        coverage: {
+          fixtures: fixtures.length,
+          scored: all.length,
+          winnerOnly: all.filter((r) => r.cold).length,
+          openings: all.filter((r) => r.source).length,
+        },
+        winnerAudit: audit(fixtures),
+        groups: Object.fromEntries(
+          [...new Set(all.map((r) => r.group))].map((group) => [
+            group,
+            audit(all.filter((r) => r.group === group)),
+          ]),
+        ),
+        development: report(
+          results.filter((g) => g.year >= 2016 && g.year < 2021),
+        ),
+        validation: report(
+          results.filter((g) => g.year >= 2021 && g.year < 2023),
+        ),
+        later: report(later),
+        disagreement: report(later.filter((g) => g.disagree)),
+        agreement: report(later.filter((g) => !g.disagree)),
+        close: report(later.filter((g) => Math.abs(g.margin) <= 3)),
+        bySeason: Object.fromEntries(
+          [2023, 2024, 2025].map((year) => [
+            year,
+            report(later.filter((g) => g.year === year)),
+          ]),
+        ),
+      },
+      null,
+      2,
+    ),
+  );
+}

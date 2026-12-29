@@ -2,7 +2,11 @@
 
 In **Simulate → HT**, compare the full-time probabilities for the selected halftime score with other common scorelines. The score is a hypothetical input before kickoff. The replay below supplies the observed halftime score, so it measures a different task from predicting the winner before kickoff.
 
-## Adding the pre-match forecast
+## Latest result
+
+With the [finishing and pace adjustment](result-errors.md), 5,741 of 9,229 halftime forecasts were correct (62.21%). Log loss was 0.80376 and three-way Brier 0.47243. At 95% confidence or above, 680 of 696 were correct, covering 7.54% of fixtures. The additional divisions scored 5,430 of 8,981. The weekly refit scored 5,739, eight fewer than the earlier weekly result. This comparison uses the score at halftime and is separate from the pre-match objective.
+
+## Adding the pre-match forecast at `d5d6e5b`
 
 The comparison starts with the [team scoring adjustment](draw-model.md) and the score-based calibration described below. If a [combined forecast](result-errors.md) is available before kickoff, take the log ratio of combined to team probability for each outcome. Add 0.83 times half the difference between home and away log ratios to the win contrast. Add 0.16 times the difference between the draw log ratio and the average of the two others to the draw contrast. Normalize all three probabilities together. Matching forecasts leave the model unchanged.
 

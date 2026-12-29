@@ -117,7 +117,7 @@ export default function Match() {
     players,
     prefs.changes[matchKey],
   );
-  const { m, sides } = teamReport;
+  const { sides } = teamReport;
   const spread = handicap - 2.5;
   const game = context.games.find((g) => g.id === params.id);
   const picks =
@@ -133,11 +133,13 @@ export default function Match() {
     game &&
     matchResult(
       game,
-      m.result,
+      teamReport.m.result,
       checked[game.at.slice(0, 10)],
       Date.now(),
       !!prefs.changes[matchKey]?.length,
+      teamReport.surprises,
     );
+  const m = { ...teamReport.m, headline: outlook?.result };
   const report = {
     ...teamReport,
     price: outlook?.price,

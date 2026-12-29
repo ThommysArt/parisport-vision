@@ -1,3 +1,4 @@
+import { trainClub } from "./club.ts";
 import { trainNational } from "./national.ts";
 import { worldNames } from "./international.ts";
 import { trainDomestic } from "./domestic.ts";
@@ -39,7 +40,7 @@ type Analogue = {
   vector: number[];
 };
 export type Specialist = {
-  club?: ReturnType<typeof trainNational>;
+  club?: ReturnType<typeof trainClub>;
   national?: ReturnType<typeof trainNational>;
   dynamic?: ReturnType<typeof trainDomestic>;
   teams: Record<string, Form>;
@@ -180,8 +181,7 @@ export function attach(
     const local = Object.entries(pools)
       .filter(([code]) => code !== "CLUB" && code !== "INT")
       .flatMap(([, games]) => games.filter(([day]) => day < cut));
-    if (local.length)
-      trainedLeague.club = trainNational([...rows, ...local], cut);
+    if (local.length) trainedLeague.club = trainClub([...rows, ...local], cut);
   }
   trained.set(model, trainedLeague);
 }

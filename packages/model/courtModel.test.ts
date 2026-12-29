@@ -431,3 +431,23 @@ test("Tennis point ratings respect player order, court, rank and optional pack f
     assert.equal(pointGap(tour, "Hard", a, [0, 0, 0, NaN, 0]), undefined);
   }
 });
+
+test("Only a scheduled tennis match with two tour ranks can replace missing serve history", () => {
+  const g = game("WTA");
+  g.sides[1].name = "Unknown entrant";
+  g.sides[0].rank = 2;
+  g.sides[1].seed = 6;
+  assert.deepEqual(analyze(g, [], now).wins, []);
+  g.sides[1].rank = 47;
+  const a = analyze(g, [], now);
+  assert.ok(a.wins[0] > 0.5 && a.wins[0] < 0.95);
+  assert.equal(a.wins[0] + a.wins[1], 1);
+  assert.deepEqual(a.ranges, []);
+  assert.deepEqual(a.lines, []);
+  assert.deepEqual(a.markets, []);
+  assert.deepEqual(analyze(g, [], Date.parse(g.at)).wins, []);
+  assert.deepEqual(analyze({ ...g, state: "live" }, [], now).wins, []);
+  assert.deepEqual(analyze(g, [], now, 4).wins, []);
+  g.sides[0].periods = [6];
+  assert.deepEqual(analyze(g, [], now).wins, []);
+});

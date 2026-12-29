@@ -1,5 +1,49 @@
 # Tennis forecasts across three seasons
 
+## Updated forecast for form and incomplete histories
+
+The October–December 2024–26 replay has 2,047 eligible ATP and WTA singles matches. It uses pre-October profiles and rankings available at the tournament. The earlier point model produced 1,835 forecasts. The updated model makes 2,038 winner calls, including 203 based on ranks alone. Nine WTA matches lacked both a usable service comparison and paired ranks.
+
+| Tour | Eligible | Predictions | Correct | Accuracy | Most confident 80% of eligible games |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| ATP | 1,113 | 1,113 | 749 | 67.30% | 625/891 (70.15%) |
+| WTA | 934 | 925 | 624 | 67.46% | 514/748 (68.72%) |
+
+For the coverage check, rank each tour's forecasts by the larger of the two winner probabilities. Keep the highest ranked forecasts up to 80% of *all* eligible games, rounding up. None reached 95% confidence.
+
+### Misses with two service profiles
+
+Of 620 earlier misses, 292 were in the 657 games with a favorite below 60% confidence. Fourteen of 15 net recoveries occurred in this group. ATP improved most when recent results diverged (308 to 315 correct in 460 games). WTA recovered seven additional winners in 316 matches involving a player outside the top 100.
+
+The ATP adjustment compares the two players' recent wins and losses and opponent-adjusted point ratings. The WTA adjustment compares recent opponent strength and log ranks beyond 100. Both models recalibrate the predicted service gap when either player ranks outside the top 100. The correction uses paired evidence and caps the adjustment at four percentage points. Retirements, walkovers and incomplete sets contribute no wins. Prior tournaments must have an earlier date and fall within the seven-day lookback.
+
+| Tour | Same games | Career → updated correct | Brier | Log loss | Most confident 80% |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| ATP | 1,064 | 704 → 710 | 0.21326 → 0.21202 | 0.61414 → 0.61123 | 591 → 593 / 852 |
+| WTA | 771 | 511 → 520 | 0.21658 → 0.21363 | 0.62286 → 0.61525 | 424 → 426 / 617 |
+
+The new model corrected 42 earlier misses and lost 27 earlier hits. Winner Brier and log loss fell in all six tour-seasons. WTA total games MAE rose slightly in each year, including from 4.97 to 4.98 games in 2026. ATP total MAE fell from 5.16 to 5.14 in 2026.
+
+### Winner estimates without service profiles
+
+A separate logistic model estimates the first player's win probability from 0.81 times the log ratio of the second player's rank to the first player's rank. The log ratio is capped at ±3 because larger gaps have little training support. Requiring two distinct positive tour ranks avoids using tournament seeds as substitutes. Rank-only calls picked 39 of 49 ATP and 104 of 154 WTA winners correctly. Adding form, game margins or an indicator for the player with an existing profile failed to improve accuracy.
+
+Only scheduled matches before the start qualify for this fallback. The app withholds set, point, ace and total projections when service evidence is missing. Live rankings may have different coverage from the historical event ranks. The comparison used archived data to test several alternatives and does not establish prospective accuracy.
+
+### Refit and evaluate
+
+In separate private annual checkouts with matching archives, use the commands below for each year from 2019 through 2026. Keep the exported files outside the repository. The replay's `--form` mode uses the deterministic match probability and exports one JSON line per eligible fixture. Use `--compare` for the slower simulation comparison of complete service profiles including total errors.
+
+```sh
+COURT_DATE="$season-12-24" python3 ml/courts.py
+node ml/tennis-replay.mjs --form > "../form-$season.jsonl"
+cat ../form-2019.jsonl ../form-202[0-3].jsonl | python3 ml/calibrate_tennis_form.py
+```
+
+The final command runs once after the development exports are available. The fitting script rejects dates outside October–December 2019–23. It fits tour-specific residuals on 1,650 ATP and 978 WTA matches. The pooled rank-only fit uses 215 separate games with insufficient service profiles and paired ranks. The earlier career model uses other historical development data through 2023. Later results informed model selection.
+
+## Earlier comparison before the form adjustment
+
 On 1,835 scored matches the prior point-rating model picked 1,207 winners and the updated model picked 1,215. Across both tours, 292 of the 620 remaining misses came from the 657 matches where the favorite had less than a 60% chance. The new model picked 205 of 239 winners above 80% confidence. Two forecasts reached 90%, both correct. None reached 95%.
 
 These are historical development comparisons. We used the replays to compare models, choose the blends and reduce overconfidence. Outcomes cluster by player and tournament. A gain of eight picks is small and may reverse in future play.
@@ -43,4 +87,4 @@ node --test packages/model/tennisForecast.test.ts packages/model/courtModel.test
 
 The fit uses history from 2016, with 13,362 ATP and 12,290 WTA training pairs in 2018–23. It scores all players on the same tournament date before updating any rating. It uses the last available age in training and estimates age at match time in the app. A ridge penalty of 0.0004 applies to mean logistic loss. The coefficients in the app are rounded to three decimals.
 
-The comparison uses each season's pre-October profiles, entries beginning October 1, event ranks and earlier results from a seven-day window. Tournament start dates approximate match dates. Same-date rounds stay out of one another's feed. Retirements, short sets, walkovers and matches without usable profiles receive no score. The table compares the point ratings and shipped rows of the replay. The standard court benchmark omits event ranks and the recent tennis feed, so its numbers differ.
+The comparison uses each season's pre-October profiles, entries beginning October 1, event ranks and earlier results from a seven-day window. Tournament start dates approximate match dates. Same-date rounds stay out of one another's feed. Retirements, short sets, walkovers and matches without usable profiles receive no score. The earlier table compares the point ratings and career model rows of the replay. The standard court benchmark omits event ranks and the recent tennis feed, so its numbers differ.

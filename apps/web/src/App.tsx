@@ -1,3 +1,4 @@
+import { journalKey, journalSummary, recordForecasts } from "./journal";
 import { matchResult } from "@vision/model/priceModel";
 import { SlipMarkets, priceLabel } from "./components/SlipMarkets";
 import { SportBuilder } from "./components/SportBuilder";
@@ -137,6 +138,7 @@ function GameCard({
       getData()?.checked[game.at.slice(0, 10)],
       state.now,
       !!state.changes[game.id]?.length,
+      forecast.surprises,
     ).result;
   return (
     <article className={selected ? "ticket chosen" : "ticket"}>
@@ -1113,6 +1115,8 @@ function History() {
   if (!data) return null;
   const pools = Object.keys(benchmark) as (keyof typeof benchmark)[];
   const stats = benchmark[state.historyPool];
+  const journal = journalSummary();
+  const { selected, all, target } = journal.selection;
   const court = state.historyPool in { NBA: 1, ATP: 1, WTA: 1 };
   const labels: Record<string, string> = {
     base: "Team ratings",
@@ -1125,6 +1129,58 @@ function History() {
   };
   return (
     <div className="layout" style={{ gridTemplateColumns: "minmax(0,1fr)" }}>
+      <Panel>
+        <h2>Before kickoff</h2>
+        <p className="subtle">
+          Football · {journal.n} scored · {journal.pending} awaiting results.
+          First automatic picks saved in this browser up to three days before
+          kickoff. Manual edits are excluded.
+        </p>
+        {journal.temporary && (
+          <p className="note">
+            Storage unavailable. New picks will only last for this visit.
+          </p>
+        )}
+        {journal.n > 0 && (
+          <>
+            <div className="table-wrap">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>First forecast</TableHead>
+                    <TableHead>Correct</TableHead>
+                    <TableHead>Accuracy</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {[all, selected].map((row, i) => (
+                    <TableRow key={i}>
+                      <TableCell>
+                        {i ? "Most confident 80%" : "All settled"}
+                      </TableCell>
+                      <TableCell>
+                        {row.hits} / {row.n}
+                      </TableCell>
+                      <TableCell>
+                        {((row.accuracy ?? 0) * 100).toFixed(1)}%
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+            <p className="note">
+              The 95% target requires {target} correct among the {selected.n}{" "}
+              most confident picks.
+            </p>
+            <p className="note">
+              All misses · {all.misses.unexpectedDraw} unexpected draws,{" "}
+              {all.misses.drawPick} incorrect draw picks and{" "}
+              {all.misses.reversedWinner} opposite winners.
+            </p>
+          </>
+        )}
+      </Panel>
       <Panel>
         <h2>Model benchmarks</h2>
         <p className="subtle">
@@ -1212,6 +1268,7 @@ function storageEstimate() {
     "pv-changes",
     "pv-pinned",
     "pv-checked",
+    journalKey,
     "pv-appearance",
     "pv-material",
   ]) {
@@ -1381,8 +1438,8 @@ function Settings() {
         </Button>
         <p className="note">
           Remove saved matches, pinned slip events, squad edits, checked-price
-          timestamps, trained ratings and appearance settings. The bundled model
-          is unchanged.
+          timestamps, recorded forecasts, trained ratings and appearance
+          settings. The bundled model is unchanged.
         </p>
       </Panel>
     </div>
@@ -1528,6 +1585,7 @@ export default function App() {
         if (!alive) return;
         setData(model as ModelData);
         restoreChecked();
+        recordForecasts(model, Date.now());
         state.day = scheduleDays()[0];
         state.status = "";
         notify();

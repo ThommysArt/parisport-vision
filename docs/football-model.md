@@ -1,6 +1,6 @@
 # Domestic football forecasts
 
-The current [headline result forecast](result-errors.md) scored 4,891 of 9,232 pre-match results (52.98%) in a replay with historical opening prices. The [updated team model](draw-model.md) alone scored 4,851 (52.55%). [Lead-risk estimates](lead-errors.md) use the team forecast to distinguish a draw from a loss after leading at the break.
+The current [headline result forecast](result-errors.md) scored 4,900 of 9,232 pre-match results (53.08%) in a replay with historical opening prices. The [updated team model](draw-model.md) alone scored 4,851 (52.55%). [Lead-risk estimates](lead-errors.md) use the team forecast to distinguish a draw from a loss after leading at the break.
 
 ## Earlier comparison at `c3f32d0`
 
@@ -84,7 +84,7 @@ The first three runs score the frozen specifications. The last command requires 
 
 ## National teams
 
-The [national-team error analysis](national-errors.md) compares the original release, the first calibration revision and the updated opponent model. Across 3,207 games played from January 2024 through November 2026, top-pick accuracy moved from 60.93% to 60.71% to **61.33%**. Log loss moved from 0.85091 to 0.84893 to **0.84677**. The latest model got 95 of 99 correct at 95% confidence or higher. That group covers only 3.09% of scored fixtures.
+The [national-team error analysis](national-errors.md) compares the original release, the network and the tournament adjustment. On 3,207 games from January 2024 through November 2026, accuracy rose from 60.93% to 61.33% to **61.40%**. Log loss moved from 0.85091 to 0.84677 to **0.84615**. The latest model got 104 of 107 correct at 95% confidence or higher, covering 3.34% of scored fixtures.
 
 The replay uses [Mart Jürisoo’s international results](https://github.com/martj42/international_results) from January 2016, without ESPN supplementation. The score archive can include extra time. It does not exactly reproduce regulation-only markets or the release pack. The initial calibration used 3,482 development matches from 2020–23. The revised fit combines scoring rates with margins adjusted for opponent and venue over two time periods. The native History screen shows threshold counts and observed accuracy on frozen, settled device forecasts. Its 90-day history can include multiple model versions.
 
@@ -101,7 +101,7 @@ with open("data/raw/global/results.csv", encoding="utf-8-sig") as file:
             continue
         day = (datetime.date.fromisoformat(r["date"]) - datetime.date(1970, 1, 1)).days
         rows.append([day, r["home_team"], r["away_team"], int(r["home_score"]),
-                     int(r["away_score"]), -1, -1, -1, -1, int(r["neutral"] == "TRUE")])
+                     int(r["away_score"]), -1, -1, -1, -1, int(r["neutral"] == "TRUE"), r["tournament"]])
 print(json.dumps(rows))
 PY
 ```

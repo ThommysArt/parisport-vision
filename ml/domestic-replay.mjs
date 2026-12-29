@@ -186,6 +186,7 @@ for (const code of codes) {
           pick,
           rates: [f.m.home, f.m.away],
           halftime: [ht, at],
+          surprises: f.surprises,
           historyWeight: priorPrices?.weight ?? 0,
           changed: pick !== prior.result.indexOf(Math.max(...prior.result)),
           eventualGap: Math.abs(x - y),

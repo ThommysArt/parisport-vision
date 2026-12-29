@@ -1,5 +1,58 @@
 # NBA winner and margin replay
 
+## Current winner model and coverage
+
+The archive has 3,701 completed events from October 2023 through September 2026. **2,107 of the 2,961 most confident picks were correct (71.16%)**. That denominator covers at least 80% of all events, including eight All-Star exhibitions without enough team history to issue a forecast. The selected games needed 2,813 hits to reach 95%. At 95% confidence or above, five of seven picks were correct.
+
+The replay now requires at least six hours between a historical tip-off and the predicted tip-off. The archive lacks final-buzzer timestamps. Using all earlier starts could let overlapping games enter opponent ratings. Replaying all three variants with the same six-hour cutoff gives the following paired comparison. Each row ranks the same 3,504 fixtures by its own pregame confidence.
+
+| Forecast | Correct | Correct at 80% coverage | Brier | Log loss |
+| --- | ---: | ---: | ---: | ---: |
+| Prior matchup model | 2,387 | 1,990 / 2,804 | 0.20533 | 0.59689 |
+| Season and disagreement correction | 2,395 | 1,995 / 2,804 | 0.20524 | 0.59661 |
+| Plus eligible opening lines | 2,402 | 2,005 / 2,804 | 0.20400 | 0.59361 |
+
+The schedule model also recovered 189 early-season games with sparse box scores, getting 124 right. It uses the schedule ensemble only when its history checks pass. These games carry a winner forecast without a simulated point total or player lines. Altogether the updated model got 2,526 of 3,693 forecasts right (68.40%), with Brier 0.20481 and log loss 0.59547.
+
+### What changes the pick
+
+1. **Season and disagreement.** The scoring and win ratings sometimes favor different teams. A logistic correction on the seasons starting in 2016–22 estimated a larger November home advantage and overly cautious margins during disagreements. The model adds 0.9 / 8.4 to the home log odds in November outside neutral sites and 35% of the pre-correction log odds when those ratings disagree. The combined adjustment is capped at ±0.30. We tried different shrinkage factors and reviewed later seasons during model selection.
+2. **Opening prices.** Take one provider's two opening moneylines, validate team IDs, remove the margin and multiply the log odds by 1.08. If only a paired opening spread is available, use the negative home line divided by 8.4. Blend 80% opening and 20% team log odds. The app shifts the expected scoring margin before simulation, preserving the total. The shift is disabled for live games, manual scenarios, unknown tip-off times and missing or inconsistent lines.
+3. **Coverage.** A seeded sample of 1,000 full-history games yielded 995 valid moneylines and three paired spreads. Other games kept the team forecast. Among 99 disagreements with the opening market, the team model picked 47 correctly and the blend picked 54. On the other 899 priced games the winner stayed the same. The source and blend were evaluated retrospectively. Historical ESPN opening fields may differ from lines available when a user first opens the app.
+
+Each scored game has one primary category, assigned in this order.
+
+| Category | Games | Correct | Misses |
+| --- | ---: | ---: | ---: |
+| Sparse recent history | 189 | 124 | 65 |
+| Opening price and team forecast disagree | 99 | 54 | 45 |
+| Scoring and win ratings disagree | 384 | 227 | 157 |
+| Remaining forecasts below 60% | 711 | 413 | 298 |
+| Remaining favorites | 2,310 | 1,708 | 602 |
+
+In a separate app replay on the December 27, 2026 pack, 1,200 simulation trials per full forecast gave 263 of 404 correct without opening lines and 273 with them. Brier fell from 0.22276 to 0.21530 and total MAE from 14.64 to 14.60 points. Including 62 winner-only games gave 300 and 314 correct out of 466 respectively. This app replay uses its own pack and simulation. The seasonal replay scores pregame margin probabilities directly.
+
+### Reproduce the current replay
+
+Use the [local cache and pack](local-data.md). The optional Python helper requests historical ESPN opening lines. Keep files outside the checkout. The seeded sample uses the compact scored export and excludes sparse cases. The full export retains missing predictions as null.
+
+```sh
+out=$(mktemp -d)
+node ml/nba-experts.mjs --predictions > "$out/scored.json"
+python ml/nba-openings.py < "$out/scored.json" > "$out/openings.json"
+NBA_OPENINGS="$out/openings.json" node ml/nba-experts.mjs
+NBA_OPENINGS="$out/openings.json" node ml/nba-experts.mjs --predictions --all > "$out/nba-all.json"
+python ml/nba-openings.py --pack > "$out/pack-openings.json"
+node ml/evaluate-courts.mjs --replay
+NBA_OPENINGS="$out/pack-openings.json" node ml/evaluate-courts.mjs --replay
+```
+
+The seasonal script reports the optional opening blend under `winnerAudit`. The `later` section compares team models on games with full history. There, `combined` is the first ensemble, `prior` includes the matchup correction and `updated` adds seasonal and disagreement terms.
+
+## Earlier studies at `d5d6e5b`
+
+The sections below use the original earlier-tip-off rule. The current six-hour rule changes one previous correct count from 2,386 to 2,387.
+
 A team's winning streak can obscure close escapes, favorable opponents or a sudden run of hot shooting. In the 2023–26 regular seasons, the recent scoring model and longer-term win record favored opposite teams in 420 games. The first ensemble picked 234 of these winners (55.7%), compared with 2,139 of 3,084 (69.4%) when they agreed. The app flags these disagreements before tip-off. It still produces a full forecast for those games.
 
 ## Correcting mistakes when the two ratings disagree
@@ -49,9 +102,9 @@ The later three seasons produced 77 corrections and 71 regressions, with accurac
 
 In a separate app replay on the December 27, 2026 pack, 404 of 466 games since October 1 could be scored. The previous app engine at `6a2fa50` picked 259 winners and the first ensemble picked 262 (64.11% → 64.85%). Brier improved from 0.22229 to 0.22214. Median total MAE increased from 14.62 to 14.68 points with 1,200 trials. No pick reached 95% confidence. This comparison excludes live player reports and manual scenarios.
 
-## Reproduce
+## Reproduce the earlier comparisons
 
-With the [local court cache and pack](local-data.md), run the seasonal replay and compare both engines against the same app inputs.
+At revision `d5d6e5b`, with the [local court cache and pack](local-data.md), run the seasonal replay and compare both engines against the same app inputs.
 
 ```sh
 node ml/nba-experts.mjs

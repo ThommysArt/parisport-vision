@@ -1,10 +1,17 @@
-import { careerEstimate, setForecast } from "./tennisForecast.ts";
+import {
+  careerEstimate,
+  completedResult,
+  formAdjustment,
+  formFeatures,
+  rankOnlyWinner,
+  setForecast,
+} from "./tennisForecast.ts";
 import atpPrior from "./atp-serve.json" with { type: "json" };
 import wtaPrior from "./wta-serve.json" with { type: "json" };
-import { ratingDays, matchStrength } from "./nbaFeatures.ts";
+import { ratingDays, matchStrength, nbaOpeningShift } from "./nbaFeatures.ts";
 import { predictScore } from "./nbaFit.ts";
 import passing from "./passing.json" with { type: "json" };
-import { type Game, marketsOpen } from "./courts.ts";
+import { type Game, marketsOpen, upcoming } from "./courts.ts";
 import {
   courtHistory,
   type history,
@@ -102,6 +109,7 @@ function basketball(
   g: Game,
   out: Analysis,
   schedule: ReturnType<typeof courtHistory>["schedule"],
+  now: number,
   scenario: number,
   report?: Report,
 ) {
@@ -293,6 +301,29 @@ function basketball(
       "Limited player box scores. Rotation impact may be missing.",
     );
   if (sides.some((s) => s.n < 4 || s.rest > 35)) {
+    if (g.state === "scheduled" && scenario === 0 && now < Date.parse(g.at)) {
+      // Opening week often has enough schedule history for a winner but
+      // not enough recent box scores to simulate totals or player lines.
+      const prior = matchStrength(g, schedule, 0);
+      if (prior.ensemble) {
+        const shift = nbaOpeningShift(
+          g,
+          now,
+          scenario,
+          prior.margin,
+          prior.scale,
+        );
+        const win =
+          1 / (1 + Math.exp(-(prior.margin + (shift ?? 0)) / prior.scale));
+        out.wins = [win, 1 - win];
+        out.trials = 0;
+        out.context.push(
+          shift === undefined
+            ? "Winner only · earlier schedule ratings. Recent box scores are sparse."
+            : "Winner only · earlier schedule ratings and opening prices. Recent box scores are sparse.",
+        );
+      }
+    }
     out.warnings.push(
       "Need four recent complete box scores per team for totals.",
     );
@@ -344,6 +375,25 @@ function basketball(
       pace
     );
   });
+  const teamMargin = means[0] - means[1];
+  const openingShift = nbaOpeningShift(
+    g,
+    now,
+    scenario,
+    teamMargin,
+    strength.scale,
+  );
+  if (openingShift !== undefined) {
+    means[0] += openingShift / 2;
+    means[1] -= openingShift / 2;
+    out.context.push(
+      "The pregame margin combines the opening " +
+        g.nbaOpening!.source +
+        " and team ratings. The total stays independent.",
+    );
+    if (teamMargin * (means[0] - means[1]) < 0)
+      out.warnings.push("The opening market changed the projected winner.");
+  }
   const points = [[], []] as number[][],
     threes = [[], []] as number[][],
     assists = [[], []] as number[][],
@@ -607,7 +657,7 @@ export function pointGap(
         : 0.378 * fast + 0.205 * court + (0.182 * rankLogRatio) / 18;
   return clamp(gap, -0.12, 0.12);
 }
-function tennis(g: Game, out: Analysis, scenario: number) {
+function tennis(g: Game, out: Analysis, scenario: number, now: number) {
   if (/next gen(?:eration)? (?:atp )?finals/i.test(g.title)) {
     out.warnings.push(
       "Short sets and no-ad scoring are unsupported. Withholding simulations.",
@@ -695,6 +745,23 @@ function tennis(g: Game, out: Analysis, scenario: number) {
         .filter((x) => Date.parse(g.at) - Date.parse(x.game.at) < 4 * 86400000)
         .map((x) => sum(x.side.periods) + sum(x.opp.periods)),
     );
+    let balance = 0,
+      opposition = 0;
+    for (const x of recent) {
+      if (Date.parse(g.at) - Date.parse(x.game.at) > 7 * 86400000) continue;
+      const result = completedResult(
+        x.side.periods,
+        x.opp.periods,
+        x.game.bestOf,
+      );
+      if (result === undefined) continue;
+      balance += result;
+      if (stats && g.tour === "WTA") {
+        const rating = profile(g.tour, x.opp.name)?.points?.[0];
+        if (rating !== undefined && Number.isFinite(rating))
+          opposition += rating;
+      }
+    }
     const pressure = (val(10) + base * 45) / (val(11) + 45);
     const elo = stats?.rating?.[0] ?? 1500;
     // Strength within the point-stat model. Tour rankings enter only the
@@ -723,6 +790,8 @@ function tennis(g: Game, out: Analysis, scenario: number) {
       trend,
       rank: p.rank,
       ratings: stats?.points,
+      balance,
+      opposition,
       strength,
       ace: ratio(val(6), val(2)),
       df: ratio(val(7), val(2)),
@@ -764,6 +833,20 @@ function tennis(g: Game, out: Analysis, scenario: number) {
     "No verified injury list. A retirement alone does not establish an injury.",
   );
   if (sides.some((s) => !s.n)) {
+    if (
+      scenario >= 0 &&
+      scenario < 4 &&
+      upcoming(g, now) &&
+      !g.sides.some((p) => p.winner || p.periods?.length || p.points)
+    ) {
+      const wins = rankOnlyWinner(sides[0].rank, sides[1].rank);
+      if (wins) {
+        out.wins = wins;
+        out.context.push(
+          "Winner only · estimated from both tour ranks. This comparison ignores surface and serve data.",
+        );
+      }
+    }
     out.warnings.push(
       "Missing serve history. Withholding point and set markets.",
     );
@@ -815,8 +898,10 @@ function tennis(g: Game, out: Analysis, scenario: number) {
   // A 15% reduction moderates overconfidence in the estimated margin.
   // Keep the paired mean unchanged. Apply fitness scenarios afterwards.
   const scale = career || opponentGap !== undefined ? 0.85 : 1;
-  const adjustment =
-    (scale * (weight * target + (1 - weight) * rawGap) - rawGap) / 2;
+  const baseGap = scale * (weight * target + (1 - weight) * rawGap);
+  const features = formFeatures(g.tour, left, right, baseGap);
+  const correction = formAdjustment(g.tour, features);
+  const adjustment = (baseGap + correction - rawGap) / 2;
   if (opponentGap !== undefined) {
     const courtIndex = ["Hard", "Clay", "Grass"].indexOf(surface);
     if (courtIndex >= 0 && left.ratings && right.ratings) {
@@ -860,6 +945,20 @@ function tennis(g: Game, out: Analysis, scenario: number) {
         pct(1 - mix) +
         " serve, return and form.",
     );
+  if (correction) {
+    const indicator =
+      g.tour === "ATP"
+        ? "Recent wins and opponent-adjusted points"
+        : "Recent opponent strength and ranking depth";
+    out.context.push(
+      indicator +
+        " shift the estimated serve gap by " +
+        (100 * Math.abs(correction)).toFixed(2) +
+        " percentage points toward " +
+        g.sides[correction > 0 ? 0 : 1].name +
+        ".",
+    );
+  }
   const ability = service.map((p, i) =>
     clamp(
       p + (i ? -adjustment : adjustment) - (scenario === 4 + i ? 0.04 : 0),
@@ -1056,8 +1155,8 @@ export function analyze(
     trials,
   };
   if (!marketsOpen(g)) return out;
-  if (g.tour === "NBA") basketball(g, out, schedule, scenario, report);
-  else tennis(g, out, scenario);
+  if (g.tour === "NBA") basketball(g, out, schedule, now, scenario, report);
+  else tennis(g, out, scenario, now);
   if (out.wins.length) {
     if (Math.max(...out.wins) < 0.6)
       out.warnings.push(
@@ -1066,7 +1165,7 @@ export function analyze(
     const check = (
       validation as Record<string, { n?: number; totalMAE?: number }>
     )[g.tour];
-    if (check?.totalMAE != null && check.n)
+    if (out.ranges.length && check?.totalMAE != null && check.n)
       out.context.push(
         String(validation.asOf).slice(0, 4) +
           " historical check · " +

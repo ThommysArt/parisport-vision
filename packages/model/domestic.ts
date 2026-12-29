@@ -1,3 +1,4 @@
+import { trainSurprises } from "./surprises.ts";
 import { trainDrawModel, drawRates } from "./drawModel.ts";
 import { historyRates, trainHistory } from "./historicalStrength.ts";
 import { windowStart, type Row } from "./fit.ts";
@@ -15,6 +16,7 @@ type Dynamic = {
   home: number;
   away: number;
   dependence: number;
+  surprises: ReturnType<typeof trainSurprises>;
   draws: ReturnType<typeof trainDrawModel>;
   history: ReturnType<typeof trainHistory>;
 };
@@ -123,6 +125,7 @@ export function trainDomestic(rows: Row[], cut: number): Dynamic | undefined {
   }
   return {
     teams,
+    surprises: trainSurprises(games),
     draws: trainDrawModel(games),
     history: trainHistory(games),
     home: home / n,

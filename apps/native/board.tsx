@@ -59,6 +59,7 @@ function Game({
     checkedAt,
     now,
     !!prefs.changes[f.id]?.length,
+    result.surprises,
   ).result;
   const start = Date.parse(f.at) <= now;
   const alert = result.warnings.find((w) => w.level !== "Info");

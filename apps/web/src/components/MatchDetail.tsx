@@ -77,6 +77,7 @@ function outlook(target: DetailTarget) {
     getData()?.checked[game.at.slice(0, 10)],
     state.now,
     !!state.changes[game.id]?.length,
+    target.forecast.surprises,
   );
 }
 function Review({ target }: { target: DetailTarget }) {

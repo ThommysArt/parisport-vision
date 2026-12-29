@@ -72,6 +72,9 @@ export function courtHistory(g: Game, feed: Game[], now: number, days = 100) {
     if (
       game.id === g.id ||
       game.tour !== g.tour ||
+      // Archived NBA games carry tip-off times, not final buzzer times.
+      // Keep concurrent games out of historical schedule ratings.
+      (g.tour === "NBA" && age < 0.25) ||
       game.state !== "final" ||
       !(at < end && age <= days)
     )

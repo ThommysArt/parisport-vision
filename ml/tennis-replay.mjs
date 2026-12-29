@@ -8,7 +8,7 @@
 //
 //   node ml/tennis-replay.mjs
 //
-// Use --compare for the 1,200-draw comparison of the four rating layers.
+// Use --compare for the 1,200-draw comparison of the rating layers.
 // The short app feed covers seven previous days. Tournament start dates
 // cannot establish the order of rounds, so entries on the same day stay out.
 import {
@@ -27,7 +27,10 @@ const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 // [name, [from, to]] pairs applied to packages/model/courtModel.ts. Each
 // `from` must appear verbatim in the source or the run aborts.
 const compare = process.argv.includes("--compare");
+const form = process.argv.includes("--form");
+const baseForm = ["const correction = formAdjustment(g.tour, features);", "const correction = 0;"];
 const previous = [
+  baseForm,
   ['!ranked && g.tour === "ATP"', "false"],
   ["const career = careerEstimate(", "const career = undefined && careerEstimate("],
   ["const scale = career || opponentGap !== undefined ? 0.85 : 1;", "const scale = 1;"],
@@ -45,6 +48,7 @@ const variants = [
   pointStats,
   ["previous blend", [...previous, ["ratings: stats?.points", "ratings: undefined"]]],
   ["point ratings", previous],
+  ["career model", [baseForm]],
   ["shipped", []],
   ["trend 0.0015", [["0.003 * trend", "0.0015 * trend"]]],
   ["trend 0.0045", [["0.003 * trend", "0.0045 * trend"]]],
@@ -163,7 +167,10 @@ const matches = {
   WTA: loadMatches("WTA", bundle.year, snapshot),
 };
 
-for (const [name, replacements] of compare ? variants.slice(0, 4) : variants) {
+// --form exports original and revised winner probabilities. The temporary
+// copy exposes just the predictors used in the correction for refitting.
+const forecastsByMatch = {};
+for (const [name, replacements] of form ? variants.slice(3, 5) : compare ? variants.slice(0, 5) : variants) {
   const folder = mkdtempSync(join(tmpdir(), "pv-tennis-"));
   for (const file of SHIPPED)
     copyFileSync(join(base, file), join(folder, file));
@@ -171,6 +178,11 @@ for (const [name, replacements] of compare ? variants.slice(0, 4) : variants) {
   for (const [from, to] of replacements) {
     if (!text.includes(from)) throw Error("replacement missing: " + from);
     text = text.split(from).join(to);
+  }
+  if(form){
+    const line = "const features = formFeatures(g.tour, left, right, baseGap);";
+    if(!text.includes(line))throw Error("Missing tennis features");
+    text=text.replace(line,line+" globalThis.formSample = {features, balance:left.balance!==right.balance};");
   }
   writeFileSync(join(folder, "courtModel.ts"), text);
   writeFileSync(join(folder, "court-data.json"), JSON.stringify(bundle));
@@ -243,10 +255,35 @@ for (const [name, replacements] of compare ? variants.slice(0, 4) : variants) {
         at - 1,
         ["", "Hard", "Clay", "Grass"].indexOf(surface),
         undefined,
-        compare ? 1200 : 256,
+        form ? 1 : compare ? 1200 : 256,
       );
-      if (!a.wins.length) continue;
+      if (!a.ranges.length) {
+        if(form && name==="shipped" && a.warnings.some(w=>w.startsWith("Missing serve history."))) {
+          const ranks=names.map(rankOf);
+          const ranked=a.wins.length===2;
+          console.log(JSON.stringify({tour,day:Math.floor(at/86400000),y:j%2,
+            group:ranked?"Ranks only":"No service profile",
+            ...(ranked?{p:a.wins,rankGap:Math.log(ranks[1]/ranks[0])}:{})}));
+        }
+        // Keep the paired comparison of the point model and its totals
+        // restricted to matches with a usable profile on both sides.
+        continue;
+      }
+      if(!a.wins.length)continue;
       forecasts.push({ probabilities: a.wins, outcome: j % 2 });
+      if (form) {
+        const {features,balance}=globalThis.formSample;
+        const ranks=names.map(rankOf);
+        const group=!features?"Incomplete profile":Math.max(...ranks)>100?"Outside top 100":balance?"Uneven recent form":"Similar recent form";
+        const key=tour+"-"+j;
+        if(name==="career model") forecastsByMatch[key]={tour,day:Math.floor(at/86400000),p:a.wins,y:j%2,features,group};
+        else {
+          const old=forecastsByMatch[key];
+          if (!old)throw Error("Unpaired match");
+          console.log(JSON.stringify({...old,base:old.p,p:a.wins}));
+          delete forecastsByMatch[key];
+        }
+      }
       if (feed.length) withForm++;
       const strengths = names.map((s, i) =>
         Math.log(
@@ -263,7 +300,7 @@ for (const [name, replacements] of compare ? variants.slice(0, 4) : variants) {
       ]);
     }
     const mean = (k) => results.reduce((a, x) => a + x[k], 0) / results.length;
-    if (compare) {
+    if (compare && !form) {
       console.log(name, tour);
       console.table(confidenceReport(forecasts).filter((x) => x.threshold > 0.5));
     }
@@ -277,7 +314,8 @@ for (const [name, replacements] of compare ? variants.slice(0, 4) : variants) {
         " record=" + mean(3).toFixed(4),
     );
   }
-  console.log(name.padEnd(14), line.join("  |  "));
+  if (!form) console.log(name.padEnd(14), line.join("  |  "));
   rmSync(folder, { force: true, recursive: true });
 }
 rmSync(base, { force: true, recursive: true });
+if (Object.keys(forecastsByMatch).length)throw Error("Incomplete tennis comparison");

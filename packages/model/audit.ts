@@ -1,3 +1,4 @@
+import { coverageReport } from "./coverage.ts";
 import { matchResult } from "./priceModel.ts";
 import { confidenceReport } from "./confidence.ts";
 import { adjusted } from "./context.ts";
@@ -78,7 +79,7 @@ export function track(
       (!existing.updates || existing.updates.some((u) => u.stage === stage))
     )
       continue;
-    const { base, m, decision, warnings } = adjusted(
+    const { base, m, decision, warnings, surprises } = adjusted(
       league,
       g,
       context,
@@ -91,6 +92,8 @@ export function track(
       m.result,
       checked[g.at.slice(0, 10)],
       now,
+      false,
+      surprises,
     );
     const update = { at: now, stage, result, decision };
     if (existing) {
@@ -137,7 +140,12 @@ export function report(items: RecordEntry[]) {
   // Freeze both estimates at the first observation. Later price refreshes
   // cannot replace an unpriced entry or change the comparison sample.
   const paired = scored.filter((x) => x.price);
+  const forecasts = scored.map((r) => ({
+    probabilities: r.headline ?? r.context,
+    outcome: r.outcome!,
+  }));
   return {
+    selection: coverageReport(forecasts),
     paired: {
       n: paired.length,
       team: score("context", paired),
@@ -145,12 +153,7 @@ export function report(items: RecordEntry[]) {
     },
     n: scored.length,
     pending: items.length - scored.length,
-    confidence: confidenceReport(
-      scored.map((r) => ({
-        probabilities: r.headline ?? r.context,
-        outcome: r.outcome!,
-      })),
-    ),
+    confidence: confidenceReport(forecasts),
     headline: score("headline"),
     base: score("base"),
     context: score("context"),

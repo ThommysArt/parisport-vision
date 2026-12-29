@@ -1,3 +1,4 @@
+import { archivedOpening } from "./nba-archive.mjs";
 // Run the shipped simulation against a frozen, pre-October tennis profile.
 // No end-of-season ranks, box scores or injury information enter the holdout.
 import {
@@ -52,6 +53,10 @@ try {
   );
   const { profile } = await import(join(folder, "courtSources.ts"));
   const { analyze } = await import(join(folder, "courtModel.ts"));
+  const { nbaOpening } = await import(join(folder, "nbaFeatures.ts"));
+  const openings =
+    replay && process.env.NBA_OPENINGS ? read(process.env.NBA_OPENINGS) : {};
+
   // The app reads its "historical check" line from court-evaluation.json, and
   // the Model benchmarks panel reads the court pools from benchmark.json. Both
   // are refreshed here so shipped text can never go stale.
@@ -75,6 +80,9 @@ try {
       );
       if (!a.wins.length) return;
       forecasts.push({ probabilities: a.wins, outcome: winner });
+      // Retain sparse-history winners in the confidence audit, but never
+      // invent a scoring total for the complete-case benchmark below.
+      if (!a.ranges.length) return;
       const [lo, mid, hi] = a.ranges[0].band;
       const strengths = g.sides.map((s, i) => {
         if (tour !== "NBA")
@@ -103,6 +111,9 @@ try {
         check(
           {
             id: "NBA:" + id,
+            nbaOpening:
+              nbaOpening &&
+              archivedOpening(nbaOpening, openings[id], a[0], b[0]),
             at,
             sides: [a, b].map(([id]) => ({ id, name: bundle.NBA.teams[id] })),
           },
@@ -179,6 +190,11 @@ try {
       };
     }
     console.log(tour, { eligible, ...stats });
+    if (forecasts.length > results.length)
+      console.log(
+        "Including winner-only projections",
+        confidenceReport(forecasts)[0],
+      );
     if (replay)
       console.table(
         confidenceReport(forecasts).filter((x) => x.threshold > 0.5),

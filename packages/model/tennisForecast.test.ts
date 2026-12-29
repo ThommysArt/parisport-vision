@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { careerEstimate, setForecast } from "./tennisForecast.ts";
+import {
+  careerEstimate,
+  completedResult,
+  formAdjustment,
+  formFeatures,
+  rankOnlyWinner,
+  setForecast,
+} from "./tennisForecast.ts";
 
 const near = (a: number, b: number) =>
   assert.ok(Math.abs(a - b) < 1e-10, a + " vs " + b);
@@ -101,4 +108,86 @@ test("WTA reverts to point ratings for an upset disputed by ranks", () => {
     careerEstimate("WTA", "Hard", player, outsider, -0.02),
     undefined,
   );
+});
+
+test("Form uses completed sets and respects major formats", () => {
+  assert.equal(completedResult([7, 4, 6], [6, 6, 0], 3), 0.5);
+  assert.equal(completedResult([4, 3, 6, 6, 9], [6, 6, 4, 4, 11], 5), -0.5);
+  assert.equal(completedResult([6, 6, 6], [3, 4, 0], 5), 0.5);
+  for (const [left, right] of [
+    [[6], [1]],
+    [
+      [6, 3],
+      [2, 6],
+    ],
+    [
+      [6, 2, 10],
+      [3, 6, 8],
+    ],
+    [
+      [6, 6, 6],
+      [3, 4, 0],
+    ],
+    [
+      [6, 4],
+      [2, 3],
+    ],
+    [
+      [6, 6],
+      [1, -1],
+    ],
+    [[6, 6], [4]],
+  ])
+    assert.equal(completedResult(left, right, 3), undefined);
+});
+
+for (const tour of ["ATP", "WTA"]) {
+  test(
+    tour + " form is symmetric and requires both ranks and point histories",
+    () => {
+      const a = {
+        rank: 8,
+        ratings: [0.07, 0, 0, 0, 0],
+        balance: 0.5,
+        opposition: 0.08,
+      };
+      const b = {
+        rank: 124,
+        ratings: [0.01, 0, 0, 0, 0],
+        balance: -0.5,
+        opposition: 0.01,
+      };
+      const move = formAdjustment(tour, formFeatures(tour, a, b, 0.035));
+      near(move, -formAdjustment(tour, formFeatures(tour, b, a, -0.035)));
+      for (const missing of [
+        { rank: 0 },
+        { ratings: undefined },
+        { ratings: [NaN, 0, 0, 0, 0] },
+      ]) {
+        assert.equal(
+          formAdjustment(
+            tour,
+            formFeatures(tour, a, { ...b, ...missing }, 0.035),
+          ),
+          0,
+        );
+      }
+      assert.equal(formAdjustment(tour, formFeatures(tour, a, a, 0)), 0);
+      const strong = { ...a, balance: 2.5, opposition: 2 };
+      const weak = { ...b, balance: -2.5, opposition: -2 };
+      assert.equal(
+        formAdjustment(tour, formFeatures(tour, strong, weak, 0)),
+        0.04,
+      );
+    },
+  );
+}
+
+test("Rank-only projections are paired, bounded and require distinct valid ranks", () => {
+  const f = rankOnlyWinner(2, 10)!;
+  near(f[0], rankOnlyWinner(10, 2)![1]);
+  near(f[0], 1 / (1 + 5 ** -0.81));
+  near(rankOnlyWinner(1, 1000)![0], rankOnlyWinner(1, 100)![0]);
+  for (const rank of [undefined, 0, 5, -4, 1.2, Infinity, NaN])
+    assert.equal(rankOnlyWinner(rank, 5), undefined);
 });

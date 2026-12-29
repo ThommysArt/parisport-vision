@@ -1,5 +1,33 @@
 # Predicting the result when experts disagree
 
+## Recent finishing and pace
+
+The [latest forecast](../packages/model/surprises.ts) got **4,900 of 9,232 pre-match results right (53.08%)**, correcting 55 earlier errors and introducing 46. Log loss fell from 0.974010 to 0.973604 and three-way Brier from 0.579944 to 0.579609. At [80% coverage](coverage.md), correct picks rose from 4,167 to 4,194 out of 7,386.
+
+The new experts look for recent score margins that exceeded expectations, goals above shot pressure, and totals that departed from the pace implied by earlier games. A team that has been finishing unusually well can be overrated. Only earlier completed games with historical strength evidence contribute. Use five neutral prior observations, a 36-day half-life, and a cap of 0.15 on each log adjustment. Use the earlier expected margin when pressure is unavailable. The correction requires both team histories and a valid three-way book for the target game. It does not alter the unpriced goal model.
+
+We compared short and long windows, home and away splits, league drift, second-half changes, unusual margins, disciplinary risk and additional handicap and total prices. In the ten extra divisions a booking-risk expert cost eight correct picks. In the original sample, using the new market correction on team-only predictions also hurt accuracy. Later periods informed selection.
+
+| Check | Prior correct | Updated correct | Prior at 80% | Updated at 80% |
+| --- | ---: | ---: | ---: | ---: |
+| Monthly, 9,232 | 4,891 | 4,900 | 4,167 | 4,194 |
+| Weekly, same schedule | 4,886 | 4,895 | 4,169 | 4,191 |
+| Additional divisions, 8,981 | 4,364 | 4,374 | 3,675 | 3,679 |
+| December 22–28, 43 new games | 19 | 19 | 16 | 16 |
+| December 22–28, 70 new games in additional divisions | 36 | 34 | 31 | 31 |
+
+The last two rows fit through December 21 and score a separate seven-day period with updated source files. For replication set the replay start to 2026-12-22 and end to 2026-12-29 exclusive. The new matches were inspected during development. Treat this as a short stress test.
+
+Fit on 15,357 development fixtures with both team histories and valid opening prices. Run from the replay directory with updated shared modules and scripts.
+
+```sh
+node ml/domestic-replay.mjs --development --predictions | node ml/result-errors.mjs --fit-surprises | python ml/calibrate_surprises.py
+node ml/domestic-replay.mjs --predictions | node ml/result-errors.mjs
+```
+
+## Earlier comparison at `d5d6e5b`
+
+
 The headline now combines the [team forecast](draw-model.md) with a calibrated price forecast. In a retrospective replay covering **all 9,232 games** it picked 4,891 correctly (52.98%). The previous headline at `c3f32d0` picked 4,846 (52.49%). The updated team forecast alone picked 4,851. Adding the market corrected 292 misses and lost 252 correct picks. Seven-day refits gave 4,886 headline hits on the same fixtures.
 
 ## Where the change helps

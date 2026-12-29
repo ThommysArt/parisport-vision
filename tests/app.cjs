@@ -190,7 +190,7 @@ const report = () => console.log(w.location.pathname);
   await tap("Go back");
   await tap("Tennis");
   await tap("Open Player One vs Player Two");
-  assert.match(d.body.textContent, /Current ATP/);
+  assert.match(d.body.textContent, /Winner only · estimated from both tour ranks/);
   await tap("Pin winner · Player Two");
   await tap("Go back");
   await tap("Results");

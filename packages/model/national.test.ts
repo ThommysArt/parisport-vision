@@ -81,3 +81,32 @@ test("Learned venue edge vanishes on neutral ground and adjustments apply once",
   near(adjusted.home / equal.home, Math.exp(0.25));
   near(adjusted.away / equal.away, Math.exp(-0.25));
 });
+
+test("Qualifier and friendly adjustments require opponent histories and known event labels", () => {
+  const model = trainNational([row(8, "A", "B", 2, 1)], cut);
+  function rates(tournament?: string) {
+    const { home, away } = nationalForecast(
+      1.7,
+      1,
+      [0, 0],
+      { ...neutral, tournament },
+      model,
+    );
+    return { home, away };
+  }
+  const ordinary = rates(),
+    friendly = rates("Friendly"),
+    qualifying = rates("FIFA World Cup qualification");
+  assert.deepEqual(ordinary, rates("World Cup"));
+  assert.deepEqual(ordinary, rates("UEFA Nations League"));
+  assert.deepEqual(friendly, rates("International friendly"));
+  assert.deepEqual(qualifying, rates("World Cup qualifying · UEFA"));
+  assert.deepEqual(qualifying, rates("European qualifying"));
+  near(friendly.home / ordinary.home, Math.exp(-0.05));
+  near(friendly.away / ordinary.away, Math.exp(-0.05));
+  assert.ok(qualifying.home / qualifying.away > ordinary.home / ordinary.away);
+  assert.deepEqual(
+    nationalForecast(2, 1, [0, 0], { ...neutral, tournament: "Friendly" }),
+    nationalForecast(2, 1, [0, 0]),
+  );
+});

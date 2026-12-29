@@ -116,6 +116,103 @@ export function careerEstimate(
   return { gap: points, source: "opponent-adjusted points" };
 }
 
+// Trained only on scheduled singles with no service profile for at
+// least one side. Extreme rank ratios have little historical support.
+export function rankOnlyWinner(left?: number, right?: number) {
+  if (
+    ![left, right].every((r) => Number.isSafeInteger(r) && r! > 0) ||
+    left === right
+  )
+    return;
+  const gap = Math.max(-3, Math.min(3, Math.log(right! / left!)));
+  const win = 1 / (1 + Math.exp(-0.81 * gap));
+  return [win, 1 - win];
+}
+
+type FormSide = {
+  rank?: number;
+  ratings?: number[];
+  balance: number;
+  opposition: number;
+};
+
+// A valid result is worth +1/2 for the winner and -1/2 for the loser.
+// A 7–6 tie-break counts as one set. Walkovers, partial scores and match
+// tie-break formats provide no observations for this specialist.
+export function completedResult(
+  left: number[],
+  right: number[],
+  bestOf?: number,
+) {
+  if (left.length !== right.length || left.length < 2 || left.length > 5)
+    return;
+  let a = 0,
+    b = 0;
+  const need =
+    bestOf === 5 || (bestOf === undefined && left.length > 3) ? 3 : 2;
+  for (let i = 0; i < left.length; i++) {
+    const x = left[i],
+      y = right[i];
+    const hi = Math.max(x, y),
+      lo = Math.min(x, y);
+    if (
+      Math.max(a, b) >= need ||
+      ![x, y].every(Number.isInteger) ||
+      lo < 0 ||
+      !(
+        (hi === 6 && lo <= 4) ||
+        (hi === 7 && (lo === 5 || lo === 6)) ||
+        (need === 3 && i === 2 * need - 2 && hi >= 8 && hi - lo === 2)
+      )
+    )
+      return;
+    if (x > y) a++;
+    else b++;
+  }
+  if (Math.max(a, b) === need) return a > b ? 0.5 : -0.5;
+}
+
+// Residuals fitted on October–December 2019–23. A player outside the
+// top 100 changes the reliability of the base gap on both tours. For
+// WTA, differences farther down the ranking carry separate information.
+export function formFeatures(
+  tour: string,
+  a: FormSide,
+  b: FormSide,
+  gap: number,
+) {
+  if (
+    ![a, b].every(
+      (p) =>
+        Number.isSafeInteger(p.rank) &&
+        p.rank! > 0 &&
+        p.ratings?.length === 5 &&
+        p.ratings.every(Number.isFinite) &&
+        Number.isFinite(p.balance) &&
+        Number.isFinite(p.opposition),
+    )
+  )
+    return;
+  const uncertain = Math.max(a.rank!, b.rank!) > 100 ? 18 * gap : 0;
+  const tail = (r: number) => Math.log(Math.min(1, 100 / r));
+  return tour === "ATP"
+    ? [a.balance - b.balance, 18 * (a.ratings![0] - b.ratings![0]), uncertain]
+    : [
+        18 * (a.opposition - b.opposition),
+        uncertain,
+        tail(a.rank!) - tail(b.rank!),
+      ];
+}
+
+export function formAdjustment(tour: string, features?: number[]) {
+  if (!features) return 0;
+  const weights =
+    tour === "ATP" ? [0.154, 0.029, -0.214] : [0.039, -0.349, 0.345];
+  const move = weights.reduce((sum, w, i) => sum + w * features[i], 0) / 18;
+  // Limit extrapolation for unusual rankings or a one-sided recent feed.
+  return Math.max(-0.04, Math.min(0.04, move));
+}
+
 // A service game ends in four to six points or reaches deuce. Each pair
 // after deuce has the same chance to split, extending the game once more.
 function hold(p: number) {

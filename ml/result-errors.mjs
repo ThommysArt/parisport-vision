@@ -44,14 +44,19 @@ for (const g of games) {
   const match = index.get(key(g.code, g.d, g.home, g.away));
   if (!match || match.x !== g.x || match.y !== g.y)
     throw Error("Result mismatch");
-  const combined = match.price
+  const prior = match.price
     ? combinedResult(g.probabilities, match.price.result, g.d)
     : g.probabilities;
-  all.push({ ...g, combined });
+  const combined =
+    match.price && g.surprises
+      ? combinedResult(g.probabilities, match.price.result, g.d, g.surprises)
+      : prior;
+  all.push({ ...g, prior, combined });
   if (!match.price) continue;
   const { result, share } = match.price;
   rows.push({
     ...g,
+    prior,
     share,
     result,
     combined,
@@ -112,7 +117,24 @@ const reds = rows.filter((g) => g.pick !== 1 && g.cards.every(Number.isFinite));
 const sentOff = reds.filter(
   (g) => g.cards[g.pick / 2] > g.cards[1 - g.pick / 2],
 );
-if (!fit && !combinedFit && process.argv.includes("--halftime"))
+if (process.argv.includes("--fit-surprises")) {
+  if (games.some((g) => g.d >= Date.UTC(2024, 7, 1) / 86400000))
+    throw Error("Use only development games");
+  console.log(
+    JSON.stringify(
+      rows
+        .filter((g) => g.surprises)
+        .map((g) => [
+          g.d,
+          ...g.prior,
+          g.surprises.margin,
+          g.surprises.finishing,
+          g.surprises.goals,
+          g.outcome,
+        ]),
+    ),
+  );
+} else if (!fit && !combinedFit && process.argv.includes("--halftime"))
   console.log(JSON.stringify(all));
 else if (!fit && !combinedFit)
   console.log(
@@ -121,6 +143,7 @@ else if (!fit && !combinedFit)
         games: games.length,
         full: {
           team: metrics(all, "probabilities"),
+          previous: metrics(all, "prior"),
           headline: metrics(all, "combined"),
         },
         fixed: all.filter(

@@ -338,6 +338,23 @@ export default function History() {
               </Note>
             )}
             <T size={15} w={8}>
+              Most confident 80%
+            </T>
+            <Note>
+              {tracking.selection.selected.hits} of{" "}
+              {tracking.selection.selected.n} correct
+              {" · "}
+              {((tracking.selection.selected.accuracy ?? 0) * 100).toFixed(1)}%.
+              The 95% target requires {tracking.selection.target} correct.
+              Ranked by the first forecast on this device.
+            </Note>
+            <Note>
+              All misses · {tracking.selection.all.misses.unexpectedDraw}{" "}
+              unexpected draws, {tracking.selection.all.misses.drawPick}{" "}
+              incorrect draw picks and{" "}
+              {tracking.selection.all.misses.reversedWinner} opposite winners.
+            </Note>
+            <T size={15} w={8}>
               Confidence and coverage
             </T>
             <Note>

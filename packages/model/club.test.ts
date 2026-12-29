@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clubForecast } from "./club.ts";
+import { clubForecast, trainClub, clubStyle } from "./club.ts";
 import { markets } from "./index.ts";
 import { fit, epoch, DAY, type Row } from "./fit.ts";
 import { attach, specialist } from "./specialists.ts";
@@ -99,4 +99,33 @@ test("Incomplete squad coverage is visible before a confirmed team sheet", () =>
     ).warnings.some((w) => w.title === "Partial squad coverage");
   assert.ok(check());
   assert.equal(check([[], []]), false);
+});
+
+test("Coverage and pace estimates use the same cutoff as the club network", () => {
+  const prior = [...rows, [cut - 20, "A", "C", 4, 2, -1, -1, -1, -1, 0] as Row];
+  const model = trainClub(prior, cut);
+  assert.deepEqual(
+    trainClub([...prior, row(0, 5, 0), row(10, 4, 0), row(-5000, 3, 1)], cut),
+    model,
+  );
+  assert.equal(clubStyle({ ...game, away: "Unseen" }, model), undefined);
+  const a = clubStyle(game, model)!;
+  const b = clubStyle({ home: "B", away: "A" }, model)!;
+  assert.ok(a.exposure > 0);
+  near(a.exposure, -b.exposure);
+  near(a.pace, b.pace);
+  const symmetric = { home: 1.2, away: 1.2 };
+  const f = clubForecast(symmetric, symmetric, [0, 0], true, 0, a);
+  const r = clubForecast(symmetric, symmetric, [0, 0], true, 0, b);
+  assert.ok(f.home > f.away);
+  near(f.home, r.away);
+  near(f.away, r.home);
+  const open = clubForecast(symmetric, symmetric, [0, 0], true, 0, {
+    ...a,
+    pace: a.pace + 1,
+  });
+  assert.ok(open.goals[2] > f.goals[2]);
+  const shifted = clubForecast(symmetric, symmetric, [0.09, -0.03], true, 0, a);
+  near(shifted.home, f.home * Math.exp(0.09));
+  near(shifted.away, f.away * Math.exp(-0.03));
 });

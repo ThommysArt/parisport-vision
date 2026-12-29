@@ -1,3 +1,4 @@
+import { surpriseShift, type Surprise } from "./surprises.ts";
 import { DAY } from "./fit.ts";
 import type { EventGame } from "./feeds.ts";
 import type { Quote } from "./quotes.ts";
@@ -75,7 +76,12 @@ export function priceNote(
 // A dedicated pre-kickoff result classifier. Keep the team's score grid
 // untouched for scenario analysis and for comparing value against a book.
 // The inputs are a team forecast and the calibrated price model above.
-export function combinedResult(team: number[], price: number[], day: number) {
+export function combinedResult(
+  team: number[],
+  price: number[],
+  day: number,
+  surprises?: Surprise,
+) {
   const [h, d, a] = price.map(Math.log);
   const [u, v, w] = team.map((p) => Math.log(Math.max(p, 1e-12)));
   // Recover the original market log contrasts before applying the fitted
@@ -100,7 +106,11 @@ export function combinedResult(team: number[], price: number[], day: number) {
     0.031 * gap * gap -
     0.079 * Math.abs(gap) +
     window;
-  const masses = [contrast, tie, -contrast].map((x) => Math.exp(x));
+  const shift = surprises ? surpriseShift(surprises) : undefined;
+  const adjusted = contrast + (shift?.balance ?? 0);
+  const masses = [adjusted, tie + (shift?.draw ?? 0), -adjusted].map((x) =>
+    Math.exp(x),
+  );
   const sum = masses.reduce((s, p) => s + p, 0);
   return masses.map((p) => p / sum);
 }
@@ -111,11 +121,17 @@ export function matchResult(
   checked: number | undefined,
   now: number,
   edited = false,
+  surprises?: Surprise,
 ) {
   const price = priceCheck(game, checked, now);
   const combined =
     price && !edited
-      ? combinedResult(team, price, Math.floor(Date.parse(game.at) / DAY))
+      ? combinedResult(
+          team,
+          price,
+          Math.floor(Date.parse(game.at) / DAY),
+          surprises,
+        )
       : undefined;
   return { result: combined ?? team, price, combined };
 }

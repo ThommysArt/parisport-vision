@@ -5,6 +5,7 @@ import snapshot from "../packages/model/snapshot.json" with { type: "json" };
 import { fit, epoch, DAY } from "../packages/model/fit.ts";
 import { markets } from "../packages/model/index.ts";
 import { attach } from "../packages/model/specialists.ts";
+import { clubForecast, clubStyle } from "../packages/model/club.ts";
 import { adjusted } from "../packages/model/context.ts";
 
 const pools = JSON.parse(snapshot.training);
@@ -13,6 +14,7 @@ const end = epoch(snapshot.asOf);
 const first = epoch("2025-08-01");
 if (frozen.cutoff > first) throw Error("Replay forest trained after start");
 const results = {};
+const predictions = [];
 function add(group, forecast, x, y) {
   const part = (results[group] ??= {
     n: 0,
@@ -69,15 +71,29 @@ for (let start = first; start < end;) {
       : f.candidate;
     const was = add("previous", prior, x, y);
     const now = add("current", f.m, x, y);
+    let group = "No prior rating";
+    const network = f.trees
+      ? clubForecast(f.trees, f.base, [a, b], game.neutral, f.clubMargin)
+      : f.candidate;
+    add("networkOnly", network, x, y);
     if (f.clubMargin === undefined) add("fallback", f.m, x, y);
     else {
       add("covered", f.m, x, y);
       const opposite = (f.trees.home - f.trees.away) * f.clubMargin < 0;
+      const style = clubStyle(game, f.expert?.league.club);
+      group = opposite
+        ? "Opposing ratings"
+        : Math.abs(style.exposure) > Math.log(3)
+          ? "Uneven exposure"
+          : Math.abs(style.pace) > 0.5
+            ? "Unusual pace"
+            : "Other rated clubs";
       if (opposite) {
         add("opposedPrevious", prior, x, y);
         add("opposed", f.m, x, y);
       }
     }
+    predictions.push({ day: d, p: f.m.result, y: 1 - Math.sign(x - y), group });
     if (was !== now) add(now ? "fixed" : "lost", f.m, x, y);
   }
   start = stop;
@@ -85,4 +101,6 @@ for (let start = first; start < end;) {
 for (const v of Object.values(results)) {
   for (const key of ["loss", "brier", "over25"]) v[key] /= v.n;
 }
-console.log(JSON.stringify(results, null, 2));
+if (process.argv.includes("--predictions"))
+  console.log(JSON.stringify(predictions));
+else console.log(JSON.stringify(results, null, 2));

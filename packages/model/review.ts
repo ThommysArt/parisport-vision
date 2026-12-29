@@ -1,4 +1,4 @@
-import { clubForecast } from "./club.ts";
+import { clubForecast, clubStyle } from "./club.ts";
 import { nationalForecast, nationalMargin } from "./national.ts";
 import { domesticRates } from "./domestic.ts";
 import { treeForecast, type Forest } from "./tree.ts";
@@ -502,7 +502,14 @@ export function review(
         expert?.league.national,
       )
     : useTrees && trees
-      ? clubForecast(trees, base, adjustments, !!match.neutral, clubMargin)
+      ? clubForecast(
+          trees,
+          base,
+          adjustments,
+          !!match.neutral,
+          clubMargin,
+          clubStyle(match, expert?.league.club),
+        )
       : candidate;
   const challenger = expert
     ? // Give both models the same team news so known absences do not

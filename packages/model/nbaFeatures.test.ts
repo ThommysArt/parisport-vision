@@ -151,3 +151,125 @@ test("A two-point defense adjustment needs five complete boxes for both teams", 
       1e-10,
   );
 });
+
+import { nbaOpening, nbaOpeningShift } from "./nbaFeatures.ts";
+import { parseBoard } from "./courts.ts";
+import { analyze } from "./courtModel.ts";
+import { courtHistory } from "./courtSources.ts";
+
+const quote = {
+  provider: { id: "100" },
+  homeTeamOdds: { team: { id: "A" } },
+  awayTeamOdds: { team: { id: "B" } },
+  moneyline: {
+    home: { open: { odds: "-200" }, close: { odds: "+400" } },
+    away: { open: { odds: "+170" }, close: { odds: "-550" } },
+  },
+  pointSpread: {
+    home: { open: { line: "-5.5" } },
+    away: { open: { line: "+5.5" } },
+  },
+};
+test("Pregame odds use matched home and away opening prices, never closing lines", () => {
+  const line = nbaOpening([quote], "A", "B")!;
+  assert.ok(Math.abs(line.logit - Math.log((2 / 3) * 2.7)) < 1e-10);
+  assert.equal(line.source, "moneyline");
+  assert.equal(nbaOpening([quote], "B", "A"), undefined);
+  assert.equal(
+    nbaOpening([{ ...quote, provider: { id: "59" } }], "A", "B"),
+    undefined,
+  );
+  const incomplete = { ...quote, moneyline: undefined };
+  assert.deepEqual(nbaOpening([incomplete], "A", "B"), {
+    source: "spread",
+    logit: 5.5 / 8.4,
+  });
+  assert.equal(
+    nbaOpening(
+      [{ ...incomplete, pointSpread: { home: { open: { line: "-3" } } } }],
+      "A",
+      "B",
+    ),
+    undefined,
+  );
+  const g = matchup("A", "B");
+  const [parsed] = parseBoard("NBA", {
+    events: [
+      {
+        name: "League",
+        competitions: [
+          {
+            id: g.id,
+            date: g.at,
+            competitors: ["B", "A"].map((id, i) => ({
+              id,
+              homeAway: i ? "home" : "away",
+              team: { displayName: id },
+              score: "0",
+            })),
+            odds: [quote],
+            status: {
+              type: {
+                name: "STATUS_SCHEDULED",
+                state: "pre",
+                shortDetail: "",
+                description: "",
+                completed: false,
+              },
+            },
+          },
+        ],
+      },
+    ],
+  });
+  assert.deepEqual(parsed.nbaOpening, line);
+  const at = Date.parse(g.at);
+  assert.ok(nbaOpeningShift(parsed, at - 1, 0, -1, 8.4)! > 1);
+  assert.equal(nbaOpeningShift(parsed, at, 0, 0, 8.4), undefined);
+  assert.equal(nbaOpeningShift(parsed, at - 1, 1, 0, 8.4), undefined);
+  assert.equal(
+    nbaOpeningShift({ ...parsed, state: "live" }, at - 1, 0, 0, 8.4),
+    undefined,
+  );
+  parsed.sides[1].points = 1;
+  assert.equal(nbaOpeningShift(parsed, at - 1, 0, 0, 8.4), undefined);
+});
+test("NBA winner-only projections extend opening week while preserving the total gate", () => {
+  const g = matchup("A", "B"),
+    now = Date.parse(g.at) - 1;
+  const history = season().map(({ game, age }, j) => ({
+    ...game,
+    id: "old" + j,
+    at: new Date(now - (age + 150) * 86400000).toISOString(),
+  }));
+  const r = analyze(g, history, now);
+  assert.equal(r.wins.length, 2);
+  assert.ok(r.wins[0] > r.wins[1]);
+  assert.equal(r.ranges.length, 0);
+  assert.equal(analyze(g, history, now, 1).wins.length, 0);
+  assert.equal(analyze(g, history, now + 1).wins.length, 0);
+  assert.equal(analyze(g, history.slice(0, 12), now).wins.length, 0);
+});
+test("NBA schedule excludes other games that could still be running at tipoff", () => {
+  const g = matchup("A", "B");
+  const test = season()
+    .slice(0, 2)
+    .map(({ game }, j) => ({
+      ...game,
+      at: new Date(Date.parse(g.at) - (j + 5) * 3600000).toISOString(),
+    }));
+  const { schedule } = courtHistory(g, test, Date.parse(g.at));
+  assert.deepEqual(
+    schedule
+      .filter((r) => r.game.sides[0].id === "A" || r.game.sides[0].id === "B")
+      .map((r) => r.age),
+    [0.25],
+  );
+});
+test("The November venue correction leaves neutral games unchanged", () => {
+  const g = { ...matchup("A", "B"), at: "2025-11-18T00:00Z" };
+  assert.equal(matchStrength(g, season(), 0).recalibration, 0);
+  assert.ok(
+    matchStrength({ ...g, neutral: false }, season(), 0).recalibration > 0,
+  );
+});

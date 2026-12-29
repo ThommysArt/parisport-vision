@@ -154,6 +154,7 @@ export function matchStrength(
   const fallback = {
     margin: ridge + prior.weight * (prior.margin - ridge),
     correction: 0,
+    recalibration: 0,
     ensemble: false,
     weight: prior.weight,
     scale: 8.4,
@@ -240,12 +241,91 @@ export function matchStrength(
   // The correction was fitted as a log-odds residual with 8.4 points
   // per logit. Convert it back to units of this season's margin scale.
   const correction = (matchupCorrection(g, schedule) * scale) / 8.4;
+  const disagreement = (site + long) * (site + graph) < 0;
+  // A residual logistic fit on 2016–22 finds a stronger November home
+  // advantage and too much shrinkage when the two ratings disagree.
+  const november = !g.neutral && new Date(g.at).getUTCMonth() === 10;
+  const logit = (margin + correction) / scale;
+  const delta = (november ? 0.9 / 8.4 : 0) + (disagreement ? 0.35 * logit : 0);
+  const recalibration = scale * Math.max(-0.3, Math.min(0.3, delta));
   return {
-    margin: margin + correction,
+    margin: margin + correction + recalibration,
     correction,
+    recalibration,
     ensemble: true,
     weight: prior.weight,
     scale,
-    disagreement: (site + long) * (site + graph) < 0,
+    disagreement,
   };
+}
+
+type OpenLine = { open?: { odds?: string; line?: string } };
+export type NbaBook = {
+  provider?: { id?: string };
+  homeTeamOdds?: { team?: { id?: string } };
+  awayTeamOdds?: { team?: { id?: string } };
+  moneyline?: { home?: OpenLine; away?: OpenLine };
+  pointSpread?: { home?: OpenLine; away?: OpenLine };
+};
+
+// Only use a single book's opening lines. A scheduled scoreboard sometimes
+// supplies the opening handicap before it supplies two moneyline prices.
+export function nbaOpening(books: NbaBook[], home: string, away: string) {
+  function implied(price?: string) {
+    if (!price || !/^[+-]?\d+$/.test(price)) return NaN;
+    const us = Number(price);
+    if (Math.abs(us) < 100 || Math.abs(us) > 100000) return NaN;
+    return us < 0 ? -us / (100 - us) : 100 / (100 + us);
+  }
+  for (const id of ["100", "40", "58"]) {
+    const book = books.find(
+      (b) =>
+        b?.provider?.id === id &&
+        b.homeTeamOdds?.team?.id === home &&
+        b.awayTeamOdds?.team?.id === away,
+    );
+    if (!book) continue;
+    const a = implied(book.moneyline?.home?.open?.odds);
+    const b = implied(book.moneyline?.away?.open?.odds);
+    if (a + b >= 1 && a + b <= 1.2)
+      return { logit: Math.log(a / b), source: "moneyline" as const };
+    const h = book.pointSpread?.home?.open?.line,
+      t = book.pointSpread?.away?.open?.line;
+    if (
+      typeof h === "string" &&
+      typeof t === "string" &&
+      /^[+-]?\d+(?:\.5)?$/.test(h) &&
+      /^[+-]?\d+(?:\.5)?$/.test(t) &&
+      Number(h) === -Number(t) &&
+      Math.abs(Number(h)) <= 35
+    )
+      return { logit: -Number(h) / 8.4, source: "spread" as const };
+  }
+}
+
+// Keep the score total fixed when the opening price changes the favorite.
+// A roster or tempo what-if uses the independent basketball model.
+export function nbaOpeningShift(
+  g: Game,
+  now: number,
+  scenario: number,
+  margin: number,
+  scale: number,
+) {
+  const quote = g.nbaOpening;
+  if (
+    !quote ||
+    !Number.isFinite(quote.logit) ||
+    Math.abs(quote.logit) > 7 ||
+    g.tour !== "NBA" ||
+    scenario !== 0 ||
+    !g.timed ||
+    g.state !== "scheduled" ||
+    !(now < Date.parse(g.at)) ||
+    g.sides.some((s) => (s.points ?? 0) !== 0 || s.periods?.length || s.winner)
+  )
+    return;
+  const calibrated =
+    quote.source === "moneyline" ? 1.08 * quote.logit : quote.logit;
+  return 0.8 * (scale * calibrated - margin);
 }

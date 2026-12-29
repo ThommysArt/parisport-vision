@@ -1,5 +1,25 @@
 # Why national-team forecasts miss
 
+The updated tournament model got **1,969 of 3,207 outcomes right (61.40%)**. It recovered two draws in qualifying without losing a correct pick. Of 1,238 misses, 732 ended level, 327 were decided by one goal and 179 by two or more. The final score is used only to diagnose errors.
+
+| Pre-match event type | Games | Correct before → after | Log loss before → after |
+| --- | ---: | ---: | ---: |
+| Qualifying | 1,129 | 722 → 724 | 0.79283 → 0.79153 |
+| Friendly | 760 | 450 → 450 | 0.87626 → 0.87558 |
+| Other competitions | 1,318 | 795 → 795 | 0.87597 → 0.87597 |
+
+Qualifiers and friendlies had lower totals than the original network predicted. The [event model](../packages/model/national.ts) lowers the log scoring pace by 0.05 for friendlies and 0.04 in qualifying, where it also multiplies the scoring gap by 1.08. Both strengths and the match format must be known. Other competitions and unknown formats retain the existing forecast. The friendly adjustment brought the expected average total from 2.878 to 2.737 against 2.683 observed. In qualifying the figures were 2.986 to 2.962 against 2.748 observed.
+
+Development compared score likelihood, result likelihood, event-specific draws and home effects, and alternatives based on rating networks and recent margins. An apparent advantage for more active national sides during development reversed on the later matches. A separate Nations League adjustment also failed to transfer. We chose rounded adjustments balancing goal and result error across comparisons. The 2020–23 sample stayed at 2,131 correct with log loss down from 0.85660 to 0.85609. We inspected later results during selection, so these changes are retrospective.
+
+Across the later sample log loss improved from 0.84677 to 0.84615, three-way Brier from 0.49690 to 0.49687, over 2.5 from 0.23568 to 0.23506, and both-score from 0.23985 to 0.23884. At 95% confidence the model got 104 of 107 right (97.20%, 3.34% coverage). The five unrated games remain outside this 3,207-game comparison. The top 80% by largest pre-match probability, rounding up and retaining fixture order for ties, rose from 1,711 to **1,713 of 2,566 (66.76%)**. Even an oracle filtering only errors could retain at most 1,969 correct calls in that slice (76.73%) without changing the predictions.
+
+After fixing those coefficients we also checked January 2016 through December 2019. On 3,902 rated games, tournament context raised correct calls from 2,323 to 2,325 and lowered log loss from 0.88000 to 0.87869. The top 80% went from 2,040 to 2,041 correct. To repeat this earlier-period transfer check, set the history start in the CSV filter and `fit.ts` to January 1, 2008, and replay using 2016-01-01 through 2020-01-01 exclusive. This uses a separate evaluation period but remains a retrospective check.
+
+Use the [replay commands](football-model.md#national-teams) to reproduce. Add `--predictions` to export dated probabilities, pre-match category and outcome. Omitting the optional tournament column reproduces the earlier network results.
+
+## Earlier comparison at `d5d6e5b`
+
 On the same 3,207 international matches, the new forecast got **1,967 results right (61.33%)**. That adds 13 correct picks over the original ratings and 20 over the first calibration revision. It corrected 36 misses from the first revision and lost 16 previously correct picks. About half the remaining errors came on games where no outcome had a 50% chance.
 
 ## What went wrong

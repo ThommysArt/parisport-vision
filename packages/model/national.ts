@@ -67,13 +67,27 @@ export function trainNational(rows: Row[], cut: number): National | undefined {
   return { strength, venue: (recent.venue + cycle.venue) / 2 };
 }
 
-type Match = Pick<Fixture, "home" | "away" | "neutral">;
+type Match = Pick<Fixture, "home" | "away" | "neutral" | "tournament">;
 export function nationalMargin(match: Match, model?: National) {
   if (!model) return;
   const h = model.strength.get(match.home),
     a = model.strength.get(match.away);
   if (h === undefined || a === undefined) return;
   return h - a + (match.neutral ? 0 : model.venue);
+}
+
+// Production labels and the historical results archive use different
+// names. Leave tournament finals, Nations Leagues and unknown events alone.
+export function nationalFormat(tournament?: string) {
+  if (tournament === "Friendly" || tournament === "International friendly")
+    return "friendly";
+  if (
+    tournament?.endsWith(" qualification") ||
+    tournament === "European qualifying" ||
+    tournament?.startsWith("World Cup qualifying · ")
+  )
+    return "qualifier";
+  return "other";
 }
 
 export function nationalForecast(
@@ -83,13 +97,17 @@ export function nationalForecast(
   match?: Match,
   model?: National,
 ) {
-  const pace = 0.16 + (0.46 * Math.log(home * away)) / 2;
+  const basePace = 0.16 + (0.46 * Math.log(home * away)) / 2;
   const difference = Math.log(home / away) / 2;
   const margin = match && nationalMargin(match, model);
-  const gap =
+  const baseGap =
     margin === undefined ? 1.03 * difference : 0.5 * difference + 0.25 * margin;
-  // Keep the same low-score dependence even near parity. An additional
-  // draw bump failed to transfer to other years (docs/national-errors.md).
+  const format =
+    margin === undefined ? "other" : nationalFormat(match?.tournament);
+  const pace =
+    basePace -
+    (format === "friendly" ? 0.05 : format === "qualifier" ? 0.04 : 0);
+  const gap = format === "qualifier" ? baseGap * 1.08 : baseGap;
   return markets(
     Math.min(20, Math.exp(pace + gap + adjustments[0])),
     Math.min(20, Math.exp(pace - gap + adjustments[1])),

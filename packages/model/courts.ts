@@ -1,3 +1,4 @@
+import { nbaOpening, type NbaBook } from "./nbaFeatures.ts";
 import { boardJson, feedJson } from "./feedCache.ts";
 // ESPN scoreboards use a flat NBA schedule and tournament draws for tennis.
 export const sports = ["Football", "Basketball", "Tennis"] as const;
@@ -29,6 +30,7 @@ export type Side = {
   periods: number[];
 };
 export type Game = {
+  nbaOpening?: ReturnType<typeof nbaOpening>;
   id: string;
   notes?: string[];
   archiveDate?: "Match date" | "Tournament start";
@@ -83,6 +85,7 @@ type Competitor = {
   linescores?: { value: number; tiebreak?: number }[];
 };
 type Competition = {
+  odds?: NbaBook[];
   id: string;
   date: string;
   notes?: { text: string }[];
@@ -200,6 +203,14 @@ export function parseBoard(tour: Tour, data: Scoreboard): Game[] {
             : "other";
       games.push({
         id: tour + ":" + c.id,
+        nbaOpening:
+          nba &&
+          state === "scheduled" &&
+          Array.isArray(c.odds) &&
+          c.competitors.some((p) => p.homeAway === "home") &&
+          c.competitors.some((p) => p.homeAway === "away")
+            ? nbaOpening(c.odds, sides[0].id, sides[1].id)
+            : undefined,
         notes: [
           ...(c.wasSuspended ? ["Match was suspended"] : []),
           ...(c.notes ?? []).map((n) => n.text).filter(Boolean),

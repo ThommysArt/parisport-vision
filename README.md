@@ -1,5 +1,8 @@
 # Parisport Vision 0.4.0
 
+[Accuracy and failure analysis across all six groups](docs/coverage.md) reports pre-match accuracy at 80% coverage, including fixtures without predictions in the denominator. The football History screen tracks first forecasts on this device and groups missed calls by outcome.
+
+
 Parisport Vision covers football, NBA basketball and ATP/WTA singles. The trained football model runs on the device. A standalone browser version runs the same model locally. The app includes a release database, local retraining, scenario simulation, a specialist reviewer and before-kickoff evaluation. The packaged data works offline. Fresh fixtures, news, weather, prices, lineups and live events require a connection. No API key, account or paid service is required. The app does not place bets.
 
 ## License and forecast limits
