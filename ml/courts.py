@@ -72,7 +72,7 @@ def tennis(tour):
                 points=[round(x, 6) for x in points.ratings[name]],
             )
             for name, v in profiles.items()
-            if v["all"][0] >= 3 and recent[name] >= year - 1
+            if v["all"][0] >= 3
         }
 
     profiles = defaultdict(lambda: defaultdict(lambda: [0] * 12))
@@ -412,10 +412,32 @@ if __name__ == "__main__":
     nba_history_path = cache / "nba-history.json"
     if nba_history_path.exists():
         nba_data = json.loads(nba_history_path.read_text())
-        # Convert to the expected format: { teams, logos, games }
-        # nba-history.json has games keyed by game_id with [at, home, away]
+        # Convert nba-history format [at, [team_id, score, ast, reb, 3pm, 3pa,
+        # fgm, fga, fta, blocks, steals, oreb, dreb, tov, fouls, paint, fb]]
+        # to evaluator format [at, [team_id, score, ast, reb, 3pm, 3pa, fgm,
+        # fga, fta, q1, q2, q3, q4]]
         teams = {}
-        games = nba_data
+        games = {}
+        for game_id, (at, home, away) in nba_data.items():
+            # home/away: [team_id, score, ast, reb, 3pm, 3pa, fgm, fga, fta,
+            #             blocks, steals, oreb, dreb, tov, fouls, paint, fb]
+            # Convert to: [team_id, score, ast, reb, 3pm, 3pa, fgm, fga, fta,
+            #              q1, q2, q3, q4]
+            # We don't have quarter scores in bulk data, use zeros
+            def convert(side):
+                return [
+                    side[0],  # team_id
+                    side[1],  # score
+                    side[2],  # ast
+                    side[3],  # reb
+                    side[4],  # 3pm
+                    side[5],  # 3pa
+                    side[6],  # fgm
+                    side[7],  # fga
+                    side[8],  # fta
+                    0, 0, 0, 0,  # quarters (not available in bulk data)
+                ]
+            games[game_id] = [at, convert(home), convert(away)]
     else:
         nba_data = nba()
         teams = nba_data.get("teams", {})

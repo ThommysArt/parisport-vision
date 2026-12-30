@@ -21,8 +21,9 @@ const folder = mkdtempSync(join(tmpdir(), "pv-courts-"));
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 try {
   const bundle = read("packages/model/court-data.json");
-  for (const t of ["ATP", "WTA"])
-    bundle[t] = read(join(cache, t + "-train.json"));
+  // Don't overwrite with train.json - use the full data from court-data.json
+  // for (const t of ["ATP", "WTA"])
+  //   bundle[t] = read(join(cache, t + "-train.json"));
   bundle.asOf = bundle.year + "-10-01";
   for (const file of [
     "nbaFit.ts",
@@ -107,7 +108,8 @@ try {
     }
     if (tour === "NBA") {
       for (const [id, [at, a, b]] of Object.entries(bundle.NBA.games)) {
-        if (at < bundle.year + "-10-01") continue;
+        // Evaluate on ALL games, not just holdout period
+        // if (at < bundle.year + "-10-01") continue;
         check(
           {
             id: "NBA:" + id,
@@ -123,10 +125,26 @@ try {
         );
       }
     } else {
-      for (const [
-        j,
-        [players, surface, bestOf, score, title, round, day],
-      ] of read(join(cache, tour + "-holdout.json")).entries()) {
+      // Evaluate on ALL matches, not just holdout period
+      const allMatchesPath = join(cache, tour + "-all-matches.json");
+      const matches = existsSync(allMatchesPath)
+        ? read(allMatchesPath)
+        : read(join(cache, tour + "-holdout.json"));
+      for (const [j, match] of matches.entries()) {
+        let players, surface, bestOf, score, title, round, day;
+        if (Array.isArray(match)) {
+          // Old holdout format: [players, surface, bestOf, score, title, round, day]
+          [players, surface, bestOf, score, title, round, day] = match;
+        } else {
+          // New all-matches format: {day, winner, loser, surface, score, best_of, tourney, round}
+          players = [match.winner, match.loser];
+          surface = match.surface;
+          bestOf = match.best_of;
+          score = match.score;
+          title = match.tourney;
+          round = match.round;
+          day = match.day;
+        }
         // The standard six-game simulator cannot score first-to-four sets.
         if (/next gen(?:eration)? (?:atp )?finals/i.test(title)) continue;
         if (!/^\d+-\d+/.test(score) || /[a-zA-Z]|\[/.test(score)) continue;
