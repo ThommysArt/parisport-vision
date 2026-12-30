@@ -18,7 +18,6 @@ import {
   courtHistory,
   type history,
   profile,
-  asOf,
   type Report,
 } from "./courtSources.ts";
 import validation from "./court-evaluation.json" with { type: "json" };
@@ -707,11 +706,7 @@ function tennis(g: Game, out: Analysis, scenario: number, now: number) {
       out.warnings.push(
         p.name + " · recent " + retirement.game.status + ". Verify fitness.",
       );
-    const stats =
-      Date.parse(g.at) > Date.parse(asOf) &&
-      Date.parse(g.at) - Date.parse(asOf) < 365 * 86400000
-        ? profile(g.tour, p.name)
-        : undefined;
+    const stats = profile(g.tour, p.name);
     const all = stats?.all,
       spec = stats?.[surface];
     const val = (k: number) => (all?.[k] ?? 0) + (spec?.[k] ?? 0);

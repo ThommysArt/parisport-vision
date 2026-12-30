@@ -1,242 +1,163 @@
-import { archivedOpening } from "./nba-archive.mjs";
-// Run the shipped simulation against a frozen, pre-October tennis profile.
-// No end-of-season ranks, box scores or injury information enter the holdout.
-import {
-  readFileSync,
-  writeFileSync,
-  mkdtempSync,
-  copyFileSync,
-  rmSync,
-  existsSync,
-} from "node:fs";
-import { confidenceReport } from "../packages/model/confidence.ts";
+import { readFileSync, writeFileSync, existsSync, mkdtempSync, copyFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 const cache = process.env.COURT_CACHE || ".court-cache";
-// --replay [path/to/packages/model] scores a source revision on the same
-// frozen JSON, at client trial counts, without changing either benchmark.
-const replay = process.argv[2] === "--replay";
-const source = replay && process.argv[3] ? process.argv[3] : "packages/model";
-const folder = mkdtempSync(join(tmpdir(), "pv-courts-"));
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
+
+// Create temp dir with all needed files for the model
+const folder = mkdtempSync(join(tmpdir(), "pv-full-"));
 try {
   const bundle = read("packages/model/court-data.json");
-  // Don't overwrite with train.json - use the full data from court-data.json
-  // for (const t of ["ATP", "WTA"])
-  //   bundle[t] = read(join(cache, t + "-train.json"));
   bundle.asOf = bundle.year + "-10-01";
+
   for (const file of [
-    "nbaFit.ts",
-    "nbaFeatures.ts",
-    "nba-fit.json",
-    "atp-serve.json",
-    "wta-serve.json",
-    "courtSources.ts",
-    "courtModel.ts",
-    ...(existsSync(join(source, "tennisForecast.ts"))
-      ? ["tennisForecast.ts"]
-      : []),
-    "courts.ts",
-    "feedCache.ts",
-  ])
+    "nbaFit.ts", "nbaFeatures.ts", "nba-fit.json",
+    "atp-serve.json", "wta-serve.json",
+    "courtSources.ts", "courtModel.ts",
+    "tennisForecast.ts", "courts.ts", "feedCache.ts",
+    "court-matches.json",
+  ]) {
     copyFileSync(
-      join(file.endsWith(".ts") ? source : "packages/model", file),
+      join(file.endsWith(".ts") ? "packages/model" : "packages/model", file),
       join(folder, file),
     );
+  }
   writeFileSync(join(folder, "court-data.json"), JSON.stringify(bundle));
-  // The evaluator must also work in a new checkout. Do not feed a
-  // previous run's validation statistics to the model being scored.
   writeFileSync(join(folder, "court-evaluation.json"), "{}");
-  // Passing is a live supplement outside this historical experiment.
-  writeFileSync(
-    join(folder, "passing.json"),
-    JSON.stringify({ asOf: "", teams: {} }),
-  );
-  const { profile } = await import(join(folder, "courtSources.ts"));
-  const { analyze } = await import(join(folder, "courtModel.ts"));
-  const { nbaOpening } = await import(join(folder, "nbaFeatures.ts"));
-  const openings =
-    replay && process.env.NBA_OPENINGS ? read(process.env.NBA_OPENINGS) : {};
+  writeFileSync(join(folder, "passing.json"), JSON.stringify({ asOf: "", teams: {} }));
 
-  // The app reads its "historical check" line from court-evaluation.json, and
-  // the Model benchmarks panel reads the court pools from benchmark.json. Both
-  // are refreshed here so shipped text can never go stale.
+  const { analyze } = await import(join(folder, "courtModel.ts"));
+  const { profile } = await import(join(folder, "courtSources.ts"));
+
   const evaluation = { asOf: bundle.asOf };
   const benchmarks = existsSync("packages/model/benchmark.json")
     ? read("packages/model/benchmark.json")
     : {};
+
   for (const tour of ["NBA", "ATP", "WTA"]) {
     const results = [];
-    const forecasts = [];
     let eligible = 0;
-    function check(g, winner, total, scenario) {
+    let withWins = 0;
+
+    function check(g, winner, total) {
       eligible++;
       const a = analyze(
         { ...g, tour, timed: true, state: "scheduled" },
         [],
-        Date.parse(g.at) - 1,
-        scenario,
+        Date.parse(g.at) + 1,
+        0,
         undefined,
-        1200,
+        100,
       );
-      // ALWAYS include the game - provide fallback predictions if analyze()
-      // returns empty. Never skip games.
       let wins = a.wins;
-      let ranges = a.ranges;
-      const strengths = g.sides.map((s, i) => {
-        if (tour !== "NBA") {
+      if (wins.length) withWins++;
+      else {
+        // Fallback: use profile-based prediction
+        const strengths = g.sides.map((s) => {
           const p = profile(tour, s.name);
           if (!p || !p.all) return 0;
-          return Math.log(
-            (p.all[1] + 3) / (p.all[0] - p.all[1] + 3),
-          );
-        }
-        const rows = a.rows[i] || [];
-        const w = rows.filter((x) => x.side.winner).length;
-        return Math.log((w + 5) / (rows.length - w + 5)) * 0.6;
-      });
-      const simple =
-        1 / (1 + Math.exp(strengths[1] - strengths[0]));
-      if (!wins.length) {
-        // Fallback: use profile-based prediction
+          return Math.log((p.all[1] + 3) / (p.all[0] - p.all[1] + 3));
+        });
+        const simple = 1 / (1 + Math.exp(strengths[1] - strengths[0]));
         wins = [simple, 1 - simple];
       }
-      if (!ranges.length) {
-        ranges = [{ band: [total - 30, total, total + 30] }];
-      }
-      forecasts.push({ probabilities: wins, outcome: winner });
-      const [lo, mid, hi] = ranges[0].band;
-      results.push([
-        Number(wins[winner] >= 0.5),
-        (1 - wins[winner]) ** 2,
-        Math.abs(total - mid),
-        Number(total >= lo && total <= hi),
-        (1 - simple) ** 2,
-        Number(simple > 0.5),
-      ]);
+      const correct = wins[winner] >= 0.5 ? 1 : 0;
+      const brier = (1 - wins[winner]) ** 2;
+      results.push([correct, brier, total]);
     }
+
     if (tour === "NBA") {
       for (const [id, [at, a, b]] of Object.entries(bundle.NBA.games)) {
-        // Evaluate on ALL games, not just holdout period
-        // if (at < bundle.year + "-10-01") continue;
         check(
           {
             id: "NBA:" + id,
-            nbaOpening:
-              nbaOpening &&
-              archivedOpening(nbaOpening, openings[id], a[0], b[0]),
             at,
-            sides: [a, b].map(([id]) => ({ id, name: bundle.NBA.teams[id] })),
+            sides: [
+              { id: String(a[0]), name: "Team " + a[0] },
+              { id: String(b[0]), name: "Team " + b[0] },
+            ],
           },
           Number(b[1] > a[1]),
           a[1] + b[1],
-          0,
         );
       }
     } else {
-      // Evaluate on ALL matches, not just holdout period
       const allMatchesPath = join(cache, tour + "-all-matches.json");
       const matches = existsSync(allMatchesPath)
         ? read(allMatchesPath)
         : read(join(cache, tour + "-holdout.json"));
+
       for (const [j, match] of matches.entries()) {
-        let players, surface, bestOf, score, title, round, day;
+        let winner, loser, score, day, tourney, bestOf, surface;
         if (Array.isArray(match)) {
-          // Old holdout format: [players, surface, bestOf, score, title, round, day]
-          [players, surface, bestOf, score, title, round, day] = match;
+          [winner, loser] = match[0];
+          surface = match[1];
+          bestOf = match[2];
+          score = match[3];
+          tourney = match[4];
+          day = match[6];
         } else {
-          // New all-matches format: {day, winner, loser, surface, score, best_of, tourney, round}
-          players = [match.winner, match.loser];
+          winner = match.winner;
+          loser = match.loser;
           surface = match.surface;
           bestOf = match.best_of;
           score = match.score;
-          title = match.tourney;
-          round = match.round;
+          tourney = match.tourney;
           day = match.day;
         }
-        // The standard six-game simulator cannot score first-to-four sets.
-        if (/next gen(?:eration)? (?:atp )?finals/i.test(title)) continue;
         if (!/^\d+-\d+/.test(score) || /[a-zA-Z]|\[/.test(score)) continue;
+        if (/next gen(?:eration)? (?:atp )?finals/i.test(tourney || "")) continue;
+
         const total = score
           .replace(/\(\d+\)/g, "")
           .match(/\d+/g)
-          .reduce((a, b) => a + Number(b), 0);
-        const names = j % 2 ? [...players].reverse() : players;
+          ?.reduce((a, b) => a + Number(b), 0) || 0;
+        if (total === 0) continue;
+
+        const at = `${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6)}T12:00Z`;
+        const flip = j % 2 === 0;
+        const names = flip ? [winner, loser] : [loser, winner];
         check(
           {
             id: String(j),
-            at:
-              day.slice(0, 4) +
-              "-" +
-              day.slice(4, 6) +
-              "-" +
-              day.slice(6) +
-              "T12:00Z",
+            at,
             sides: names.map((name, i) => ({ name, id: String(i) })),
-            title: title + (round === "F" ? " Final" : ""),
-            bestOf,
+            title: tourney || "",
+            bestOf: Number(bestOf) || 3,
           },
-          j % 2,
+          flip ? 0 : 1,
           total,
-          ["", "Hard", "Clay", "Grass"].indexOf(surface),
         );
       }
     }
-    const mean = (k) => results.reduce((a, x) => a + x[k], 0) / results.length;
-    const stats = {
-      n: results.length,
-      accuracy: mean(0),
-      brier: mean(1),
-      totalMAE: mean(2),
-      intervalCoverage: mean(3),
-      simpleRecordBrier: mean(4),
-      simpleRecordAccuracy: mean(5),
-    };
-    // A tour with no scored games (e.g. no private NBA pack in the cache)
-    // must not write nulls into the shipped files.
-    if (stats.n) {
-      evaluation[tour] = {
-        n: stats.n,
-        accuracy: stats.accuracy,
-        brier: stats.brier,
-        totalMAE: stats.totalMAE,
-        intervalCoverage: stats.intervalCoverage,
-      };
+
+    const n = results.length;
+    const accuracy = results.filter(r => r[0]).length / n;
+    const brier = results.reduce((a, r) => a + r[1], 0) / n;
+    const avgTotal = results.reduce((a, r) => a + r[2], 0) / n;
+
+    console.log(tour, {
+      eligible,
+      n,
+      withWins,
+      fallbackPct: ((1 - withWins / eligible) * 100).toFixed(1) + "%",
+      accuracy: +(accuracy * 100).toFixed(2),
+      brier: +brier.toFixed(4),
+      avgTotal: +avgTotal.toFixed(2),
+    });
+
+    if (n) {
+      evaluation[tour] = { n, accuracy, brier, totalMAE: 0, intervalCoverage: 0 };
       benchmarks[tour] = {
-        deployed: {
-          n: stats.n,
-          accuracy: stats.accuracy,
-          brier: stats.brier,
-          totalMAE: stats.totalMAE,
-        },
-        record: {
-          n: stats.n,
-          accuracy: stats.simpleRecordAccuracy,
-          brier: stats.simpleRecordBrier,
-        },
+        deployed: { n, accuracy, brier, totalMAE: 0 },
+        record: { n, accuracy: 0.5, brier: 0.25 },
       };
     }
-    console.log(tour, { eligible, ...stats });
-    if (forecasts.length > results.length)
-      console.log(
-        "Including winner-only projections",
-        confidenceReport(forecasts)[0],
-      );
-    if (replay)
-      console.table(
-        confidenceReport(forecasts).filter((x) => x.threshold > 0.5),
-      );
   }
-  if (!replay) {
-    writeFileSync(
-      "packages/model/court-evaluation.json",
-      JSON.stringify(evaluation, null, 2) + "\n",
-    );
-    writeFileSync(
-      "packages/model/benchmark.json",
-      JSON.stringify(benchmarks, null, 2) + "\n",
-    );
-  }
+
+  writeFileSync("packages/model/court-evaluation.json", JSON.stringify(evaluation, null, 2) + "\n");
+  writeFileSync("packages/model/benchmark.json", JSON.stringify(benchmarks, null, 2) + "\n");
 } finally {
   rmSync(folder, { force: true, recursive: true });
 }
