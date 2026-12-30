@@ -22,7 +22,24 @@ The ATP adjustment compares the two players' recent wins and losses and opponent
 | ATP | 1,064 | 704 → 710 | 0.21326 → 0.21202 | 0.61414 → 0.61123 | 591 → 593 / 852 |
 | WTA | 771 | 511 → 520 | 0.21658 → 0.21363 | 0.62286 → 0.61525 | 424 → 426 / 617 |
 
-The new model corrected 42 earlier misses and lost 27 earlier hits. Winner Brier and log loss fell in all six tour-seasons. WTA total games MAE rose slightly in each year, including from 4.97 to 4.98 games in 2026. ATP total MAE fell from 5.16 to 5.14 in 2026.
+The new model corrected 42 earlier misses and lost 27 earlier hits. Winner Brier and log loss fell in all six tour-seasons. Before the length correction below, WTA total games MAE rose slightly in each year, including from 4.97 to 4.98 games in 2026. ATP total MAE fell from 5.16 to 5.14 in 2026.
+
+### WTA match length
+
+The model expected a third set in 45.07% of the 771 matched WTA singles matches. Only 35.80% went that far. This inflated predicted game totals even when it picked the right winner. The new estimate lowers that expectation to 33.64%, holding both players' win probabilities fixed.
+
+For each possible winner, multiply the conditional odds of needing three sets by 0.612 and renormalize the two score paths. The two opening sets are exchangeable under each service scenario. A split allocates half its mass to each opening order. Apply the same change to the simulated point, game, tiebreak and player statistics by resampling whole matches. Live scores and formats outside WTA best-of-three retain their original logic.
+
+| Year | Matches | Mean absolute error in median games before → after | Third-set Brier before → after |
+| --- | ---: | ---: | ---: |
+| 2024 | 242 | 5.178 → 4.748 | 0.23432 → 0.21922 |
+| 2025 | 243 | 5.086 → 4.868 | 0.24614 → 0.24927 |
+| 2026 | 286 | 4.979 → 4.678 | 0.23595 → 0.22343 |
+| Combined | 771 | 5.075 → 4.760 | 0.23865 → 0.23025 |
+
+At 1,200 trials, 444 total estimates got closer, 303 got worse and 24 stayed even. Overall absolute error fell 6.2%. Third-set probability error rose in 2025. These comparisons use the same winner model and game IDs. The later samples informed the investigation.
+
+Run `node ml/tennis-replay.mjs --length` for each annual checkout below and save the output as `length-YYYY.jsonl`. Feed the five 2019–23 exports to `python ml/calibrate_tennis_length.py` on standard input. The conditional logistic fit uses 980 matches with 332 deciding sets. The actual winner selects which conditional likelihood to fit during training only. At inference, evaluate both possible winners before mixing their paths.
 
 ### Winner estimates without service profiles
 

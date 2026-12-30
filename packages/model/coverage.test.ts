@@ -43,3 +43,24 @@ test("Failure categories partition misses without treating away wins as draws in
     reversedWinner: 2,
   });
 });
+
+test("Coverage compares pre-match confidence and draws with what happened", () => {
+  const games = [
+    { probabilities: [0.6, 0.3, 0.1], outcome: 1 },
+    { probabilities: [0.2, 0.7, 0.1], outcome: 1 },
+    { probabilities: [0.25, 0.75], outcome: 1 },
+    { probabilities: [0.8, 0.2], outcome: 0 },
+    { probabilities: [0.4, 0.4, 0.2], outcome: 1 },
+  ];
+  const { selected, all } = coverageReport(games);
+  assert.equal(selected.draws, 2);
+  assert.equal(all.draws, 3);
+  assert.equal(selected.expectedDraws, 1);
+  assert.ok(Math.abs(selected.meanConfidence! - 2.85 / 4) < 1e-10);
+  assert.ok(
+    Math.abs(selected.pickBrier! - (0.36 + 0.09 + 0.0625 + 0.04) / 4) < 1e-10,
+  );
+  const empty = coverageReport([{ outcome: 0 }]).all;
+  assert.equal(empty.meanConfidence, null);
+  assert.equal(empty.pickBrier, null);
+});

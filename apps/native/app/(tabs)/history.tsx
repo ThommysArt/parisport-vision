@@ -346,10 +346,14 @@ export default function History() {
               {" · "}
               {((tracking.selection.selected.accuracy ?? 0) * 100).toFixed(1)}%.
               The 95% target requires {tracking.selection.target} correct.
-              Ranked by the first forecast on this device.
+              First picks on this device averaged{" "}
+              {((tracking.selection.selected.meanConfidence ?? 0) * 100).toFixed(1)}%
+              confidence in this group.
             </Note>
             <Note>
-              All misses · {tracking.selection.all.misses.unexpectedDraw}{" "}
+              {tracking.selection.all.draws} draws in all settled games, compared with{" "}
+              {tracking.selection.all.expectedDraws.toFixed(1)} expected.
+              Misses · {tracking.selection.all.misses.unexpectedDraw}{" "}
               unexpected draws, {tracking.selection.all.misses.drawPick}{" "}
               incorrect draw picks and{" "}
               {tracking.selection.all.misses.reversedWinner} opposite winners.

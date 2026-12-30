@@ -28,6 +28,7 @@ const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 // `from` must appear verbatim in the source or the run aborts.
 const compare = process.argv.includes("--compare");
 const form = process.argv.includes("--form");
+const length = process.argv.includes("--length");
 const baseForm = ["const correction = formAdjustment(g.tour, features);", "const correction = 0;"];
 const previous = [
   baseForm,
@@ -170,7 +171,7 @@ const matches = {
 // --form exports original and revised winner probabilities. The temporary
 // copy exposes just the predictors used in the correction for refitting.
 const forecastsByMatch = {};
-for (const [name, replacements] of form ? variants.slice(3, 5) : compare ? variants.slice(0, 5) : variants) {
+for (const [name, replacements] of length ? variants.slice(4, 5) : form ? variants.slice(3, 5) : compare ? variants.slice(0, 5) : variants) {
   const folder = mkdtempSync(join(tmpdir(), "pv-tennis-"));
   for (const file of SHIPPED)
     copyFileSync(join(base, file), join(folder, file));
@@ -178,6 +179,16 @@ for (const [name, replacements] of form ? variants.slice(3, 5) : compare ? varia
   for (const [from, to] of replacements) {
     if (!text.includes(from)) throw Error("replacement missing: " + from);
     text = text.split(from).join(to);
+  }
+  if (length) {
+    const marker = "if (lengthModel) {";
+    if (!text.includes(marker)) throw Error("Missing set model");
+    text = text.replace(marker, `
+      globalThis.setSample = {
+        forecast, lengthModel,
+        priorMedian: median(games[0].map((x, i) => x + games[1][i])),
+      };
+    ` + marker);
   }
   if(form){
     const line = "const features = formFeatures(g.tour, left, right, baseGap);";
@@ -189,7 +200,7 @@ for (const [name, replacements] of form ? variants.slice(3, 5) : compare ? varia
   const { profile } = await import(join(folder, "courtSources.ts"));
   const { analyze } = await import(join(folder, "courtModel.ts"));
   const line = [];
-  for (const tour of ["ATP", "WTA"]) {
+  for (const tour of length ? ["WTA"] : ["ATP", "WTA"]) {
     const results = [];
     const forecasts = [];
     let withForm = 0;
@@ -255,7 +266,7 @@ for (const [name, replacements] of form ? variants.slice(3, 5) : compare ? varia
         at - 1,
         ["", "Hard", "Clay", "Grass"].indexOf(surface),
         undefined,
-        form ? 1 : compare ? 1200 : 256,
+        form ? 1 : compare || length ? 1200 : 256,
       );
       if (!a.ranges.length) {
         if(form && name==="shipped" && a.warnings.some(w=>w.startsWith("Missing serve history."))) {
@@ -270,6 +281,23 @@ for (const [name, replacements] of form ? variants.slice(3, 5) : compare ? varia
         continue;
       }
       if(!a.wins.length)continue;
+      if (length) {
+        const { forecast, lengthModel, priorMedian } = globalThis.setSample;
+        if (!lengthModel) continue;
+        const split = j % 2 ? "1–2" : "2–1";
+        const third = (model) => model.stages[2][0] + model.stages[2][1];
+        console.log(JSON.stringify({
+          day: Math.floor(at / 86400000),
+          conditional: forecast.scores.get(split) / a.wins[j % 2],
+          before: third(forecast),
+          after: third(lengthModel),
+          played: Number(parseSets(score).length === 3),
+          total,
+          priorMedian,
+          median: a.ranges[0].band[1],
+        }));
+        continue;
+      }
       forecasts.push({ probabilities: a.wins, outcome: j % 2 });
       if (form) {
         const {features,balance}=globalThis.formSample;
@@ -314,7 +342,7 @@ for (const [name, replacements] of form ? variants.slice(3, 5) : compare ? varia
         " record=" + mean(3).toFixed(4),
     );
   }
-  if (!form) console.log(name.padEnd(14), line.join("  |  "));
+  if (!form && !length) console.log(name.padEnd(14), line.join("  |  "));
   rmSync(folder, { force: true, recursive: true });
 }
 rmSync(base, { force: true, recursive: true });

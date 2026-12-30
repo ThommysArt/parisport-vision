@@ -1,6 +1,20 @@
 # NBA winner and margin replay
 
-## Current winner model and coverage
+## Full opening-line replay
+
+Across the same 3,701 fixtures we requested every available opening line for the 3,693 games with a forecast. The expanded run found 3,674 valid moneyline pairs and eight paired spreads. Eleven games kept the team estimate. Eight exhibitions still had no forecast.
+
+| Input coverage | Correct overall | Correct in the most confident 80% of 3,701 | Brier | Log loss |
+| --- | ---: | ---: | ---: | ---: |
+| Team estimates | 2,519 | 2,096 / 2,961 | 0.20599 | 0.59832 |
+| Seeded price sample | 2,526 | 2,107 / 2,961 | 0.20481 | 0.59547 |
+| All available openings | 2,533 | 2,124 / 2,961 | 0.20176 | 0.58809 |
+
+Of 2,684 newly priced games, the fixed blend reversed 277 team picks, recovering 142 misses and losing 135 earlier hits. The full-history group gained 12 net and sparse histories lost five. The top 80% reached 71.73%. All six forecasts at 95% confidence or higher were correct. Only 0.16% of fixtures qualified.
+
+Extra prices helped the 2023 and 2024 seasons by 11 and nine winners, and cost 13 in 2025. Brier and log loss fell in all three seasons. An opening-only rule with a team fallback got 2,516 right. Giving teams 30% weight got 2,525 and slightly lower Brier (0.20170). We retained 20% team weight because the alternatives traded off accuracy across seasons. These comparisons use archived openings. Live availability varies.
+
+## Seeded sample and coverage
 
 The archive has 3,701 completed events from October 2023 through September 2026. **2,107 of the 2,961 most confident picks were correct (71.16%)**. That denominator covers at least 80% of all events, including eight All-Star exhibitions without enough team history to issue a forecast. The selected games needed 2,813 hits to reach 95%. At 95% confidence or above, five of seven picks were correct.
 
@@ -39,7 +53,8 @@ Use the [local cache and pack](local-data.md). The optional Python helper reques
 ```sh
 out=$(mktemp -d)
 node ml/nba-experts.mjs --predictions > "$out/scored.json"
-python ml/nba-openings.py < "$out/scored.json" > "$out/openings.json"
+python ml/nba-openings.py < "$out/scored.json" > "$out/sample.json"
+python ml/nba-openings.py --all --reuse "$out/sample.json" < "$out/scored.json" > "$out/openings.json"
 NBA_OPENINGS="$out/openings.json" node ml/nba-experts.mjs
 NBA_OPENINGS="$out/openings.json" node ml/nba-experts.mjs --predictions --all > "$out/nba-all.json"
 python ml/nba-openings.py --pack > "$out/pack-openings.json"

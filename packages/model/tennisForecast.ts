@@ -289,3 +289,64 @@ export function setForecast(
     }
   return { win, stages, scores };
 }
+
+// Fit on WTA best-of-three matches only. Condition on each possible winner
+// separately, then recombine with the original match probabilities.
+export function wtaLength(base: ReturnType<typeof setForecast>) {
+  if (base.stages.length !== 3) return;
+  const scores = new Map<string, number>();
+  const weights: number[][] = [];
+  const straight: number[] = [];
+  const decider: number[] = [];
+  for (const i of [0, 1]) {
+    const sweep = i ? "0–2" : "2–0";
+    const split = i ? "1–2" : "2–1";
+    const a = base.scores.get(sweep);
+    const b = base.scores.get(split);
+    if (a == null || b == null || !(a > 0 && b > 0 && a + b <= 1)) return;
+    const factor = 0.612;
+    const scale = (a + b) / (a + factor * b);
+    weights.push([scale, scale * factor]);
+    straight.push(a * scale);
+    decider.push(b * scale * factor);
+    scores.set(sweep, straight[i]);
+    scores.set(split, decider[i]);
+  }
+  // The two opening sets are exchangeable under each match-day form draw.
+  // If a third set is played, the players split the first two in either order.
+  const opening = straight.map((p) => p + sum(decider) / 2);
+  return {
+    win: base.win,
+    stages: [opening, [...opening], decider],
+    scores,
+    weights,
+  };
+}
+
+// Systematic resampling applies one index to every measurement of a
+// simulated match. All outputs refer to the same set of complete paths.
+export function reweightPaths(
+  sets: number[][],
+  weights: number[][],
+  columns: number[][],
+) {
+  const count = sets[0].length;
+  if (!count) return;
+  const importance = sets[0].map((x, i) => {
+    const y = sets[1][i];
+    return weights[Number(y > x)][Math.min(x, y)];
+  });
+  const step = sum(importance) / count;
+  if (!(step > 0 && Number.isFinite(step))) return;
+  const indices: number[] = [];
+  let i = 0,
+    end = importance[0];
+  for (let j = 0; j < count; j++) {
+    while (i + 1 < count && (j + 0.5) * step > end) end += importance[++i];
+    indices.push(i);
+  }
+  for (const values of columns) {
+    const raw = values.slice();
+    for (let j = 0; j < count; j++) values[j] = raw[indices[j]];
+  }
+}

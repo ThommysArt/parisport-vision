@@ -6,6 +6,8 @@ import {
   formAdjustment,
   formFeatures,
   rankOnlyWinner,
+  reweightPaths,
+  wtaLength,
   setForecast,
 } from "./tennisForecast.ts";
 
@@ -190,4 +192,66 @@ test("Rank-only projections are paired, bounded and require distinct valid ranks
   near(rankOnlyWinner(1, 1000)![0], rankOnlyWinner(1, 100)![0]);
   for (const rank of [undefined, 0, 5, -4, 1.2, Infinity, NaN])
     assert.equal(rankOnlyWinner(rank, 5), undefined);
+});
+
+test("WTA path calibration preserves winner mass, symmetry, stage and set-score consistency", () => {
+  for (const [left, right] of [
+    [0.59, 0.59],
+    [0.57, 0.65],
+    [0.74, 0.5],
+  ]) {
+    const base = setForecast(left, right, 3, false);
+    const m = wtaLength(base)!;
+    const r = wtaLength(setForecast(right, left, 3, false))!;
+    near(m.win, base.win);
+    near(m.win + r.win, 1);
+    near(m.scores.get("2–0")! + m.scores.get("2–1")!, base.win);
+    near(m.scores.get("0–2")! + m.scores.get("1–2")!, 1 - base.win);
+    near(m.stages[0][0] + m.stages[0][1], 1);
+    near(m.stages[1][0] + m.stages[1][1], 1);
+    near(m.stages[2][0], m.scores.get("2–1")!);
+    near(m.stages[2][1], m.scores.get("1–2")!);
+    assert.ok(
+      m.stages[2][0] + m.stages[2][1] < base.stages[2][0] + base.stages[2][1],
+    );
+    for (const [key, p] of m.scores) {
+      near(p, r.scores.get(key.split("–").reverse().join("–"))!);
+    }
+    for (let i = 0; i < 3; i++) near(m.stages[i][0], r.stages[i][1]);
+  }
+  assert.equal(wtaLength(setForecast(0.59, 0.62, 5, false)), undefined);
+  const incomplete = setForecast(0.6, 0.58, 3, false);
+  incomplete.scores.delete("1–2");
+  assert.equal(wtaLength(incomplete), undefined);
+});
+
+test("Systematic length sampling keeps every simulated statistic on the same path", () => {
+  const sets = [
+    [2, 2, 0, 1],
+    [0, 1, 2, 2],
+  ];
+  const games = [17, 31, 20, 29];
+  const points = games.map((n) => n * 5);
+  reweightPaths(
+    sets,
+    [
+      [2, 0],
+      [2, 0],
+    ],
+    [games, points],
+  );
+  assert.deepEqual(games, [17, 17, 20, 20]);
+  assert.deepEqual(
+    points,
+    games.map((n) => n * 5),
+  );
+  reweightPaths(
+    sets,
+    [
+      [0, 0],
+      [0, 0],
+    ],
+    [games, points],
+  );
+  assert.deepEqual(games, [17, 17, 20, 20]);
 });

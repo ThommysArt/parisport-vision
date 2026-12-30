@@ -1,5 +1,6 @@
 // Replay the same fixture list for the old and current club policies. No
 // lineup, injury, price or weather data from after the start of the month.
+import { readFileSync } from "node:fs";
 import frozen from "./trees-replay.json" with { type: "json" };
 import snapshot from "../packages/model/snapshot.json" with { type: "json" };
 import { fit, epoch, DAY } from "../packages/model/fit.ts";
@@ -13,6 +14,42 @@ const rows = JSON.parse(snapshot.world).CLUB;
 const end = epoch(snapshot.asOf);
 const first = epoch("2025-08-01");
 if (frozen.cutoff > first) throw Error("Replay forest trained after start");
+// The optional file contains only verified winner labels, never scores.
+// It must stay out of fitting and totals evaluation.
+const fixtures = rows.map(([day, home, away, x, y, , , , , neutral]) => ({
+  day,
+  home,
+  away,
+  x,
+  y,
+  neutral,
+  outcome: 1 - Math.sign(x - y),
+}));
+if (process.argv.includes("--regulation")) {
+  if (!process.argv.includes("--predictions"))
+    throw Error("Regulation labels require --predictions");
+  const extra = JSON.parse(readFileSync(0, "utf8"));
+  const key = ({ day, home, away }) => JSON.stringify([day, home, away]);
+  const seen = new Set(fixtures.map(key));
+  for (const row of extra) {
+    const { day, home, away, neutral, outcome } = row;
+    if (
+      !Number.isInteger(day) ||
+      day < first ||
+      day >= end ||
+      !home ||
+      !away ||
+      home === away ||
+      typeof neutral !== "boolean" ||
+      ![0, 1, 2].includes(outcome) ||
+      seen.has(key(row))
+    )
+      throw Error("Invalid or duplicate regulation label");
+    seen.add(key(row));
+    fixtures.push({ day, home, away, neutral, outcome });
+  }
+  fixtures.sort((a, b) => a.day - b.day);
+}
 const results = {};
 const predictions = [];
 function add(group, forecast, x, y) {
@@ -53,7 +90,7 @@ for (let start = first; start < end;) {
     profiles: {},
     newsDate: new Date(start * DAY).toISOString(),
   };
-  for (const [d, home, away, x, y, , , , , neutral] of rows) {
+  for (const { day: d, home, away, x, y, neutral, outcome } of fixtures) {
     if (d < start || d >= stop) continue;
     model.teams[home] ??= [0, 0];
     model.teams[away] ??= [0, 0];
@@ -65,6 +102,15 @@ for (let start = first; start < end;) {
       neutral: !!neutral,
     };
     const f = adjusted(model, game, context, {}, [], start * DAY, frozen);
+    if (x === undefined) {
+      predictions.push({
+        day: d,
+        p: f.m.result,
+        y: outcome,
+        group: "Extended knockout",
+      });
+      continue;
+    }
     const [a, b] = f.sides.map((s, i) => s.attack + f.sides[1 - i].defence);
     const prior = f.trees
       ? markets(f.trees.home * Math.exp(a), f.trees.away * Math.exp(b))
@@ -93,7 +139,7 @@ for (let start = first; start < end;) {
         add("opposed", f.m, x, y);
       }
     }
-    predictions.push({ day: d, p: f.m.result, y: 1 - Math.sign(x - y), group });
+    predictions.push({ day: d, p: f.m.result, y: outcome, group });
     if (was !== now) add(now ? "fixed" : "lost", f.m, x, y);
   }
   start = stop;

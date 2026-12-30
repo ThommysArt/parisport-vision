@@ -4,6 +4,8 @@ import {
   formAdjustment,
   formFeatures,
   rankOnlyWinner,
+  reweightPaths,
+  wtaLength,
   setForecast,
 } from "./tennisForecast.ts";
 import atpPrior from "./atp-serve.json" with { type: "json" };
@@ -1072,12 +1074,30 @@ function tennis(g: Game, out: Analysis, scenario: number, now: number) {
   const forecast = live
     ? undefined
     : setForecast(ability[0], ability[1], best, slam);
+  const lengthModel =
+    forecast && g.tour === "WTA" ? wtaLength(forecast) : undefined;
+  if (lengthModel) {
+    reweightPaths(sets, lengthModel.weights, [
+      ...points,
+      ...games,
+      ...aces,
+      ...breaks,
+      ...doubles,
+      ties,
+    ]);
+    out.context.push(
+      "WTA set length uses historical deciding-set rates for each possible winner.",
+    );
+  }
   const win = forecast?.win ?? rate(sets[0], (x) => x > best / 2);
   const setScores =
+    lengthModel?.scores ??
     forecast?.scores ??
     new Map([...scores].map(([key, v]) => [key, v / out.trials]));
   const setStages =
-    forecast?.stages ?? stages.map((s) => s.map((p) => p / out.trials));
+    lengthModel?.stages ??
+    forecast?.stages ??
+    stages.map((s) => s.map((p) => p / out.trials));
   if (forecast)
     out.context.push(
       "Match and set chances combine nine form scenarios. Point simulations estimate game totals and player stats.",

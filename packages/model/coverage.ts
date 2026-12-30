@@ -24,6 +24,7 @@ export function coverageReport(rows: Settled[]) {
         pick: p.indexOf(confidence),
         outcome,
         football: p.length === 3,
+        draw: p.length === 3 ? p[1] : 0,
       },
     ];
   });
@@ -32,7 +33,15 @@ export function coverageReport(rows: Settled[]) {
   function score(sample: typeof ranked) {
     const hits = sample.filter((x) => x.pick === x.outcome).length;
     const misses = { unexpectedDraw: 0, drawPick: 0, reversedWinner: 0 };
+    let expectedHits = 0,
+      expectedDraws = 0,
+      draws = 0,
+      brier = 0;
     for (const x of sample) {
+      expectedHits += x.confidence;
+      expectedDraws += x.draw;
+      draws += Number(x.football && x.outcome === 1);
+      brier += (x.confidence - Number(x.outcome === x.pick)) ** 2;
       if (x.outcome === x.pick) continue;
       if (x.football && x.outcome === 1) misses.unexpectedDraw++;
       else if (x.football && x.pick === 1) misses.drawPick++;
@@ -43,6 +52,11 @@ export function coverageReport(rows: Settled[]) {
       n,
       hits,
       accuracy: n ? hits / n : null,
+      meanConfidence: n ? expectedHits / n : null,
+      // Binary scoring rule for the top pick being correct across sports.
+      pickBrier: n ? brier / n : null,
+      draws,
+      expectedDraws,
       coverage: rows.length ? n / rows.length : 0,
       misses,
     };

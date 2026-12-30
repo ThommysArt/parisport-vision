@@ -451,3 +451,34 @@ test("Only a scheduled tennis match with two tour ranks can replace missing serv
   g.sides[0].periods = [6];
   assert.deepEqual(analyze(g, [], now).wins, []);
 });
+
+test("WTA uses the set-length correction only before play with paired service evidence", () => {
+  const g = game("WTA");
+  const prematch = analyze(g, [], now, 0, undefined, 400);
+  const probability = (label: string) =>
+    prematch.markets.find((m) => m.label === label)!.p;
+  assert.ok(prematch.context.some((s) => s.includes("WTA set length")));
+  assert.ok(
+    Math.abs(
+      probability("Sets 2–1") +
+        probability("Sets 1–2") -
+        probability("Deciding set"),
+    ) < 1e-10,
+  );
+  assert.ok(
+    Math.abs(
+      probability("Sets 2–1") + probability("Sets 2–0") - prematch.wins[0],
+    ) < 1e-10,
+  );
+  const live = game("WTA");
+  live.state = "live";
+  live.sides[0].periods = [2];
+  live.sides[1].periods = [1];
+  for (const other of [live, game("ATP")]) {
+    assert.ok(
+      !analyze(other, [], now, 0, undefined, 400).context.some((s) =>
+        s.includes("WTA set length"),
+      ),
+    );
+  }
+});

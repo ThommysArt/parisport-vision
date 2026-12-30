@@ -1170,11 +1170,14 @@ function History() {
               </Table>
             </div>
             <p className="note">
-              The 95% target requires {target} correct among the {selected.n}{" "}
-              most confident picks.
+              The most confident {selected.n} picks averaged{" "}
+              {((selected.meanConfidence ?? 0) * 100).toFixed(1)}% confidence.
+              The 95% goal requires {target} correct.
             </p>
             <p className="note">
-              All misses · {all.misses.unexpectedDraw} unexpected draws,{" "}
+              {all.draws} draws in all settled games, compared with{" "}
+              {all.expectedDraws.toFixed(1)} expected. Misses ·{" "}
+              {all.misses.unexpectedDraw} unexpected draws,{" "}
               {all.misses.drawPick} incorrect draw picks and{" "}
               {all.misses.reversedWinner} opposite winners.
             </p>

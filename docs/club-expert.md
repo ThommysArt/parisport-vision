@@ -22,6 +22,19 @@ The top 80% slice retains 1,296 games, rounding up. Each model orders prediction
 
 On the same full test as the earlier comparison below, log loss fell from 0.97138 to 0.96705 and three-way Brier fell from 0.57686 to 0.57372. Over 2.5 Brier fell from 0.23824 to 0.23627 while both-score Brier rose from 0.24842 to 0.24850. In 2025 the model gained four picks but log loss rose from 0.95500 to 0.95648. In 2026 it gained three and log loss fell from 0.97800 to 0.97133.
 
+## Regulation outcomes for extended knockout games
+
+The 1,619-game comparison above covers fixtures tagged `STATUS_FULL_TIME`. Ending the replay there removes games that continued to extra time or penalties. In the same window the December 27 archive has 54 such games. The unchanged model got **9 of 54** right. At the end of regulation 32 were draws, 12 were home wins and 10 were away wins. Adding these games gives **900 of 1,673** correct (53.80%), including **771 of 1,339** in the most confident 80% (57.58%). All 1,619 original probabilities and labels stayed identical.
+
+For the 18 standalone matches the regulation result had to be a draw. The other 36 were second legs. Consider a team that lost 2–0 away. To force the tie beyond regulation it must win the return match by two goals in 90 minutes. The replay verifies the reversed first leg against each team's final and aggregate scores. Ambiguous or contradictory fixtures stop the import. These labels support winner evaluation only. The replay leaves training rows, recorded scores and totals untouched. Extra time and shootouts never enter the pre-match inputs.
+
+Use the same frozen forest and pack as the full-time comparison with the matching global archive. The optional export includes the original fixtures, so replace the standard club file in a pooled audit to avoid double counting.
+
+```sh
+python ml/club_regulation.py | node ml/club-replay.mjs --predictions --regulation > "$out/extended-clubs.json"
+node ml/coverage.mjs "$out/extended-clubs.json"
+```
+
 ## Exposure and pace specialists
 
 Many clubs outside the domestic archive have relatively few recorded matches. A broad history can proxy both competition level and archive coverage. Treat the effect as specific to these sources. The exposure expert computes log(1 + weighted appearances) with a 1,800-day half-life across the domestic and international network. The pace expert compares each historical total with 2.4 × cosh(adjusted margin / 2), capping both at six. Its weighted residual is shrunk by adding eight matches of zero residual to the denominator. The model compares the two exposures, adds both pace effects, and caps the total's log adjustment at ±0.45.
