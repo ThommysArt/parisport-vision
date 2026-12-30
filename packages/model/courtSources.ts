@@ -30,6 +30,16 @@ export function setDynamicProfiles(p: Record<string, Map<string, any>> | null) {
 export function dynamicProfilesActive() {
   return dynamicProfiles !== null;
 }
+
+// Walk-forward mode: when true, courtHistory() skips the archived array
+// and only uses the feed parameter. Used for proper walk-forward NBA eval.
+let walkForwardMode = false;
+export function setWalkForwardMode(v: boolean) {
+  walkForwardMode = v;
+}
+export function walkForwardModeActive() {
+  return walkForwardMode;
+}
 export function profile(tour: string, name: string) {
   if (dynamicProfiles) return dynamicProfiles[tour]?.get(normalize(name));
   return staticProfiles[tour]?.get(normalize(name));
@@ -140,23 +150,26 @@ export function courtHistory(g: Game, feed: Game[], now: number, days = 100) {
   const all = new Map<string, { game: Game; age: number }>();
 
   // Binary search the pre-sorted archived array for the date window
-  const lo = lowerBound(archivedTimes, windowStart);
-  const hi = lowerBound(archivedTimes, end);
-  for (let i = lo; i < hi; i++) {
-    const { game, at } = archivedByDate[i];
-    const age = (tipoff - at) / 86400000;
-    if (
-      game.id === g.id ||
-      game.tour !== g.tour ||
-      // Archived NBA games carry tip-off times, not final buzzer times.
-      // Keep concurrent games out of historical schedule ratings.
-      (g.tour === "NBA" && age < 0.25) ||
-      game.state !== "final" ||
-      !(at < end && age <= days)
-    )
-      continue;
-    if (!all.has(game.id) || game.sides.every((s) => s.box))
-      all.set(game.id, { game, age });
+  // Skip in walk-forward mode (feed provides prior games)
+  if (!walkForwardMode) {
+    const lo = lowerBound(archivedTimes, windowStart);
+    const hi = lowerBound(archivedTimes, end);
+    for (let i = lo; i < hi; i++) {
+      const { game, at } = archivedByDate[i];
+      const age = (tipoff - at) / 86400000;
+      if (
+        game.id === g.id ||
+        game.tour !== g.tour ||
+        // Archived NBA games carry tip-off times, not final buzzer times.
+        // Keep concurrent games out of historical schedule ratings.
+        (g.tour === "NBA" && age < 0.25) ||
+        game.state !== "final" ||
+        !(at < end && age <= days)
+      )
+        continue;
+      if (!all.has(game.id) || game.sides.every((s) => s.box))
+        all.set(game.id, { game, age });
+    }
   }
   // Feed games (live/recent) - typically small
   for (const game of feed) {

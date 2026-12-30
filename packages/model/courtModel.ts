@@ -1149,8 +1149,8 @@ export function analyze(
   report?: Report,
   trials = 2400,
 ) {
-  // Skip courtHistory() when dynamic profiles are set (walk-forward evaluation)
-  // The dynamic profiles already contain all needed stats.
+  // Skip courtHistory() when dynamic profiles are set (tennis walk-forward)
+  // For NBA walk-forward, courtHistory() processes feed games (archived skipped).
   const { rows, schedule } = dynamicProfilesActive()
     ? { rows: g.sides.map(() => []), schedule: [] }
     : courtHistory(
