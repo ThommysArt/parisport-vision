@@ -72,7 +72,6 @@ def tennis(tour):
                 points=[round(x, 6) for x in points.ratings[name]],
             )
             for name, v in profiles.items()
-            if v["all"][0] >= 3
         }
 
     profiles = defaultdict(lambda: defaultdict(lambda: [0] * 12))

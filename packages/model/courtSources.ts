@@ -10,7 +10,7 @@ export const normalize = (text: string) =>
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^a-z]/g, "");
-const profiles = Object.fromEntries(
+const staticProfiles = Object.fromEntries(
   (["ATP", "WTA"] as const).map((t) => [
     t,
     new Map(
@@ -21,8 +21,15 @@ const profiles = Object.fromEntries(
     ),
   ]),
 );
+// Dynamic profile override for walk-forward evaluation.
+// When set, profile() reads from this instead of static profiles.
+let dynamicProfiles: Record<string, Map<string, any>> | null = null;
+export function setDynamicProfiles(p: Record<string, Map<string, any>> | null) {
+  dynamicProfiles = p;
+}
 export function profile(tour: string, name: string) {
-  return profiles[tour]?.get(normalize(name));
+  if (dynamicProfiles) return dynamicProfiles[tour]?.get(normalize(name));
+  return staticProfiles[tour]?.get(normalize(name));
 }
 const names: Record<string, string> = data.NBA.teams;
 function read(line: (number | string)[]): Side {
