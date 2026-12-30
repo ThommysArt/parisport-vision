@@ -161,9 +161,40 @@ async function evaluate(tour, matches, analyze, setDynamicProfiles) {
 
     if (hasModel) {
       const wins = a.wins;
+      const winnerCorrect = wins[winnerIdx] >= 0.5 ? 1 : 0;
+      const winnerBrier = (1 - wins[winnerIdx]) ** 2;
+
+      // --- Event predictions ---
+      // 1. Deciding set (over/under max sets)
+      let decidingCorrect = null, decidingProb = null;
+      const decidingMarket = a.markets.find(m => m.label === "Deciding set");
+      if (decidingMarket) {
+        decidingProb = decidingMarket.p;
+        const maxSets = m.bestOf === 5 ? 5 : 3;
+        const setCount = (m.score.match(/\d+-\d+/g) || []).length;
+        const actualDeciding = setCount === maxSets ? 1 : 0;
+        const predictedOver = decidingProb > 0.5 ? 1 : 0;
+        decidingCorrect = predictedOver === actualDeciding ? 1 : 0;
+      }
+
+      // 2. Total games over/under
+      let totalGamesCorrect = null;
+      const totalGamesLine = a.lines.find(l => l.label === "Total games");
+      if (totalGamesLine && totalGamesLine.values.length > 0) {
+        const threshold = totalGamesLine.threshold;
+        const pOver = totalGamesLine.values.filter(v => v > threshold).length / totalGamesLine.values.length;
+        const predictedOver = pOver > 0.5 ? 1 : 0;
+        const actualTotal = m.score.replace(/\(\d+\)/g, "").match(/\d+/g)?.reduce((x, y) => x + Number(y), 0) || 0;
+        const actualOver = actualTotal > threshold ? 1 : 0;
+        totalGamesCorrect = predictedOver === actualOver ? 1 : 0;
+      }
+
       results.push({
-        correct: wins[winnerIdx] >= 0.5 ? 1 : 0,
-        brier: (1 - wins[winnerIdx]) ** 2,
+        correct: winnerCorrect,
+        brier: winnerBrier,
+        decidingCorrect,
+        decidingProb,
+        totalGamesCorrect,
       });
     }
   }
@@ -173,6 +204,16 @@ async function evaluate(tour, matches, analyze, setDynamicProfiles) {
   const accuracy = n > 0 ? results.filter(r => r.correct).length / n : 0;
   const brier = n > 0 ? results.reduce((a, r) => a + r.brier, 0) / n : 0;
 
+  // Event accuracies
+  const decidingResults = results.filter(r => r.decidingCorrect !== null);
+  const decidingAccuracy = decidingResults.length > 0
+    ? decidingResults.filter(r => r.decidingCorrect).length / decidingResults.length
+    : null;
+  const totalGamesResults = results.filter(r => r.totalGamesCorrect !== null);
+  const totalGamesAccuracy = totalGamesResults.length > 0
+    ? totalGamesResults.filter(r => r.totalGamesCorrect).length / totalGamesResults.length
+    : null;
+
   return {
     totalMatches: modelCount + missingCount,
     withModel: modelCount,
@@ -181,6 +222,16 @@ async function evaluate(tour, matches, analyze, setDynamicProfiles) {
     scoredN: n,
     accuracy: +(accuracy * 100).toFixed(2),
     brier: +brier.toFixed(4),
+    events: {
+      decidingSet: decidingAccuracy !== null ? {
+        n: decidingResults.length,
+        accuracy: +(decidingAccuracy * 100).toFixed(2),
+      } : null,
+      totalGames: totalGamesAccuracy !== null ? {
+        n: totalGamesResults.length,
+        accuracy: +(totalGamesAccuracy * 100).toFixed(2),
+      } : null,
+    },
   };
 }
 
