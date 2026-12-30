@@ -1,3 +1,4 @@
+import { recentSurprises } from "./surprises.ts";
 import { recentProfile } from "./recent.ts";
 import {
   forecast,
@@ -325,10 +326,17 @@ export function adjusted(
       ),
     };
   });
+  const report = review(model, match, context, sides, base, now, treeModel);
   return {
     sides,
     base,
-    ...review(model, match, context, sides, base, now, treeModel),
+    ...report,
+    surprises: recentSurprises(
+      report.expert?.league.dynamic?.surprises,
+      home,
+      away,
+      Math.floor(kick / DAY),
+    ),
   };
 }
 

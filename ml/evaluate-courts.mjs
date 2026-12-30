@@ -1,3 +1,4 @@
+import { archivedOpening } from "./nba-archive.mjs";
 // Run the shipped simulation against a frozen, pre-October tennis profile.
 // No end-of-season ranks, box scores or injury information enter the holdout.
 import {
@@ -8,9 +9,14 @@ import {
   rmSync,
   existsSync,
 } from "node:fs";
+import { confidenceReport } from "../packages/model/confidence.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 const cache = process.env.COURT_CACHE || ".court-cache";
+// --replay [path/to/packages/model] scores a source revision on the same
+// frozen JSON, at client trial counts, without changing either benchmark.
+const replay = process.argv[2] === "--replay";
+const source = replay && process.argv[3] ? process.argv[3] : "packages/model";
 const folder = mkdtempSync(join(tmpdir(), "pv-courts-"));
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 try {
@@ -26,15 +32,31 @@ try {
     "wta-serve.json",
     "courtSources.ts",
     "courtModel.ts",
+    ...(existsSync(join(source, "tennisForecast.ts"))
+      ? ["tennisForecast.ts"]
+      : []),
     "courts.ts",
     "feedCache.ts",
-    "passing.json",
-    "court-evaluation.json",
   ])
-    copyFileSync("packages/model/" + file, join(folder, file));
+    copyFileSync(
+      join(file.endsWith(".ts") ? source : "packages/model", file),
+      join(folder, file),
+    );
   writeFileSync(join(folder, "court-data.json"), JSON.stringify(bundle));
+  // The evaluator must also work in a new checkout. Do not feed a
+  // previous run's validation statistics to the model being scored.
+  writeFileSync(join(folder, "court-evaluation.json"), "{}");
+  // Passing is a live supplement outside this historical experiment.
+  writeFileSync(
+    join(folder, "passing.json"),
+    JSON.stringify({ asOf: "", teams: {} }),
+  );
   const { profile } = await import(join(folder, "courtSources.ts"));
   const { analyze } = await import(join(folder, "courtModel.ts"));
+  const { nbaOpening } = await import(join(folder, "nbaFeatures.ts"));
+  const openings =
+    replay && process.env.NBA_OPENINGS ? read(process.env.NBA_OPENINGS) : {};
+
   // The app reads its "historical check" line from court-evaluation.json, and
   // the Model benchmarks panel reads the court pools from benchmark.json. Both
   // are refreshed here so shipped text can never go stale.
@@ -44,6 +66,7 @@ try {
     : {};
   for (const tour of ["NBA", "ATP", "WTA"]) {
     const results = [];
+    const forecasts = [];
     let eligible = 0;
     function check(g, winner, total, scenario) {
       eligible++;
@@ -53,9 +76,13 @@ try {
         Date.parse(g.at) - 1,
         scenario,
         undefined,
-        256,
+        1200,
       );
       if (!a.wins.length) return;
+      forecasts.push({ probabilities: a.wins, outcome: winner });
+      // Retain sparse-history winners in the confidence audit, but never
+      // invent a scoring total for the complete-case benchmark below.
+      if (!a.ranges.length) return;
       const [lo, mid, hi] = a.ranges[0].band;
       const strengths = g.sides.map((s, i) => {
         if (tour !== "NBA")
@@ -75,6 +102,7 @@ try {
         Math.abs(total - mid),
         Number(total >= lo && total <= hi),
         (1 - simple) ** 2,
+        Number(simple > 0.5),
       ]);
     }
     if (tour === "NBA") {
@@ -83,6 +111,9 @@ try {
         check(
           {
             id: "NBA:" + id,
+            nbaOpening:
+              nbaOpening &&
+              archivedOpening(nbaOpening, openings[id], a[0], b[0]),
             at,
             sides: [a, b].map(([id]) => ({ id, name: bundle.NBA.teams[id] })),
           },
@@ -96,6 +127,8 @@ try {
         j,
         [players, surface, bestOf, score, title, round, day],
       ] of read(join(cache, tour + "-holdout.json")).entries()) {
+        // The standard six-game simulator cannot score first-to-four sets.
+        if (/next gen(?:eration)? (?:atp )?finals/i.test(title)) continue;
         if (!/^\d+-\d+/.test(score) || /[a-zA-Z]|\[/.test(score)) continue;
         const total = score
           .replace(/\(\d+\)/g, "")
@@ -130,6 +163,7 @@ try {
       totalMAE: mean(2),
       intervalCoverage: mean(3),
       simpleRecordBrier: mean(4),
+      simpleRecordAccuracy: mean(5),
     };
     // A tour with no scored games (e.g. no private NBA pack in the cache)
     // must not write nulls into the shipped files.
@@ -150,21 +184,32 @@ try {
         },
         record: {
           n: stats.n,
-          accuracy: stats.accuracy,
+          accuracy: stats.simpleRecordAccuracy,
           brier: stats.simpleRecordBrier,
         },
       };
     }
     console.log(tour, { eligible, ...stats });
+    if (forecasts.length > results.length)
+      console.log(
+        "Including winner-only projections",
+        confidenceReport(forecasts)[0],
+      );
+    if (replay)
+      console.table(
+        confidenceReport(forecasts).filter((x) => x.threshold > 0.5),
+      );
   }
-  writeFileSync(
-    "packages/model/court-evaluation.json",
-    JSON.stringify(evaluation, null, 2) + "\n",
-  );
-  writeFileSync(
-    "packages/model/benchmark.json",
-    JSON.stringify(benchmarks, null, 2) + "\n",
-  );
+  if (!replay) {
+    writeFileSync(
+      "packages/model/court-evaluation.json",
+      JSON.stringify(evaluation, null, 2) + "\n",
+    );
+    writeFileSync(
+      "packages/model/benchmark.json",
+      JSON.stringify(benchmarks, null, 2) + "\n",
+    );
+  }
 } finally {
   rmSync(folder, { force: true, recursive: true });
 }

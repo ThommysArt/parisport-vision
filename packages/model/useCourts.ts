@@ -244,8 +244,10 @@ export function useCourts(
       explanation: prediction
         ? (prediction.live ??
             (g.state === "live" ? "Pre-match baseline · " : "")) +
-          prediction.trials +
-          " simulations · Experimental · Central 80% ranges · Data through " +
+          (prediction.ranges.length
+            ? prediction.trials +
+              " simulations · Experimental · Central 80% ranges · Data through "
+            : "Winner only · Experimental · Data through ") +
           asOf
         : (g.state === "live" ? "Pre-match baseline · " : "") +
           fallback.explanation,

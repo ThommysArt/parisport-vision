@@ -1,3 +1,6 @@
+import { clubForecast, clubStyle } from "./club.ts";
+import { nationalForecast, nationalMargin } from "./national.ts";
+import { domesticRates } from "./domestic.ts";
 import { treeForecast, type Forest } from "./tree.ts";
 import forest from "./trees.json" with { type: "json" };
 import { location } from "./conditions.ts";
@@ -112,6 +115,13 @@ export function review(
   const pack = context.scouting;
   const profiles = sides.map((s) => s.profile);
   const confirmed = match.lineups;
+  if (!confirmed && context.incompleteSquads?.includes(match.league))
+    warn(
+      "Partial squad coverage",
+      "Some injury or suspension reports were unavailable at the last fit. Check the starting lineups.",
+      "Watch",
+      "Squad",
+    );
   const venue = location(
     match.venueId,
     "awayId" in match ? String(match.awayId) : undefined,
@@ -429,27 +439,78 @@ export function review(
   const global = match.league === "CLUB" || match.league === "INT";
   const blended = primary.map((v, i) => {
     const weight = expert ? (global ? 0.42 : 0.28) : 0;
-    const rate = expert
+    return expert
       ? Math.exp(
           (1 - weight) * Math.log(v) + weight * Math.log(expert.rates[i]),
         )
       : v;
-    return rate * Math.exp(sides[i].attack + sides[1 - i].defence);
   });
-  const candidate = markets(blended[0], blended[1]);
+  const calibrated = domestic
+    ? domesticRates(
+        expert?.league.dynamic,
+        [match.home, match.away],
+        !!match.neutral,
+        blended,
+        day,
+        primary,
+      )
+    : undefined;
+  // Apply current lineup and form changes after combining pre-match rates.
+  const rates = calibrated?.rates ?? blended;
+  const candidate = markets(
+    rates[0] * Math.exp(sides[0].attack + sides[1].defence),
+    rates[1] * Math.exp(sides[1].attack + sides[0].defence),
+    calibrated?.dependence,
+  );
   // Select the scoring strategy per pool. Monthly replay injects a frozen forest.
   const trees = expert
     ? treeForecast(treeModel, expert.vector, match.league, Math.min(kick, now))
     : undefined;
   const ratingsOnly = match.league === "INT";
+  if (
+    ratingsOnly &&
+    (base.home - base.away) *
+      (nationalMargin(match, expert?.league.national) ?? 0) <
+      0
+  )
+    warn(
+      "Opposing team ratings",
+      "The goal model and opponent-adjusted margins favor opposite teams.",
+      "Watch",
+    );
   const useTrees = match.league === "CLUB" && !!trees;
-  const scoring = useTrees ? trees : ratingsOnly ? base : undefined;
-  const m = scoring
-    ? markets(
-        scoring.home * Math.exp(sides[0].attack + sides[1].defence),
-        scoring.away * Math.exp(sides[1].attack + sides[0].defence),
+  const clubMargin = useTrees
+    ? nationalMargin(match, expert?.league.club)
+    : undefined;
+  if (
+    trees &&
+    clubMargin !== undefined &&
+    (trees.home - trees.away) * clubMargin < 0
+  )
+    warn(
+      "Opposing club ratings",
+      "Boosted trees and the combined domestic and international record favor opposite clubs.",
+      "Watch",
+    );
+  const adjustments = sides.map((s, i) => s.attack + sides[1 - i].defence);
+  const m = ratingsOnly
+    ? nationalForecast(
+        base.home,
+        base.away,
+        adjustments,
+        match,
+        expert?.league.national,
       )
-    : candidate;
+    : useTrees && trees
+      ? clubForecast(
+          trees,
+          base,
+          adjustments,
+          !!match.neutral,
+          clubMargin,
+          clubStyle(match, expert?.league.club),
+        )
+      : candidate;
   const challenger = expert
     ? // Give both models the same team news so known absences do not
       // masquerade as disagreement about underlying strength.
@@ -545,6 +606,7 @@ export function review(
     m,
     trees,
     useTrees,
+    clubMargin,
     ratingsOnly,
     candidate,
     warnings,

@@ -284,6 +284,7 @@ export type Context = {
     baseline: number | null;
   };
   games: EventGame[];
+  incompleteSquads?: string[];
   squads: Record<string, Squad[]>;
   profiles: Record<string, Profile>;
   newsDate: string;

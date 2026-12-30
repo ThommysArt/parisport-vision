@@ -116,7 +116,7 @@ function tuned(rows, cut, { lambda, halfLife, global = false }) {
   for (const [day, home, away, x, z, ph, pa, , , , xh, xa] of games) {
     const age = cut - day;
     const weight = 2 ** (-age / halfLife) * (1 + 0.7 * 2 ** (-age / 14));
-    const hasXg = xh !== undefined && xa !== undefined;
+    const hasXg = xh != null && xa != null;
     const mix = hasXg ? 0.55 : ph >= 0 && pa >= 0 ? 0.32 : 0;
     h.push(id(home), id(away));
     a.push(id(away), id(home));

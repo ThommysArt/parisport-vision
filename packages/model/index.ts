@@ -43,7 +43,7 @@ function hitTwo(x: number, y: number) {
   if (x < 2) return 0;
   return (x * (x - 1)) / ((y + 1) * (y + 2));
 }
-function poisson(rate: number) {
+export function poisson(rate: number) {
   if (!Number.isFinite(rate) || rate <= 0 || rate > 20)
     throw RangeError("Invalid goal rate");
   const p = [Math.exp(-rate)];
@@ -51,19 +51,42 @@ function poisson(rate: number) {
     p.push((p[i - 1] * rate) / i);
   return p;
 }
-export function markets(home: number, away: number) {
+export function markets(
+  home: number,
+  away: number,
+  dependence = 0,
+  weight?: (x: number, y: number) => number,
+) {
   const result = [0, 0, 0],
     lead = [0, 0],
     early = [0, 0];
   const goals = [0, 0, 0, 0, 0],
     margin = [0, 0, 0, 0, 0, 0];
-  let both = 0;
+  let both = 0,
+    weightedHome = 0,
+    weightedAway = 0;
   const scores: { x: number; y: number; p: number }[] = [];
   const h = poisson(home),
     a = poisson(away);
+  // Dixon-Coles transfers the same mass into each diagonal cell and out
+  // of each off-diagonal cell, preserving both goal marginals. Bound it
+  // for extreme or manually adjusted rates so no score can turn negative.
+  if (!Number.isFinite(dependence)) throw RangeError("Invalid dependence");
+  const shift = Math.max(
+    -0.95 * Math.min(h[0] * a[0], h[1] * a[1]),
+    Math.min(
+      0.95 * Math.min(h[0] * a[1], h[1] * a[0]),
+      h[1] * a[1] * dependence,
+    ),
+  );
   h.forEach((hx, x) =>
     a.forEach((ay, y) => {
-      const p = hx * ay;
+      let p = hx * ay + (x < 2 && y < 2 ? (x === y ? shift : -shift) : 0);
+      if (weight) {
+        p *= weight(x, y);
+        weightedHome += p * x;
+        weightedAway += p * y;
+      }
       result[x > y ? 0 : x === y ? 1 : 2] += p;
       if (x && y) both += p;
       for (let i = 0; i < margin.length; i++) {
@@ -74,19 +97,26 @@ export function markets(home: number, away: number) {
       lead[1] += p * hitTwo(y, x);
       early[0] += p * (x > y ? 1 : hitTwo(x, y));
       early[1] += p * (y > x ? 1 : hitTwo(y, x));
-      scores.push({ x, y, p });
+      // Only the five modes are displayed. Maintain a stable short list
+      // instead of allocating and sorting the entire score grid per expert.
+      if (scores.length < 5 || p > scores[4].p) {
+        let i = scores.length;
+        while (i > 0 && p > scores[i - 1].p) i--;
+        scores.splice(i, 0, { x, y, p });
+        if (scores.length > 5) scores.pop();
+      }
     }),
   );
   return {
-    home,
-    away,
+    home: weight ? weightedHome : home,
+    away: weight ? weightedAway : away,
     result,
     lead,
     early,
     goals,
     margin,
     both,
-    scores: scores.sort((a, b) => b.p - a.p).slice(0, 5),
+    scores,
   };
 }
 export function scorer(player: Player, rate: number) {

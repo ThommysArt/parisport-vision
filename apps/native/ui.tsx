@@ -382,7 +382,7 @@ export function Hero({
   m,
 }: {
   match: Fixture;
-  m: ReturnType<typeof forecast>;
+  m: ReturnType<typeof forecast> & { headline?: number[] };
 }) {
   const { lime, ink, s } = useTheme();
   const {
@@ -453,8 +453,8 @@ export function Hero({
             ))}
         </View>
         <View style={{ ...s.row, alignItems: "flex-end", gap: 6 }}>
-          {m.result.map((p, i) => {
-            const best = p === Math.max(...m.result);
+          {(m.headline ?? m.result).map((p, i) => {
+            const best = p === Math.max(...(m.headline ?? m.result));
             return (
               <Reveal
                 key={i}

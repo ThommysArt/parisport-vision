@@ -35,7 +35,7 @@ test("Pressure proxy responds to early match stats, not future stats", () => {
     base = fit(list, cut, "Premier League");
   const changed = structuredClone(list);
   const last = changed.at(-1)!;
-  if (last[10] !== undefined) last[10] += 6;
+  if (last[10] != null) last[10] += 6;
   else last[5] += 6;
   const revised = fit(changed, cut, "Premier League");
   assert.ok(revised.teams[list.at(-1)![1]][0] > base.teams[list.at(-1)![1]][0]);

@@ -191,7 +191,7 @@ export default function History() {
     <Page tab="history" title="History">
       <View style={s.box}>
         <T size={20} w={8}>
-          Model performance
+          Release benchmarks
         </T>
         <View style={s.row}>
           {(["domestic", "INT", "CLUB"] as const).map((key, i) => (
@@ -252,10 +252,10 @@ export default function History() {
           1X2 accuracy · log loss. Lower loss is better. Tree weights were
           frozen in August 2025 for this comparison.{" "}
           {pool === "INT"
-            ? "National teams use ratings. The blend did worse on both measures."
+            ? "National teams use ratings with separate score calibration. This table reflects the bundled evaluation."
             : pool === "CLUB"
-              ? "Club forecasts use boosted trees. They had the highest accuracy and lowest loss in this replay."
-              : "Domestic forecasts use the blend."}
+              ? "Club forecasts combine boosted trees with scoring rates and opponent strength when domestic records are available."
+              : "Domestic forecasts also use opponent-adjusted ratings where supported. This table reflects the bundled evaluation."}
         </Note>
       </View>
       <View style={s.box}>
@@ -323,15 +323,83 @@ export default function History() {
                 Accuracy · Log loss
               </T>
             </View>
-            {(["context", "base"] as const).map((key) => (
+            {(["headline", "context", "base"] as const).map((key) => (
               <View style={s.between} key={key}>
-                <T>{key === "base" ? "Base model" : "With context"}</T>
+                <T>
+                  {key === "base"
+                    ? "Base model"
+                    : key === "headline"
+                      ? "Headline"
+                      : "With context"}
+                </T>
                 <T>
                   {(tracking[key].accuracy * 100).toFixed(1)}% ·{" "}
                   {tracking[key].loss.toFixed(4)}
                 </T>
               </View>
             ))}
+            {tracking.paired.n > 0 && (
+              <Note>
+                Same {tracking.paired.n} games with pre-match odds · Team model{" "}
+                {(tracking.paired.team.accuracy * 100).toFixed(1)}% correct ·
+                Price model {(tracking.paired.price.accuracy * 100).toFixed(1)}%
+                correct
+              </Note>
+            )}
+            <T size={15} w={8}>
+              Most confident 80%
+            </T>
+            <Note>
+              {tracking.selection.selected.hits} of{" "}
+              {tracking.selection.selected.n} correct
+              {" · "}
+              {((tracking.selection.selected.accuracy ?? 0) * 100).toFixed(1)}%.
+              The 95% target requires {tracking.selection.target} correct.
+              First picks on this device averaged{" "}
+              {((tracking.selection.selected.meanConfidence ?? 0) * 100).toFixed(1)}%
+              confidence in this group.
+            </Note>
+            <Note>
+              {tracking.selection.all.draws} draws in all settled games, compared with{" "}
+              {tracking.selection.all.expectedDraws.toFixed(1)} expected.
+              Misses · {tracking.selection.all.misses.unexpectedDraw}{" "}
+              unexpected draws, {tracking.selection.all.misses.drawPick}{" "}
+              incorrect draw picks and{" "}
+              {tracking.selection.all.misses.reversedWinner} opposite winners.
+            </Note>
+            <T size={15} w={8}>
+              Confidence and coverage
+            </T>
+            <Note>
+              First headline forecast, including the team forecast when prices
+              were unavailable. Each row includes all predictions at or above
+              the threshold.
+            </Note>
+            <View style={s.between}>
+              {["Minimum", "Games", "Predicted", "Correct"].map((title) => (
+                <T key={title} size={12} color={muted}>
+                  {title}
+                </T>
+              ))}
+            </View>
+            {tracking.confidence
+              .slice(1)
+              .map(({ threshold, n, mean, accuracy }) => (
+                <View key={threshold} style={s.between}>
+                  <T size={13}>{Math.round(threshold * 100)}%</T>
+                  <T size={13}>
+                    {n} / {tracking.n}
+                  </T>
+                  <T size={13}>
+                    {mean === null ? "—" : (mean * 100).toFixed(1) + "%"}
+                  </T>
+                  <T size={13}>
+                    {accuracy === null
+                      ? "—"
+                      : (accuracy * 100).toFixed(1) + "%"}
+                  </T>
+                </View>
+              ))}
             <Note>
               Lower log loss means better probabilities. Small samples can be
               misleading.
@@ -407,7 +475,9 @@ export default function History() {
                 {e.outcome !== undefined && (
                   <T color={mint} size={12}>
                     Result · {["Home", "Draw", "Away"][e.outcome]} ·{" "}
-                    {e.context.indexOf(Math.max(...e.context)) === e.outcome
+                    {(e.headline ?? e.context).indexOf(
+                      Math.max(...(e.headline ?? e.context)),
+                    ) === e.outcome
                       ? "Top choice correct"
                       : "Top choice missed"}
                   </T>

@@ -1,3 +1,5 @@
+import { leadRiskNote } from "@vision/model/leadPaths";
+import { matchResult, priceNote } from "@vision/model/priceModel";
 import { PlayerTable } from "./DataViews";
 import { footballRows } from "@vision/model/playerTable";
 import { MatchReport } from "./MatchReport";
@@ -8,6 +10,7 @@ import { Star, Shirt } from "lucide-react";
 import { formationRows } from "@vision/model/formation";
 import { useEffect, useState } from "react";
 import type { Fixture } from "@vision/model";
+import { halftimeScenarios } from "@vision/model/halftime";
 import { scorer } from "@vision/model";
 import type { EventGame } from "@vision/model/feeds";
 import type { Absence } from "@vision/model/context";
@@ -64,8 +67,29 @@ const descriptions: Record<string, string> = {
   Abstain: "Conflicting or incomplete evidence. Excluded from automatic picks.",
 };
 
+function outlook(target: DetailTarget) {
+  const team = target.forecast.m.result;
+  if (target.kind !== "game")
+    return { result: team, price: undefined, combined: undefined };
+  const { game } = target;
+  return matchResult(
+    game,
+    team,
+    getData()?.checked[game.at.slice(0, 10)],
+    state.now,
+    !!state.changes[game.id]?.length,
+    target.forecast.surprises,
+  );
+}
 function Review({ target }: { target: DetailTarget }) {
   const r = target.forecast;
+  const { price, combined } = outlook(target);
+  const leadNote = r.expert?.league.dynamic
+    ? leadRiskNote(
+        r.m,
+        r.sides.map((s) => s.team),
+      )
+    : undefined;
   const warnings = r.warnings.length ? (
     r.warnings.map((w, i) => (
       <div key={i} className={`warning ${w.level.toLowerCase()}`}>
@@ -84,6 +108,8 @@ function Review({ target }: { target: DetailTarget }) {
     ["Form & strength", r.challenger?.result],
     ["Boosted trees", r.trees?.result],
     ["With context", r.m.result],
+    ["Price model", price],
+    ["Combined", combined],
   ];
   return (
     <>
@@ -110,16 +136,22 @@ function Review({ target }: { target: DetailTarget }) {
           .map(([label, p]) => (
             <ResultRow key={label} label={label} p={p!} />
           ))}
+        {price && (
+          <p className="note">{priceNote(r.m.result, price, combined)}</p>
+        )}
+        {leadNote && <p className="note">{leadNote}</p>}
         {r.ratingsOnly ? (
           <p className="note">
-            National teams use ratings with context. Form is an independent
-            check.
+            National teams combine goal ratings with opponent-adjusted margins
+            when available. Form is an independent check.
           </p>
         ) : null}
         {r.trees ? (
           <p className="note">
             {r.useTrees
-              ? "International clubs use boosted trees with context. The other models provide independent checks."
+              ? r.clubMargin === undefined
+                ? "International clubs use boosted trees with context."
+                : "The club forecast combines boosted trees, scoring rates and opponent strength across domestic and international games."
               : "Boosted trees compare patterns across competitions. This model is being evaluated separately here."}
           </p>
         ) : null}
@@ -748,6 +780,7 @@ function Lab({ target }: { target: DetailTarget }) {
   const lab = state.lab;
   if (!data || !lab || lab.key !== labKey(target)) return null;
   const p = lab.params;
+  const { combined } = outlook(target);
   const before = Math.floor((Date.parse(f.at) || Date.now()) / DAY);
   const similar = analogues(target.forecast.expert, before);
   const result = lab.result;
@@ -897,6 +930,44 @@ function Lab({ target }: { target: DetailTarget }) {
           unchanged.
         </p>
       </Panel>
+      {f.league !== "CLUB" &&
+        f.league !== "INT" &&
+        (p.minute === 0 || p.minute === 45) && (
+          <Panel>
+            <details key={p.minute} open={p.minute === 45}>
+              <summary>Halftime scenarios</summary>
+              <p className="note">
+                Full-time chances by halftime score. Only the score changes
+                here. The other controls affect the simulation above.
+              </p>
+              <div className="result-row subtle">
+                <span>Forecast</span>
+                <span>Home</span>
+                <span>Draw</span>
+                <span>Away</span>
+              </div>
+              <ResultRow
+                label={combined ? "Combined · kickoff" : "Team model"}
+                p={combined ?? target.forecast.m.result}
+              />
+              {halftimeScenarios(
+                target.forecast.m,
+                p.minute === 45 ? p.score : undefined,
+                combined
+                  ? { team: target.forecast.m.result, combined }
+                  : undefined,
+              ).map(({ label, p: probabilities }, i) => (
+                <ResultRow
+                  key={label}
+                  label={
+                    (i === 0 && p.minute === 45 ? "Selected · " : "") + label
+                  }
+                  p={probabilities}
+                />
+              ))}
+            </details>
+          </Panel>
+        )}
       {similar.length ? (
         <Panel>
           <h2>Similar situations</h2>
@@ -1176,7 +1247,9 @@ function Markets({ target }: { target: DetailTarget }) {
 }
 
 export function MatchDetail({ target }: { target: DetailTarget }) {
-  const r = target.forecast;
+  // Only the header shows the result classifier. Tabs still receive
+  // the original goal model for scenarios and independent comparisons.
+  const r = { m: { ...target.forecast.m, result: outlook(target).result } };
   const f = targetFixture(target);
   const game = target.kind === "game" ? target.game : undefined;
   const league = getData()?.leagues[f.league];

@@ -1,3 +1,4 @@
+import { matchResult } from "@vision/model/priceModel";
 import { MatchReport } from "../match-report";
 import { PlayerChoice } from "../player-choice";
 import { DAY } from "@vision/model/fit";
@@ -111,14 +112,14 @@ export default function Match() {
     );
   const { home, away, league } = f;
   const matchKey = params.id || [league, home, away].join("|");
-  const report = adjusted(
+  const teamReport = adjusted(
     leagues[league],
     f,
     context,
     players,
     prefs.changes[matchKey],
   );
-  const { m, sides } = report;
+  const { sides } = teamReport;
   const spread = handicap - 2.5;
   const game = context.games.find((g) => g.id === params.id);
   const tab = section ?? (game?.score ? -1 : 0);
@@ -126,11 +127,27 @@ export default function Match() {
     tab === 3 && game && !game.score && !game.ended
       ? eventChoices(
           game,
-          report,
+          teamReport,
           Date.now() - checked[game.at.slice(0, 10)] <= 2 * DAY,
           Date.parse(game.at) > Date.now(),
         )
       : [];
+  const outlook =
+    game &&
+    matchResult(
+      game,
+      teamReport.m.result,
+      checked[game.at.slice(0, 10)],
+      Date.now(),
+      !!prefs.changes[matchKey]?.length,
+      teamReport.surprises,
+    );
+  const m = { ...teamReport.m, headline: outlook?.result };
+  const report = {
+    ...teamReport,
+    price: outlook?.price,
+    combined: outlook?.combined,
+  };
   const option = (label: string, p: number, key = label) => {
     const pick = picks.find((x) => x.label === key);
     const active = prefs.pinned?.[matchKey] === key;

@@ -1,3 +1,4 @@
+import { matchResult } from "@vision/model/priceModel";
 import { Courts, SportSwitch } from "./courts";
 import { useTheme } from "./theme";
 import { Reveal, useReduced } from "./motion";
@@ -38,10 +39,12 @@ type Forecast = ReturnType<typeof adjusted>;
 function Game({
   f,
   featured,
+  checkedAt,
   now,
   result,
 }: {
   f: EventGame;
+  checkedAt?: number;
   featured: boolean;
   now: number;
   result: Forecast;
@@ -49,7 +52,14 @@ function Game({
   const { prefs } = useVision();
   const router = useRouter();
   const fav = prefs.favorites.includes(f.id);
-  const p = result.m.result;
+  const p = matchResult(
+    f,
+    result.m.result,
+    checkedAt,
+    now,
+    !!prefs.changes[f.id]?.length,
+    result.surprises,
+  ).result;
   const start = Date.parse(f.at) <= now;
   const alert = result.warnings.find((w) => w.level !== "Info");
   return (
@@ -469,6 +479,7 @@ export function Board() {
                 <Game
                   key={f.id}
                   f={f}
+                  checkedAt={checked[f.at.slice(0, 10)]}
                   result={forecasts.get(f.id)!}
                   now={now}
                   featured={code === firstLeague && f === rows[0]}

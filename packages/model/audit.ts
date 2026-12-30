@@ -1,3 +1,6 @@
+import { coverageReport } from "./coverage.ts";
+import { matchResult } from "./priceModel.ts";
+import { confidenceReport } from "./confidence.ts";
 import { adjusted } from "./context.ts";
 import { DAY } from "./fit.ts";
 import type { Context } from "./feeds.ts";
@@ -9,6 +12,8 @@ export type RecordEntry = {
   recorded: number;
   base: number[];
   context: number[];
+  price?: number[];
+  headline?: number[];
   outcome?: number;
   match?: string;
   updates?: { at: number; stage: string; result: number[]; decision: string }[];
@@ -23,6 +28,7 @@ export function track(
   leagues: Record<string, League>,
   players: Record<string, Player[]>,
   now: number,
+  checked: Record<string, number> = {},
 ) {
   const games = new Map(context.games.map((g) => [g.id, g]));
   const next = new Map<string, RecordEntry>();
@@ -73,7 +79,7 @@ export function track(
       (!existing.updates || existing.updates.some((u) => u.stage === stage))
     )
       continue;
-    const { base, m, decision, warnings } = adjusted(
+    const { base, m, decision, warnings, surprises } = adjusted(
       league,
       g,
       context,
@@ -81,7 +87,15 @@ export function track(
       [],
       now,
     );
-    const update = { at: now, stage, result: m.result, decision };
+    const { result, price } = matchResult(
+      g,
+      m.result,
+      checked[g.at.slice(0, 10)],
+      now,
+      false,
+      surprises,
+    );
+    const update = { at: now, stage, result, decision };
     if (existing) {
       next.set(g.id, { ...existing, updates: [...existing.updates!, update] });
       changed = true;
@@ -95,6 +109,8 @@ export function track(
       recorded: now,
       base: base.result,
       context: m.result,
+      headline: result,
+      price,
       decision,
       warnings: warnings.map((w) => w.title),
     });
@@ -105,22 +121,40 @@ export function track(
 
 export function report(items: RecordEntry[]) {
   const scored = items.filter((x) => x.outcome !== undefined);
-  function score(key: "base" | "context") {
+  function score(
+    key: "base" | "context" | "price" | "headline",
+    sample = scored,
+  ) {
     let hits = 0,
       loss = 0;
-    for (const item of scored) {
-      const p = item[key];
+    for (const item of sample) {
+      const p = item[key] ?? item.context;
       hits += Number(p.indexOf(Math.max(...p)) === item.outcome);
       loss -= Math.log(Math.max(1e-12, p[item.outcome!]));
     }
     return {
-      accuracy: hits / (scored.length || 1),
-      loss: loss / (scored.length || 1),
+      accuracy: hits / (sample.length || 1),
+      loss: loss / (sample.length || 1),
     };
   }
+  // Freeze both estimates at the first observation. Later price refreshes
+  // cannot replace an unpriced entry or change the comparison sample.
+  const paired = scored.filter((x) => x.price);
+  const forecasts = scored.map((r) => ({
+    probabilities: r.headline ?? r.context,
+    outcome: r.outcome!,
+  }));
   return {
+    selection: coverageReport(forecasts),
+    paired: {
+      n: paired.length,
+      team: score("context", paired),
+      price: score("price", paired),
+    },
     n: scored.length,
     pending: items.length - scored.length,
+    confidence: confidenceReport(forecasts),
+    headline: score("headline"),
     base: score("base"),
     context: score("context"),
   };
@@ -136,7 +170,7 @@ export function reviewReport(items: RecordEntry[]) {
   const alerts = resolved.filter(flagged);
   const kept = resolved.filter((x) => !flagged(x));
   const misses = (rows: RecordEntry[]) =>
-    rows.reduce((a, x) => a + 1 - hits(x.context, x.outcome!), 0);
+    rows.reduce((a, x) => a + 1 - hits(x.headline ?? x.context, x.outcome!), 0);
   const missed = misses(resolved);
   const caught = misses(alerts);
   const stages = ["72 hours", "24 hours", "Lineups"].flatMap((stage) => {
@@ -149,7 +183,7 @@ export function reviewReport(items: RecordEntry[]) {
       if (!u || u.at >= Date.parse(x.kickoff)) continue;
       n++;
       correct += hits(u.result, x.outcome!);
-      first += hits(x.context, x.outcome!);
+      first += hits(x.headline ?? x.context, x.outcome!);
       loss -= Math.log(Math.max(1e-12, u.result[x.outcome!]));
     }
     return n

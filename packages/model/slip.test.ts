@@ -513,3 +513,26 @@ test("A supported favorite handicap is visible without inventing a bookmaker quo
   assert.equal(stale.price, 1.7);
   assert.ok(eventChoices(fixture, report, true, false).every((p) => !p.price));
 });
+
+test("Market reconstruction reconciles draws, goal totals and main spreads on one score grid", () => {
+  const b = bookMarkets(barcelonaLines)!;
+  const weight = [1 / 1.13, 1 / 10, 1 / 15],
+    sum = weight.reduce((a, b) => a + b);
+  const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-5);
+  weight.forEach((v, i) => close(b.result[i], v / sum));
+  close(b.goals[4], 1.8 / (1.8 + 2));
+  close(b.margin[0], 1.87 / (1.87 + 1.83));
+  close(b.margin[2], b.result[0]);
+  close(b.margin[3], 1 - b.result[2]);
+  assert.ok(b.margin.every((x, i) => !i || x >= b.margin[i - 1]));
+  assert.ok(b.goals.every((x, i) => !i || x <= b.goals[i - 1]));
+  // A 0.5-goal under implies a draw. Reject impossible combinations.
+  assert.equal(
+    bookMarkets(
+      barcelonaLines.map((q) =>
+        q.market === "total" ? { ...q, line: 0.5 } : q,
+      ),
+    ),
+    undefined,
+  );
+});

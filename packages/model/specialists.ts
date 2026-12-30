@@ -1,3 +1,7 @@
+import { trainClub } from "./club.ts";
+import { trainNational } from "./national.ts";
+import { worldNames } from "./international.ts";
+import { trainDomestic } from "./domestic.ts";
 import timing from "./timing.json" with { type: "json" };
 import { DAY, type Row } from "./fit.ts";
 import type { League, Fixture } from "./index.ts";
@@ -36,6 +40,9 @@ type Analogue = {
   vector: number[];
 };
 export type Specialist = {
+  club?: ReturnType<typeof trainClub>;
+  national?: ReturnType<typeof trainNational>;
+  dynamic?: ReturnType<typeof trainDomestic>;
   teams: Record<string, Form>;
   weights: number[];
   review: number[];
@@ -104,8 +111,8 @@ export function trainSpecialists(rows: Row[], cut: number): Specialist {
       Math.min(2, 1 + Math.abs(x - y) * 0.2);
     t.elo += delta;
     o.elo -= delta;
-    const quality = (g: number, p: number, xg?: number) =>
-      xg !== undefined ? xg : p >= 0 ? p : g;
+    const quality = (g: number, p: number, xg?: number | null) =>
+      xg != null ? xg : p >= 0 ? p : g;
     const q = [quality(x, ph, xh), quality(y, pa, xa)];
     const season = new Date(d * DAY - 181 * DAY).getUTCFullYear();
     for (let i = 0; i < 2; i++) {
@@ -133,8 +140,8 @@ export function trainSpecialists(rows: Row[], cut: number): Specialist {
         conceded,
         q[i],
         q[1 - i],
-        Number(xh !== undefined),
-        Number(ph >= 0 || xh !== undefined),
+        Number(xh != null),
+        Number(ph >= 0 || xh != null),
       ]);
       f.opponents.unshift({
         name: i ? h : a,
@@ -155,8 +162,28 @@ export function trainSpecialists(rows: Row[], cut: number): Specialist {
   }
   return { teams, weights, review, matches };
 }
-export function attach(model: League, rows: Row[], cut: number) {
-  trained.set(model, trainSpecialists(rows, cut));
+export function attach(
+  model: League,
+  rows: Row[],
+  cut: number,
+  pools?: Record<string, Row[]>,
+) {
+  const trainedLeague = trainSpecialists(rows, cut);
+  if (
+    !Object.hasOwn(worldNames, model.name) &&
+    !Object.values(worldNames).includes(model.name)
+  )
+    trainedLeague.dynamic = trainDomestic(rows, cut);
+  if (model.name === "INT" || model.name === worldNames.INT)
+    trainedLeague.national = trainNational(rows, cut);
+  if ((model.name === "CLUB" || model.name === worldNames.CLUB) && pools) {
+    // Bridge domestic and cross-border opponents using canonical team names.
+    const local = Object.entries(pools)
+      .filter(([code]) => code !== "CLUB" && code !== "INT")
+      .flatMap(([, games]) => games.filter(([day]) => day < cut));
+    if (local.length) trainedLeague.club = trainClub([...rows, ...local], cut);
+  }
+  trained.set(model, trainedLeague);
 }
 export function specialist(model: League, match: Fixture, day: number) {
   const s = trained.get(model);

@@ -1,3 +1,5 @@
+import { leadRiskNote } from "@vision/model/leadPaths";
+import { priceNote } from "@vision/model/priceModel";
 import { PlayerTable } from "./data-views";
 import { footballRows } from "@vision/model/playerTable";
 import { Pitch } from "./pitch";
@@ -6,13 +8,17 @@ import { useState, useMemo, useEffect } from "react";
 import { View, Linking, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { type adjusted } from "@vision/model/context";
+import { halftimeScenarios } from "@vision/model/halftime";
 import { analogues, simulate } from "@vision/model/specialists";
 import { DAY } from "@vision/model/fit";
 import { type Fixture } from "@vision/model";
 import { Reveal } from "./motion";
 import { T, Note, Tap, Kit, Stepper } from "./ui";
 import { pct, day } from "./data";
-type Report = ReturnType<typeof adjusted>;
+type Report = ReturnType<typeof adjusted> & {
+  price?: number[];
+  combined?: number[];
+};
 
 export function Segments({
   labels,
@@ -120,8 +126,15 @@ function ResultRow({ label, p }: { label: string; p: number[] }) {
   );
 }
 export function Review({ report: r }: { report: Report }) {
+  const { price, combined } = r;
   const { mint, muted, line, danger, amber, other, s } = useTheme();
   const [all, show] = useState(false);
+  const leadNote = r.expert?.league.dynamic
+    ? leadRiskNote(
+        r.m,
+        r.sides.map((s) => s.team),
+      )
+    : undefined;
   return (
     <>
       <View style={s.box}>
@@ -147,6 +160,22 @@ export function Review({ report: r }: { report: Report }) {
             }[r.decision]
           }
         </Note>
+        {r.clubMargin !== undefined && (
+          <Note>
+            The club forecast combines boosted trees, scoring rates and opponent
+            strength across domestic and international games.
+          </Note>
+        )}
+        {price && (
+          <>
+            <ResultRow label="Price · 1 / X / 2" p={price} />
+            {combined && (
+              <ResultRow label="Combined · 1 / X / 2" p={combined} />
+            )}
+            <Note>{priceNote(r.m.result, price, combined)}</Note>
+          </>
+        )}
+        {leadNote && <Note>{leadNote}</Note>}
         {r.warnings.slice(0, all ? undefined : 3).map((w, i) => (
           <View
             key={i}
@@ -710,6 +739,16 @@ export function Lab({ report: r, match }: { report: Report; match: Fixture }) {
           unchanged.
         </Note>
       </View>
+      {match.league !== "CLUB" &&
+        match.league !== "INT" &&
+        (minute === 0 || minute === 45) && (
+          <Halftime
+            key={minute}
+            rates={r.m}
+            combined={r.combined}
+            score={minute === 45 ? score : undefined}
+          />
+        )}
       {!!similar.length && (
         <View style={s.box}>
           <T w={8} size={18}>
@@ -747,5 +786,51 @@ export function Lab({ report: r, match }: { report: Report; match: Fixture }) {
         </View>
       )}
     </>
+  );
+}
+
+function Halftime({
+  rates,
+  score,
+  combined,
+}: {
+  rates: Report["m"];
+  score?: number[];
+  combined?: number[];
+}) {
+  const { s, mint } = useTheme();
+  const [open, toggle] = useState(!!score);
+  return (
+    <View style={s.box}>
+      <Tap onPress={() => toggle(!open)}>
+        <View style={s.between}>
+          <T w={8}>Halftime scenarios</T>
+          <T color={mint}>{open ? "Hide" : "Show"}</T>
+        </View>
+      </Tap>
+      {open && (
+        <>
+          <Note>
+            Full-time chances in home, draw and away order. Only the halftime
+            score changes here.
+          </Note>
+          <ResultRow
+            label={combined ? "Combined · kickoff" : "Team model"}
+            p={combined ?? rates.result}
+          />
+          {halftimeScenarios(
+            rates,
+            score,
+            combined ? { team: rates.result, combined } : undefined,
+          ).map(({ label, p }, i) => (
+            <ResultRow
+              key={label}
+              label={(i === 0 && score ? "Selected · " : "") + label}
+              p={p}
+            />
+          ))}
+        </>
+      )}
+    </View>
   );
 }

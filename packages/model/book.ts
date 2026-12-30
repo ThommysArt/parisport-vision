@@ -66,25 +66,53 @@ export function bookMarkets(quotes: Quote[]) {
     }
     return win / (1 - draw);
   });
-  const prices = markets(home, sum - home);
-  // A quoted main spread also constrains nearby alternate lines. Split
-  // the mass between it and a win in proportion to the fitted margins.
+  // Preserve all three fair result shares, including draws. A complete
+  // spread splits one team's wins into two disjoint margin buckets.
+  const target = [...result];
+  let threshold = Infinity,
+    direction = 1;
   for (const q of quotes) {
-    if (q.market !== "handicap" || q.line !== -2.5) continue;
+    if (q.market !== "handicap" || ![-1.5, -2.5].includes(q.line)) continue;
     const opposite = quotes.find(
-      (o) => o.market === "handicap" && o.side !== q.side && o.line === 2.5,
+      (o) => o.market === "handicap" && o.side !== q.side && o.line === -q.line,
     );
-    const spread = fair([q.price, opposite?.price]);
-    const homeSide = q.side === "home";
-    const win = result[homeSide ? 0 : 2];
-    if (!spread || spread[0] >= win) continue;
-    const m = prices.margin;
-    const [p1, p2, p3] = homeSide
-      ? [m[2], m[1], m[0]]
-      : [1 - m[3], 1 - m[4], 1 - m[5]];
-    if (p1 <= p3) continue;
-    const cover = spread[0] + ((win - spread[0]) * (p2 - p3)) / (p1 - p3);
-    m[homeSide ? 1 : 4] = homeSide ? cover : 1 - cover;
+    const cover = fair([q.price, opposite?.price])?.[0];
+    const side = q.side === "home" ? 0 : 2;
+    if (!cover || cover >= target[side]) continue;
+    threshold = -q.line;
+    direction = side === 0 ? 1 : -1;
+    target[side] -= cover;
+    target.push(cover);
+    break;
   }
-  return prices;
+  const bucket = (x: number, y: number) =>
+    direction * (x - y) > threshold ? 3 : x > y ? 0 : x === y ? 1 : 2;
+  const high = target.map(() => 0),
+    low = target.map(() => 0);
+  const visitors = mass(sum - home);
+  mass(home).forEach((hx, x) =>
+    visitors.forEach((ay, y) => {
+      const row = x + y > over.line ? high : low;
+      row[bucket(x, y)] += hx * ay;
+    }),
+  );
+  // A shared odds multiplier for over vs under preserves relative score
+  // weights inside each cell. Renormalise each bucket to its target share.
+  // Some buckets (e.g. winning by 3 with O2.5) can only go one way.
+  const overShare = (v: number) =>
+    target.reduce(
+      (s, t, i) => s + (t * (v * high[i])) / (v * high[i] + (1 - v) * low[i]),
+      0,
+    );
+  if (!(overShare(1e-8) <= total[0] && total[0] <= overShare(1 - 1e-8))) return;
+  const tilt = solve(1, total[0], overShare);
+  const scale = target.map(
+    (t, i) => t / (tilt * high[i] + (1 - tilt) * low[i]),
+  );
+  return markets(
+    home,
+    sum - home,
+    0,
+    (x, y) => scale[bucket(x, y)] * (x + y > over.line ? tilt : 1 - tilt),
+  );
 }

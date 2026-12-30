@@ -195,7 +195,7 @@ const report = () => console.log(w.location.pathname);
   await tap("Go back");
   await tap("Tennis");
   await tap("Open Player One vs Player Two");
-  assert.match(d.body.textContent, /Current ATP/);
+  assert.match(d.body.textContent, /Winner only · estimated from both tour ranks/);
   await tap("Pin winner · Player Two");
   await tap("Go back");
   await tap("Results");
@@ -299,6 +299,8 @@ const report = () => console.log(w.location.pathname);
     "true",
   );
   await tap("HT");
+  assert.match(d.body.textContent, /Halftime scenarios/);
+  assert.match(d.body.textContent, /Selected · 0–0/);
   await tap("Next minute");
   assert.match(d.body.textContent, /Minute 46/);
   await tap("Heavy");
@@ -358,7 +360,10 @@ const report = () => console.log(w.location.pathname);
   await tap("Nations");
   assert.match(d.body.textContent, /National teams use ratings/);
   await tap("Intl. clubs");
-  assert.match(d.body.textContent, /Club forecasts use boosted trees/);
+  assert.match(
+    d.body.textContent,
+    /Club forecasts combine boosted trees with scoring rates and opponent strength/,
+  );
   await tap("Domestic");
   await tap("Retrain now");
   for (

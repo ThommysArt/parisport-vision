@@ -62,6 +62,17 @@ async function tap(label) {
       "utf8",
     ),
   );
+  await tap("History");
+  await expectText(/Before kickoff/);
+  const recorded = JSON.parse(w.localStorage.getItem("pv-journal") ?? "[]");
+  assert.ok(
+    recorded.length &&
+      recorded.every(
+        (r) => r.recorded < Date.parse(r.kickoff) && r.headline.length === 3,
+      ),
+  );
+  assert.equal(new Set(recorded.map((r) => r.id)).size, recorded.length);
+  await tap("Matches");
   await tap("Basketball");
   await tap("Save Team One vs Team Two");
   await tap("Saved");
@@ -106,7 +117,7 @@ async function tap(label) {
     ),
     ["WTA #1", "WTA #2"],
   );
-  await expectText(/Current ATP/);
+  await expectText(/Winner only · estimated from both tour ranks/);
   await tap("Pin winner · Player Two");
   await tap("← Tennis");
   await tap("Results");

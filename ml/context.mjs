@@ -51,13 +51,23 @@ for (const g of games) {
   }
 }
 const squads = squadNews(read("fpl.json"));
+const incompleteSquads = new Set();
 for (const code in leagues)
   for (const page of ["sperrenausfaelle", "verletztespieler"]) {
-    const reports = availability(
-      readFileSync("data/raw/news/" + code + "-" + page + ".html", "utf8"),
-      clubs,
-      today,
-    );
+    const file = "data/raw/news/" + code + "-" + page + ".html";
+    let reports;
+    try {
+      reports = availability(readFileSync(file, "utf8"), clubs, today);
+    } catch (e) {
+      if (
+        process.env.ALLOW_PARTIAL_SQUADS !== "1" ||
+        (e.code !== "ENOENT" && e.message !== "Unavailable squad report")
+      )
+        throw e;
+      console.error("Missing squad coverage:", file);
+      incompleteSquads.add(code);
+      continue;
+    }
     for (const [team, rows] of Object.entries(reports))
       (squads[team] ??= []).push(...rows);
   }
@@ -65,6 +75,7 @@ process.stdout.write(
   JSON.stringify({
     games,
     squads,
+    incompleteSquads: [...incompleteSquads],
     profiles,
     newsDate: today,
     profileDate: today,
