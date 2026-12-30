@@ -16,6 +16,7 @@ import passing from "./passing.json" with { type: "json" };
 import { type Game, marketsOpen, upcoming } from "./courts.ts";
 import {
   courtHistory,
+  dynamicProfilesActive,
   type history,
   profile,
   type Report,
@@ -1148,12 +1149,16 @@ export function analyze(
   report?: Report,
   trials = 2400,
 ) {
-  const { rows, schedule } = courtHistory(
-    g,
-    feed,
-    now,
-    g.tour === "NBA" ? ratingDays : 100,
-  );
+  // Skip courtHistory() when dynamic profiles are set (walk-forward evaluation)
+  // The dynamic profiles already contain all needed stats.
+  const { rows, schedule } = dynamicProfilesActive()
+    ? { rows: g.sides.map(() => []), schedule: [] }
+    : courtHistory(
+        g,
+        feed,
+        now,
+        g.tour === "NBA" ? ratingDays : 100,
+      );
   const out: Analysis = {
     rows,
     metrics: [],

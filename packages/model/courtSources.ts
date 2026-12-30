@@ -27,6 +27,9 @@ let dynamicProfiles: Record<string, Map<string, any>> | null = null;
 export function setDynamicProfiles(p: Record<string, Map<string, any>> | null) {
   dynamicProfiles = p;
 }
+export function dynamicProfilesActive() {
+  return dynamicProfiles !== null;
+}
 export function profile(tour: string, name: string) {
   if (dynamicProfiles) return dynamicProfiles[tour]?.get(normalize(name));
   return staticProfiles[tour]?.get(normalize(name));

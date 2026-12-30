@@ -4,131 +4,8 @@ import { join } from "node:path";
 const cache = process.env.COURT_CACHE || ".court-cache";
 const serveStatsDir = "/tmp/tennis-serve-stats";
 
-// Parse CSV line (simple split, no quoted fields with commas in this data)
-function parseCSVLine(line) {
-  const parts = line.split(",");
-  return parts;
-}
+function parseCSVLine(line) { return line.split(","); }
 
-// Read all matches from CSV files with serve stats
-function loadMatches(tour) {
-  const matches = [];
-  const years = tour === "ATP"
-    ? Array.from({ length: 11 }, (_, i) => 2016 + i) // 2016-2026
-    : Array.from({ length: 11 }, (_, i) => 2016 + i);
-
-  for (const year of years) {
-    let path;
-    if (tour === "ATP") {
-      path = join(serveStatsDir, `atp_${year}.csv`);
-    } else {
-      path = join(cache, `${year}_wta.csv`);
-    }
-    if (!existsSync(path)) continue;
-
-    let content = readFileSync(path, "utf8");
-    // Strip BOM if present
-    if (content.charCodeAt(0) === 0xFEFF) content = content.slice(1);
-    const lines = content.split("\n").filter(l => l.trim());
-    const header = parseCSVLine(lines[0]);
-    const idx = {};
-    header.forEach((h, i) => { idx[h] = i; });
-
-    for (let i = 1; i < lines.length; i++) {
-      const parts = parseCSVLine(lines[i]);
-      if (parts.length < header.length) continue;
-
-      const get = (key) => parts[idx[key]] || "";
-      const num = (key) => {
-        const v = get(key);
-        return v ? parseInt(v, 10) || 0 : 0;
-      };
-
-      const score = get("score");
-      if (/RET|W\/O|DEF/i.test(score)) continue;
-      if (!/^\d+-\d+/.test(score)) continue;
-
-      const wSvpt = num("w_svpt"), lSvpt = num("l_svpt");
-      if (wSvpt < 12 || lSvpt < 12) continue;
-
-      const day = get("tourney_date");
-      if (day.length !== 8) continue;
-
-      matches.push({
-        day,
-        winner: get("winner_name"),
-        loser: get("loser_name"),
-        surface: get("surface"),
-        score,
-        bestOf: parseInt(get("best_of"), 10) || 3,
-        tourney: get("tourney_name"),
-        round: get("round"),
-        // Winner stats
-        w: {
-          svpt: wSvpt,
-          firstIn: num("w_1stIn"),
-          firstWon: num("w_1stWon"),
-          secondWon: num("w_2ndWon"),
-          ace: num("w_ace"),
-          df: num("w_df"),
-          bpSaved: num("w_bpSaved"),
-          bpFaced: num("w_bpFaced"),
-        },
-        // Loser stats
-        l: {
-          svpt: lSvpt,
-          firstIn: num("l_1stIn"),
-          firstWon: num("l_1stWon"),
-          secondWon: num("l_2ndWon"),
-          ace: num("l_ace"),
-          df: num("l_df"),
-          bpSaved: num("l_bpSaved"),
-          bpFaced: num("l_bpFaced"),
-        },
-      });
-    }
-  }
-  return matches;
-}
-
-// Build the 12-element profile line for a player in a match
-function buildLine(player, opp, isWinner) {
-  return [
-    1,                                    // matches
-    isWinner ? 1 : 0,                     // wins
-    player.svpt,                          // service points
-    player.firstIn,                       // first serves in
-    player.firstWon,                      // first serves won
-    player.secondWon,                     // second serves won
-    player.ace,                           // aces
-    player.df,                            // double faults
-    opp.svpt,                             // return points (opp svpt)
-    opp.svpt - opp.firstWon - opp.secondWon, // return points won
-    player.bpSaved,                       // break points saved
-    player.bpFaced,                       // break points faced
-  ];
-}
-
-// Initialize empty profile
-function emptyProfile() {
-  return {
-    all: [0,0,0,0,0,0,0,0,0,0,0,0],
-    Hard: [0,0,0,0,0,0,0,0,0,0,0,0],
-    Clay: [0,0,0,0,0,0,0,0,0,0,0,0],
-    Grass: [0,0,0,0,0,0,0,0,0,0,0,0],
-  };
-}
-
-function addToProfile(profile, line, surface) {
-  for (let i = 0; i < 12; i++) {
-    profile.all[i] += line[i];
-    if (surface && profile[surface]) {
-      profile[surface][i] += line[i];
-    }
-  }
-}
-
-// Normalize name for profile lookup
 function normalizeName(name) {
   return name.normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -136,110 +13,187 @@ function normalizeName(name) {
     .replace(/[^a-z]/g, "");
 }
 
-// Main walk-forward evaluation
-function evaluate(tour, matches, analyze, setDynamicProfiles) {
-  // Sort by date
+function loadMatches(tour) {
+  const matches = [];
+  const years = Array.from({ length: 11 }, (_, i) => 2016 + i);
+  for (const year of years) {
+    const path = tour === "ATP"
+      ? join(serveStatsDir, `atp_${year}.csv`)
+      : join(cache, `${year}_wta.csv`);
+    if (!existsSync(path)) continue;
+    let content = readFileSync(path, "utf8");
+    if (content.charCodeAt(0) === 0xFEFF) content = content.slice(1);
+    const lines = content.split("\n").filter(l => l.trim());
+    const header = parseCSVLine(lines[0]);
+    const idx = {};
+    header.forEach((h, i) => { idx[h] = i; });
+    for (let i = 1; i < lines.length; i++) {
+      const parts = parseCSVLine(lines[i]);
+      if (parts.length < header.length) continue;
+      const get = (k) => parts[idx[k]] || "";
+      const num = (k) => { const v = get(k); return v ? parseInt(v, 10) || 0 : 0; };
+      const score = get("score");
+      if (/RET|W\/O|DEF/i.test(score)) continue;
+      if (!/^\d+-\d+/.test(score)) continue;
+      if (num("w_svpt") < 12 || num("l_svpt") < 12) continue;
+      const day = get("tourney_date");
+      if (day.length !== 8) continue;
+      matches.push({
+        day,
+        winner: get("winner_name"),
+        loser: get("loser_name"),
+        wNorm: normalizeName(get("winner_name")),
+        lNorm: normalizeName(get("loser_name")),
+        surface: get("surface"),
+        score,
+        bestOf: parseInt(get("best_of"), 10) || 3,
+        tourney: get("tourney_name"),
+        w: { svpt: num("w_svpt"), firstIn: num("w_1stIn"), firstWon: num("w_1stWon"), secondWon: num("w_2ndWon"), ace: num("w_ace"), df: num("w_df"), bpSaved: num("w_bpSaved"), bpFaced: num("w_bpFaced") },
+        l: { svpt: num("l_svpt"), firstIn: num("l_1stIn"), firstWon: num("l_1stWon"), secondWon: num("l_2ndWon"), ace: num("l_ace"), df: num("l_df"), bpSaved: num("l_bpSaved"), bpFaced: num("l_bpFaced") },
+      });
+    }
+  }
+  return matches;
+}
+
+function buildProfileLine(player, opp, isWinner) {
+  return [
+    1, isWinner ? 1 : 0, player.svpt, player.firstIn, player.firstWon,
+    player.secondWon, player.ace, player.df, opp.svpt,
+    opp.svpt - opp.firstWon - opp.secondWon,
+    player.bpSaved, player.bpFaced,
+  ];
+}
+
+function emptyProfile() {
+  return { all: [0,0,0,0,0,0,0,0,0,0,0,0], Hard: [0,0,0,0,0,0,0,0,0,0,0,0], Clay: [0,0,0,0,0,0,0,0,0,0,0,0], Grass: [0,0,0,0,0,0,0,0,0,0,0,0] };
+}
+
+function addToProfile(profile, line, surface) {
+  for (let i = 0; i < 12; i++) {
+    profile.all[i] += line[i];
+    if (surface && profile[surface]) profile[surface][i] += line[i];
+  }
+}
+
+// Pre-compute profile snapshot for each match (from prior matches only, date-frozen)
+function precomputeProfiles(matches) {
   const sorted = [...matches].sort((a, b) => a.day.localeCompare(b.day));
-
-  // Running profiles per player
-  const profiles = new Map(); // normalizedName -> profile object
-
-  const getProfile = (name) => {
-    const key = normalizeName(name);
-    if (!profiles.has(key)) profiles.set(key, emptyProfile());
-    return profiles.get(key);
+  const profiles = new Map();
+  const getProfile = (norm) => {
+    if (!profiles.has(norm)) profiles.set(norm, emptyProfile());
+    return profiles.get(norm);
   };
 
+  // Group by date
+  const byDate = new Map();
+  for (const m of sorted) {
+    if (!byDate.has(m.day)) byDate.set(m.day, []);
+    byDate.get(m.day).push(m);
+  }
+  const dates = [...byDate.keys()].sort();
+
+  // For each date, snapshot profiles BEFORE updating with that date's results
+  const snapshots = new Map(); // match index -> { wProfile, lProfile }
+  for (const day of dates) {
+    const dayMatches = byDate.get(day);
+    // Snapshot: create shallow copies of current profiles
+    const dateSnapshot = new Map();
+    for (const m of dayMatches) {
+      const wNorm = m.wNorm, lNorm = m.lNorm;
+      if (!dateSnapshot.has(wNorm)) {
+        const p = getProfile(wNorm);
+        dateSnapshot.set(wNorm, { all: [...p.all], Hard: [...p.Hard], Clay: [...p.Clay], Grass: [...p.Grass] });
+      }
+      if (!dateSnapshot.has(lNorm)) {
+        const p = getProfile(lNorm);
+        dateSnapshot.set(lNorm, { all: [...p.all], Hard: [...p.Hard], Clay: [...p.Clay], Grass: [...p.Grass] });
+      }
+    }
+    // Store snapshot reference for each match
+    for (const m of dayMatches) {
+      snapshots.set(m, { wProfile: dateSnapshot.get(m.wNorm), lProfile: dateSnapshot.get(m.lNorm) });
+    }
+    // Now update profiles with this date's results
+    for (const m of dayMatches) {
+      addToProfile(getProfile(m.wNorm), buildProfileLine(m.w, m.l, true), m.surface);
+      addToProfile(getProfile(m.lNorm), buildProfileLine(m.l, m.w, false), m.surface);
+    }
+  }
+  return { sorted, snapshots };
+}
+
+async function evaluate(tour, matches, analyze, setDynamicProfiles) {
+  console.log(`  Pre-computing profiles for ${tour}...`);
+  const { sorted, snapshots } = precomputeProfiles(matches);
+  console.log(`  Evaluating ${sorted.length} matches...`);
+
   const results = [];
-  let withWins = 0;
+  let modelCount = 0, missingCount = 0;
   const progressInterval = Math.max(1, Math.floor(sorted.length / 20));
 
-  for (let idx = 0; idx < sorted.length; idx++) {
-    const m = sorted[idx];
-    if (idx % progressInterval === 0) {
-      console.log(`  [${tour}] ${idx}/${sorted.length} (${(idx/sorted.length*100).toFixed(0)}%)`);
+  for (let i = 0; i < sorted.length; i++) {
+    const m = sorted[i];
+    if (i % progressInterval === 0) {
+      console.log(`  [${tour}] ${i}/${sorted.length} (${(i/sorted.length*100).toFixed(0)}%)`);
     }
+    const snap = snapshots.get(m);
+    const dateProfiles = new Map([
+      [m.wNorm, snap.wProfile],
+      [m.lNorm, snap.lProfile],
+    ]);
+    setDynamicProfiles({ [tour]: dateProfiles });
+
     const at = `${m.day.slice(0,4)}-${m.day.slice(4,6)}-${m.day.slice(6)}T12:00Z`;
-
-    // Build dynamic profiles for both players (from PRIOR matches only)
-    const wProfile = getProfile(m.winner);
-    const lProfile = getProfile(m.loser);
-
-    const dynamicProfiles = {
-      [tour]: new Map([
-        [normalizeName(m.winner), wProfile],
-        [normalizeName(m.loser), lProfile],
-      ]),
-    };
-    setDynamicProfiles(dynamicProfiles);
-
-    // Alternate p1/p2
-    const flip = results.length % 2 === 0;
+    const flip = i % 2 === 0;
     const names = flip ? [m.winner, m.loser] : [m.loser, m.winner];
     const winnerIdx = flip ? 0 : 1;
 
     const g = {
-      id: `eval:${results.length}`,
-      at,
-      tour,
-      sides: names.map((name, i) => ({ name, id: String(i) })),
-      title: m.tourney,
-      bestOf: m.bestOf,
-      state: "scheduled",
-      timed: true,
+      id: `eval:${i}`, at, tour,
+      sides: names.map((name, idx) => ({ name, id: String(idx) })),
+      title: m.tourney, bestOf: m.bestOf, state: "scheduled", timed: true,
     };
 
-    const a = analyze(g, [], Date.parse(at) + 1, 0, undefined, 10);
-    let wins = a.wins;
-    if (wins.length) withWins++;
-    else wins = [0.5, 0.5]; // fallback
+    const a = analyze(g, [], Date.parse(at) + 1, 0, undefined, 1);
+    const hasModel = a.wins.length > 0;
+    if (hasModel) modelCount++; else missingCount++;
 
-    const correct = wins[winnerIdx] >= 0.5 ? 1 : 0;
-    const brier = (1 - wins[winnerIdx]) ** 2;
-
-    // Total games from score
-    const total = m.score.replace(/\(\d+\)/g, "").match(/\d+/g)?.reduce((x, y) => x + Number(y), 0) || 0;
-
-    results.push({ correct, brier, total, hasModel: a.wins.length > 0 });
-
-    // Update running profiles with this match's stats
-    const wLine = buildLine(m.w, m.l, true);
-    const lLine = buildLine(m.l, m.w, false);
-    addToProfile(wProfile, wLine, m.surface);
-    addToProfile(lProfile, lLine, m.surface);
+    if (hasModel) {
+      const wins = a.wins;
+      results.push({
+        correct: wins[winnerIdx] >= 0.5 ? 1 : 0,
+        brier: (1 - wins[winnerIdx]) ** 2,
+      });
+    }
   }
 
   setDynamicProfiles(null);
-
   const n = results.length;
-  const accuracy = results.filter(r => r.correct).length / n;
-  const brier = results.reduce((a, r) => a + r.brier, 0) / n;
-  const modelCount = results.filter(r => r.hasModel).length;
+  const accuracy = n > 0 ? results.filter(r => r.correct).length / n : 0;
+  const brier = n > 0 ? results.reduce((a, r) => a + r.brier, 0) / n : 0;
 
   return {
-    n,
+    totalMatches: modelCount + missingCount,
     withModel: modelCount,
-    modelPct: +((modelCount / n) * 100).toFixed(1),
+    missingModel: missingCount,
+    modelPct: +((modelCount / (modelCount + missingCount)) * 100).toFixed(1),
+    scoredN: n,
     accuracy: +(accuracy * 100).toFixed(2),
     brier: +brier.toFixed(4),
   };
 }
 
-// Main
 console.log("Loading matches...");
 const atpMatches = loadMatches("ATP");
 const wtaMatches = loadMatches("WTA");
-console.log(`ATP: ${atpMatches.length} matches`);
-console.log(`WTA: ${wtaMatches.length} matches`);
+console.log(`ATP: ${atpMatches.length}, WTA: ${wtaMatches.length}`);
 
-// Import model
 const { analyze } = await import("../packages/model/courtModel.ts");
 const { setDynamicProfiles } = await import("../packages/model/courtSources.ts");
 
-console.log("\nEvaluating ATP (walk-forward)...");
-const atpResult = evaluate("ATP", atpMatches, analyze, setDynamicProfiles);
-console.log("ATP:", atpResult);
+console.log("\nEvaluating ATP...");
+console.log("ATP:", await evaluate("ATP", atpMatches, analyze, setDynamicProfiles));
 
-console.log("\nEvaluating WTA (walk-forward)...");
-const wtaResult = evaluate("WTA", wtaMatches, analyze, setDynamicProfiles);
-console.log("WTA:", wtaResult);
+console.log("\nEvaluating WTA...");
+console.log("WTA:", await evaluate("WTA", wtaMatches, analyze, setDynamicProfiles));
