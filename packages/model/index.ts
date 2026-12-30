@@ -56,6 +56,8 @@ export function markets(
   away: number,
   dependence = 0,
   weight?: (x: number, y: number) => number,
+  drawBoostThreshold = 0, // Boost draws when |home-away| < threshold
+  drawBoostStrength = 0, // How much to boost (0-1)
 ) {
   const result = [0, 0, 0],
     lead = [0, 0],
@@ -107,6 +109,33 @@ export function markets(
       }
     }),
   );
+  // Draw boost: when the scoring gap is small, increase draw probability
+  // by taking mass from the more likely win outcome.
+  if (drawBoostThreshold > 0 && drawBoostStrength > 0) {
+    const gap = Math.abs(home - away);
+    if (gap < drawBoostThreshold) {
+      const closeness = 1 - gap / drawBoostThreshold;
+      const boost = closeness * drawBoostStrength;
+      const [h, d, a] = result;
+      const maxWin = Math.max(h, a);
+      const takeFromHome = h >= a;
+      const take = boost * maxWin * 0.5;
+      const newDraw = d + take;
+      const newMaxWin = maxWin - take;
+      const newMinWin = Math.min(h, a);
+      const total = newMaxWin + newDraw + newMinWin;
+      if (takeFromHome) {
+        result[0] = newMaxWin / total;
+        result[1] = newDraw / total;
+        result[2] = newMinWin / total;
+      } else {
+        result[0] = newMinWin / total;
+        result[1] = newDraw / total;
+        result[2] = newMaxWin / total;
+      }
+    }
+  }
+
   return {
     home: weight ? weightedHome : home,
     away: weight ? weightedAway : away,
