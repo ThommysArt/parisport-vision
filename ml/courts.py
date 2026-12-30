@@ -39,6 +39,7 @@ def write(path, data):
 
 def tennis(tour):
     history = []
+    all_matches = []  # Store ALL match data, not just profiles
     match_rates = {}
     h2h = defaultdict(list)
     for season in range(2016, year + 1):
@@ -85,6 +86,17 @@ def tennis(tour):
         day = row["tourney_date"]
         if day >= today.strftime("%Y%m%d") or len(day) != 8:
             continue
+        # Store ALL match data for evaluation
+        all_matches.append({
+            "day": day,
+            "winner": row.get("winner_name", ""),
+            "loser": row.get("loser_name", ""),
+            "surface": row.get("surface", ""),
+            "score": row.get("score", ""),
+            "best_of": row.get("best_of", "3"),
+            "tourney": row.get("tourney_name", ""),
+            "round": row.get("round", ""),
+        })
         if day >= str(year) + "1001" and frozen is None:
             frozen = snapshot()
         season = int(day[:4])
@@ -268,6 +280,7 @@ def tennis(tour):
     write(cache / (tour + "-holdout.json"), validation)
     write(cache / (tour + "-train.json"), frozen or {})
     write(cache / (tour + "-rates.json"), match_rates)
+    write(cache / (tour + "-all-matches.json"), all_matches)
     print(tour, dict(counts))
     baseline = priors["base"][0] / priors["base"][1]
     write(
@@ -394,10 +407,23 @@ def nba():
 
 if __name__ == "__main__":
     nba_history()
+    # Load the bulk-processed NBA history instead of calling nba() which
+    # only fetches recent games from ESPN and overwrites the bulk data.
+    nba_history_path = cache / "nba-history.json"
+    if nba_history_path.exists():
+        nba_data = json.loads(nba_history_path.read_text())
+        # Convert to the expected format: { teams, logos, games }
+        # nba-history.json has games keyed by game_id with [at, home, away]
+        teams = {}
+        games = nba_data
+    else:
+        nba_data = nba()
+        teams = nba_data.get("teams", {})
+        games = nba_data.get("games", {})
     bundle = {
         "asOf": today.isoformat(),
         "year": year,
-        "NBA": nba(),
+        "NBA": {"teams": teams, "logos": {}, "games": games},
         "ATP": tennis("ATP"),
         "WTA": tennis("WTA"),
     }
@@ -410,5 +436,17 @@ if __name__ == "__main__":
         root / "packages/model/tennis-reports.json",
         {"rates": json.dumps(rates, separators=(",", ":"))},
     )
-    print(len(bundle["NBA"]["games"]), len(bundle["ATP"]), len(bundle["WTA"]))
+    # Also store all match data for evaluation
+    all_matches_data = {
+        "ATP": json.loads((cache / "ATP-all-matches.json").read_text()) if (cache / "ATP-all-matches.json").exists() else [],
+        "WTA": json.loads((cache / "WTA-all-matches.json").read_text()) if (cache / "WTA-all-matches.json").exists() else [],
+    }
+    write(root / "packages/model/court-matches.json", all_matches_data)
+    print(
+        len(bundle["NBA"]["games"]),
+        len(bundle["ATP"]),
+        len(bundle["WTA"]),
+        len(all_matches_data["ATP"]),
+        len(all_matches_data["WTA"]),
+    )
     write(root / "packages/model/court-data.json", bundle)
