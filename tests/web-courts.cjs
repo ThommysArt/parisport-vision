@@ -73,6 +73,11 @@ async function tap(label) {
   await tap("Simulate");
   await tap("Fast pace");
   await expectText(/Scenario · Fast pace/);
+  await tap("Stats");
+  await expectText(/Scenario · Fast pace/);
+  await tap("Reset scenario");
+  assert.doesNotMatch(d.body.textContent, /Scenario · Fast pace/);
+  await tap("Simulate");
   await tap("Baseline");
   await tap("Tactics");
   assert.match(d.body.textContent, /Shot profile/);
@@ -194,8 +199,38 @@ async function tap(label) {
   const bars = d.querySelectorAll(".momentum .projected, .momentum .actual");
   assert.equal(bars.length, 90);
   assert.equal(new Set([...bars].map((bar) => bar.style.left)).size, 90);
+  await tap("Simulate");
+  await expectText(/Home \/ Draw \/ Away/);
+  const score = () =>
+    [...d.querySelectorAll(".score-edit .stepper strong")].map((el) =>
+      Number(el.textContent),
+    );
+  assert.deepEqual(score(), [0, 0]);
+  const goalButtons = d.querySelectorAll(
+    '.score-edit [aria-label^="Add goal"]',
+  );
+  assert.equal(goalButtons.length, 2);
+  assert.ok(goalButtons[0].disabled);
+  await tap("HT");
+  await tap("Next minute");
+  await expectText(/Minute 46′/);
+  await tap(goalButtons[1].getAttribute("aria-label"));
+  assert.deepEqual(score(), [0, 1]);
+  await tap("Reset scenario");
+  await expectText(/Minute 0′/);
+  assert.deepEqual(score(), [0, 0]);
   await tap("Markets");
   await expectText(/Est\. [0-9]+\.[0-9]{2}/);
+  await tap("Results");
+  await expectText(/Match report/);
+  await tap("Simulate");
+  assert.ok(!d.querySelector(".game-report"));
+  await tap("Report");
+  await expectText(/Match report/);
+  await tap("History");
+  assert.ok(d.querySelector(".benchmark-tabs"));
+  await tap("Settings");
+  assert.ok(d.querySelector(".settings details"));
   console.log(
     "Standalone sport switch, results, saves, picks and SectionBar passed",
   );

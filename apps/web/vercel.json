@@ -1,4 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "ignoreCommand": "test ! -f ../../packages/model/snapshot.json"
+  "ignoreCommand": "test \"$VERCEL_ENV\" != preview && test ! -f ../../packages/model/snapshot.json",
+  "buildCommand": "if [ \"$VERCEL_ENV\" = preview ]; then node demo/build.mjs; else pnpm build; fi",
+  "outputDirectory": "dist"
 }

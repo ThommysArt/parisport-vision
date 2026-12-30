@@ -55,18 +55,20 @@ export function Badge({
 }
 export function ModeTabs({
   tabs,
+  label,
   value,
   onChange,
   className = "mode-tabs",
 }: {
   tabs: [string, string][];
+  label?: string;
   value: string;
   onChange: (v: string) => void;
   className?: string;
 }) {
   return (
     <Tabs value={value} onValueChange={onChange}>
-      <TabsList className={className}>
+      <TabsList aria-label={label} className={className}>
         {tabs.map(([key, label]) => (
           <TabsTrigger
             key={key}
@@ -82,17 +84,20 @@ export function ModeTabs({
 }
 export function Segmented({
   labels,
+  label,
   value,
   onChange,
   className,
 }: {
   labels: string[];
+  label?: string;
   value: number;
   onChange: (index: number) => void;
   className?: string;
 }) {
   return (
     <ModeTabs
+      label={label}
       tabs={labels.map((l, i) => [String(i), l])}
       value={String(value)}
       onChange={(v) => onChange(Number(v))}

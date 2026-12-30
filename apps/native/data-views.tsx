@@ -1,71 +1,98 @@
 import { useState } from "react";
-import { ScrollView, View } from "react-native";
+import { ScrollView, View, useWindowDimensions } from "react-native";
 import { playerTable } from "@vision/model/playerTable";
 import type { PlayerRow, Board, RallyGame } from "@vision/model/courtDetail";
 import { T, Note, Display, Tap } from "./ui";
 import { useTheme } from "./theme";
 export function PlayerTable({ players }: { players: PlayerRow[] }) {
   const [by, sort] = useState("");
+  const { fontScale } = useWindowDimensions();
+  const [expanded, expand] = useState(false);
   const { columns, sorted } = playerTable(players, by);
   const { mint, line, muted, white } = useTheme();
   if (!players.length) return null;
+  const preview = sorted.length > 10;
+  const rows = preview && !expanded ? sorted.slice(0, 6) : sorted;
   const cell = {
-    height: 43,
+    height: Math.ceil(36 * Math.max(1, fontScale)),
     borderBottomWidth: 1,
     borderBottomColor: line,
     justifyContent: "center" as const,
   };
   return (
-    <View style={{ flexDirection: "row" }}>
-      {["Name", "stats"].map((k, i) => {
-        const content = (i ? columns : [k]).map((c) => (
-          <View
-            key={c}
-            style={{ width: i ? Math.max(46, c.length * 8 + 14) : 125 }}
-          >
-            <Tap style={cell} onPress={() => sort(c === by ? "" : c)}>
-              <T
-                size={11}
-                color={by === c ? mint : muted}
-                style={{ textAlign: i ? "center" : "left" }}
+    <>
+      <View style={{ flexDirection: "row" }}>
+        {["Name", "stats"].map((k, i) => {
+          const content = (i ? columns : [k]).map((c) => (
+            <View
+              key={c}
+              style={{
+                width: i
+                  ? Math.max(46, c.length * 8 + 14) * Math.max(1, fontScale)
+                  : 125,
+              }}
+            >
+              <Tap
+                selected={by === c}
+                style={{ ...cell, minHeight: 44 }}
+                onPress={() => sort(c === by ? "" : c)}
               >
-                {c}
-                {by === c ? (i ? " ↓" : " ↑") : ""}
-              </T>
-            </Tap>
-            {sorted.map((p, j) => (
-              <View key={j} style={cell}>
-                {i ? (
-                  <T
-                    size={12}
-                    color={by === c ? mint : white}
-                    style={{ textAlign: "center" }}
-                  >
-                    {p.cells[c] ?? "—"}
-                  </T>
-                ) : (
-                  <>
-                    <T size={12} lines={1}>
-                      {p.name}
+                <T
+                  size={11}
+                  color={by === c ? mint : muted}
+                  style={{ textAlign: i ? "center" : "left" }}
+                >
+                  {c}
+                  {by === c ? (i ? " ↓" : " ↑") : ""}
+                </T>
+              </Tap>
+              {rows.map((p, j) => (
+                <View key={j} style={cell}>
+                  {i ? (
+                    <T
+                      size={12}
+                      color={by === c ? mint : white}
+                      style={{ textAlign: "center" }}
+                    >
+                      {p.cells[c] ?? "—"}
                     </T>
-                    <T size={10} color={muted} lines={1}>
-                      {p.role}
-                    </T>
-                  </>
-                )}
-              </View>
-            ))}
-          </View>
-        ));
-        return i ? (
-          <ScrollView key={k} horizontal style={{ flex: 1 }}>
-            {content}
-          </ScrollView>
-        ) : (
-          <View key={k}>{content}</View>
-        );
-      })}
-    </View>
+                  ) : (
+                    <>
+                      <T size={12} lines={1}>
+                        {p.name}
+                      </T>
+                      <T size={10} color={muted} lines={1}>
+                        {p.role}
+                      </T>
+                    </>
+                  )}
+                </View>
+              ))}
+            </View>
+          ));
+          return i ? (
+            <ScrollView key={k} horizontal style={{ flex: 1 }}>
+              {content}
+            </ScrollView>
+          ) : (
+            <View key={k}>{content}</View>
+          );
+        })}
+      </View>
+      {preview && (
+        <Tap
+          expanded={expanded}
+          style={{ minHeight: 44, justifyContent: "center" }}
+          onPress={() => expand(!expanded)}
+        >
+          <T color={mint}>
+            {expanded
+              ? "Show fewer players"
+              : "Show all " + sorted.length + " players"}
+          </T>
+        </Tap>
+      )}
+    </>
   );
 }
 export function Tactics({
@@ -105,7 +132,8 @@ export function Tactics({
                         ...s.center,
                         backgroundColor: panel,
                         borderRadius: 6,
-                        height: 38,
+                        minHeight: 34,
+                        justifyContent: "center",
                         overflow: "hidden",
                       }}
                     >
@@ -135,7 +163,7 @@ export function Tactics({
                 ...s.between,
                 borderBottomWidth: 1,
                 borderBottomColor: line,
-                paddingVertical: 6,
+                paddingVertical: 4,
               }}
             >
               <T size={12} style={{ flex: 1 }}>
@@ -175,6 +203,7 @@ export function PointLog({ games }: { games: RallyGame[] }) {
               borderBottomWidth: 1,
               borderBottomColor: line,
             }}
+            expanded={open === i}
             onPress={() => show(i === open ? -1 : i)}
           >
             <T size={12} color={mint}>

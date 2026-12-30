@@ -25,7 +25,7 @@ function Report({ code }: { code: string }) {
         </T>
         <Note>
           Monthly backtest from August 2025 · {report.n.toLocaleString()}{" "}
-          matches. Lower scores are better.
+          matches. Higher accuracy and lower losses are better.
         </Note>
         <View style={s.between}>
           <T color={muted}>1X2 accuracy</T>
@@ -182,8 +182,13 @@ export default function History() {
   const [code, setCode] = useState("all");
   const [limit, setLimit] = useState(4);
   const [open, details] = useState(false);
+  const [journal, showJournal] = useState(false);
+  const entries = data.audit
+    .filter((e) => e.updates)
+    .slice(-8)
+    .reverse();
   return (
-    <Page title="History">
+    <Page tab="history" title="History">
       <View style={s.box}>
         <T size={20} w={8}>
           Model performance
@@ -192,10 +197,12 @@ export default function History() {
           {(["domestic", "INT", "CLUB"] as const).map((key, i) => (
             <Tap
               key={key}
+              selected={key === pool}
               style={{
                 flex: 1,
                 borderRadius: 10,
-                paddingVertical: 10,
+                minHeight: 44,
+                justifyContent: "center",
                 alignItems: "center",
                 backgroundColor: key === pool ? mint : bg,
               }}
@@ -252,44 +259,46 @@ export default function History() {
         </Note>
       </View>
       <View style={s.box}>
-        <View style={s.between}>
-          <T w={8} size={20}>
+        <View style={{ ...s.between, flexWrap: "wrap" }}>
+          <T w={8} size={18}>
             On-device learning
           </T>
-          <Ionicons name="refresh-circle" color={mint} size={26} />
+          <Tap
+            label="Retrain now"
+            disabled={!ready || !!status}
+            onPress={() => {
+              if (ready && !status) void manual();
+            }}
+            style={{
+              ...s.row,
+              backgroundColor: mint,
+              justifyContent: "center",
+              paddingHorizontal: 12,
+              minHeight: 44,
+              borderRadius: 16,
+            }}
+          >
+            {status ? (
+              <ActivityIndicator color={bg} />
+            ) : (
+              <Ionicons name="refresh" color={bg} size={19} />
+            )}
+            <T color={bg} w={8}>
+              {status || "Retrain now"}
+            </T>
+          </Tap>
+        </View>
+        <View style={{ ...s.between, flexWrap: "wrap" }}>
+          <T size={13}>Last fit · {new Date(data.last).toLocaleDateString()}</T>
+          <T size={13}>
+            Next due · {new Date(data.last + 7 * 86400000).toLocaleDateString()}
+          </T>
         </View>
         <Note>
-          Last fit · {new Date(data.last).toLocaleDateString()}
-          {"\n"}Next due ·{" "}
-          {new Date(data.last + 7 * 86400000).toLocaleDateString()}
-          {"\n"}
           {background
             ? "Runs when the OS permits. Overdue runs resume on app open."
             : "Checks for overdue training on app open."}
         </Note>
-        <Tap
-          label="Retrain now"
-          onPress={() => {
-            if (ready && !status) void manual();
-          }}
-          style={{
-            ...s.row,
-            backgroundColor: mint,
-            justifyContent: "center",
-            padding: 14,
-            borderRadius: 16,
-            opacity: ready && !status ? 1 : 0.7,
-          }}
-        >
-          {status ? (
-            <ActivityIndicator color={bg} />
-          ) : (
-            <Ionicons name="refresh" color={bg} size={19} />
-          )}
-          <T color={bg} w={8}>
-            {status || "Retrain now"}
-          </T>
-        </Tap>
         {!!warning && <T color={amber}>{warning}</T>}
       </View>
       <View style={s.box}>
@@ -364,17 +373,25 @@ export default function History() {
           ))}
         </View>
       )}
-      {!!data.audit.length && (
+      {!!entries.length && (
         <View style={s.box}>
-          <T w={8} size={18}>
-            Forecast journal
-          </T>
-          {data.audit
-            .slice()
-            .reverse()
-            .filter((e) => e.updates)
-            .slice(0, 8)
-            .map((e) => (
+          <Tap
+            label="Forecast journal"
+            expanded={journal}
+            onPress={() => showJournal(!journal)}
+            style={{ ...s.between, minHeight: 44 }}
+          >
+            <T w={8} size={18}>
+              Forecast journal · {entries.length} latest
+            </T>
+            <Ionicons
+              name={journal ? "chevron-up" : "chevron-down"}
+              color={mint}
+              size={22}
+            />
+          </Tap>
+          {journal &&
+            entries.map((e) => (
               <View key={e.id} style={{ gap: 5 }}>
                 <T>{e.match}</T>
                 {!!e.warnings?.length && (
@@ -446,7 +463,11 @@ export default function History() {
           <T color={mint}>Show earlier runs</T>
         </Tap>
       )}
-      <Tap onPress={() => details(!open)} style={s.between}>
+      <Tap
+        expanded={open}
+        onPress={() => details(!open)}
+        style={{ ...s.between, minHeight: 44 }}
+      >
         <T size={20} w={8}>
           Release backtest
         </T>
@@ -464,7 +485,7 @@ export default function History() {
       {open && (
         <>
           <Leagues code={code} select={setCode} all />
-          <Reveal key={code} style={{ gap: 16 }}>
+          <Reveal key={code} style={{ gap: 8 }}>
             <Report code={code} />
           </Reveal>
         </>

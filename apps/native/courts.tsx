@@ -1,6 +1,6 @@
 import { usePickStatus } from "@vision/model/useCourtSlip";
 import { useRouter } from "expo-router";
-import { Back } from "./ui";
+import { Segments } from "./intelligence";
 import { PlayerTable, Tactics } from "./data-views";
 import { tactics } from "@vision/model/courtDetail";
 import type { Game } from "@vision/model/courts";
@@ -25,7 +25,7 @@ import { filters, useCourts } from "@vision/model/useCourts";
 import { useTheme } from "./theme";
 import { preferences, useVision, day } from "./data";
 import { Page } from "./shell";
-import { T, Tap, Note, Display } from "./ui";
+import { Back, T, Tap, Note, Display, FixtureTicket, Stepper } from "./ui";
 
 function Mark({ side, size = 42 }: { side: Side; size?: number }) {
   const [failed, fail] = useState(false);
@@ -74,46 +74,6 @@ function TennisRank({
   ) : null;
 }
 
-function Choices({
-  labels,
-  prefix,
-  value,
-  choose,
-}: {
-  labels: readonly string[];
-  prefix?: string;
-  value: number;
-  choose: (i: number) => void;
-}) {
-  const { s, mint, panel, bg, white } = useTheme();
-  return (
-    <View style={s.row}>
-      {labels.map((label, i) => (
-        <Tap
-          key={label}
-          label={prefix ? prefix + " · " + label : undefined}
-          selected={i === value}
-          style={{
-            flex: 1,
-            borderRadius: 24,
-            backgroundColor: value === i ? mint : panel,
-            paddingVertical: 13,
-            alignItems: "center",
-          }}
-          onPress={() => choose(i)}
-        >
-          <T
-            size={labels.length > 4 ? 11 : 13}
-            lines={1}
-            color={value === i ? bg : white}
-          >
-            {label}
-          </T>
-        </Tap>
-      ))}
-    </View>
-  );
-}
 export function SportSwitch({
   prefix,
   index,
@@ -124,7 +84,7 @@ export function SportSwitch({
   select: (i: number) => void;
 }) {
   return (
-    <Choices prefix={prefix} labels={sports} value={index} choose={select} />
+    <Segments prefix={prefix} labels={sports} value={index} select={select} />
   );
 }
 export function Courts({
@@ -134,27 +94,22 @@ export function Courts({
   sport: CourtSport;
   select: (i: number) => void;
 }) {
-  const { s, mint, bg, white, muted, panel, lime, ink, line, amber, other } =
-    useTheme();
-  const row = {
-    ...s.between,
-    borderBottomWidth: 1,
-    borderBottomColor: line,
-    paddingVertical: 7,
-  };
+  const { s, mint, bg, white, muted, panel } = useTheme();
   const { prefs } = useVision();
   const router = useRouter();
   const b = useCourts(sport, prefs.courts ?? emptyLibrary, (courts) =>
     preferences({ courts }),
   );
   return (
-    <Page title={sport}>
-      <SportSwitch index={sports.indexOf(sport)} select={select} />
-      <View style={s.between}>
-        <T>
-          {sport === "Basketball" ? "NBA" : "ATP & WTA singles"} ·{" "}
-          {b.archive ? "Archive" : "ESPN"}
-        </T>
+    <Page
+      tab="index"
+      title={sport}
+      subtitle={
+        (sport === "Basketball" ? "NBA" : "ATP & WTA singles") +
+        " · " +
+        (b.archive ? "Archive" : "ESPN")
+      }
+      action={
         <Tap
           label="Refresh fixtures"
           disabled={b.loading}
@@ -163,14 +118,16 @@ export function Courts({
         >
           <Ionicons name="refresh" color={mint} size={21} />
         </Tap>
-      </View>
-      <Choices labels={filters} value={b.filter} choose={b.change} />
+      }
+    >
+      <SportSwitch index={sports.indexOf(sport)} select={select} />
+      <Segments labels={filters} value={b.filter} select={b.change} />
       {b.archive && sport === "Tennis" && (
         <>
-          <Choices
+          <Segments
             labels={["All reports", "With point log"]}
             value={+b.charted}
-            choose={(i) => b.onlyPoints(!!i)}
+            select={(i) => b.onlyPoints(!!i)}
           />
           <Note>
             Dates show tournament start unless a point log supplies the match
@@ -178,19 +135,38 @@ export function Courts({
           </Note>
         </>
       )}
-      <TextInput
-        accessibilityLabel="Search fixtures"
-        value={b.query}
-        onChangeText={b.search}
-        placeholder="Search fixtures"
-        placeholderTextColor={muted}
+      <View
         style={{
-          color: white,
-          padding: 13,
-          borderRadius: 14,
+          ...s.row,
           backgroundColor: panel,
+          borderRadius: 14,
+          paddingHorizontal: 12,
         }}
-      />
+      >
+        <Ionicons name="search" color={muted} size={20} />
+        <TextInput
+          accessibilityLabel="Search fixtures"
+          value={b.query}
+          onChangeText={b.search}
+          placeholder="Search fixtures"
+          placeholderTextColor={muted}
+          style={{
+            color: white,
+            flex: 1,
+            minHeight: 44,
+            padding: 0,
+          }}
+        />
+        {!!b.query && (
+          <Tap
+            label="Clear fixture search"
+            style={s.circle}
+            onPress={() => b.search("")}
+          >
+            <Ionicons name="close-circle" size={20} color={muted} />
+          </Tap>
+        )}
+      </View>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -202,7 +178,9 @@ export function Courts({
             selected={b.date === d}
             onPress={() => b.setDate(d)}
             style={{
-              padding: 12,
+              minHeight: 44,
+              justifyContent: "center",
+              paddingHorizontal: 12,
               borderRadius: 20,
               backgroundColor: b.date === d ? mint : panel,
             }}
@@ -220,153 +198,70 @@ export function Courts({
       ) : null}
       {!b.loading && !b.games.length && <Note>{b.empty}</Note>}
       {b.games.map((g, index) => {
-        const names = g.sides.map((p) => p.name).join(" vs ");
         const [date, time] = when(g).split(" · ");
         const nba = g.tour === "NBA";
-        const scheduled = g.state === "scheduled",
-          featured = !index;
-        const accent = featured ? ink : "#111";
+        const scheduled = g.state === "scheduled";
         return (
-          <View key={g.id} style={{ gap: 8 }}>
-            <View
-              style={{
-                backgroundColor: "#F7F7F3",
-                borderRadius: 25,
-                overflow: "hidden",
-              }}
-            >
-              <Tap
-                label={"Open " + names}
-                onPress={() =>
-                  router.push({
-                    pathname: "/court",
-                    params: { game: JSON.stringify(g) },
-                  })
-                }
-              >
-                <View
-                  style={{
-                    ...s.between,
-                    backgroundColor: featured ? lime : "#DEDEDA",
-                    paddingHorizontal: 16,
-                    paddingVertical: 11,
-                  }}
-                >
-                  {g.sides.map((p, i) => (
-                    <Fragment key={p.id}>
-                      {i === 1 && (
-                        <View
-                          style={{
-                            ...s.circle,
-                            width: 37,
-                            height: 37,
-                            backgroundColor: "#0b0b0b",
-                          }}
-                        >
-                          <Display size={14} color="#fff">
-                            vs
-                          </Display>
-                        </View>
-                      )}
-                      <View style={{ ...s.center, flex: 1 }}>
-                        <Mark side={p} />
-                        <Display
-                          lines={2}
-                          size={17}
-                          color={accent}
-                          style={{ textAlign: "center" }}
-                        >
-                          {p.name}
-                        </Display>
-                        <TennisRank tour={g.tour} side={p} color={accent} />
-                      </View>
-                    </Fragment>
-                  ))}
-                </View>
-                <View
-                  style={{
-                    ...s.between,
-                    paddingHorizontal: 15,
-                    paddingVertical: 9,
-                  }}
-                >
-                  {["left", "right"].map((edge) => (
-                    <View
-                      key={edge}
-                      style={{
-                        position: "absolute",
-                        top: -7,
-                        [edge]: -7,
-                        width: 14,
-                        height: 14,
-                        borderRadius: 7,
-                        backgroundColor: bg,
-                      }}
-                    />
-                  ))}
-                  <View style={{ flex: 1, gap: 3 }}>
-                    <Display size={15} color="#111">
-                      {g.tour}
-                    </Display>
-                    <T size={10} color="#555" lines={2}>
-                      {nba ? g.venue || "Basketball" : g.title.split(" · ")[1]}
-                    </T>
-                  </View>
-                  <View style={s.center}>
-                    <Display size={23} lines={1} color="#111">
-                      {scheduled
-                        ? time || "TBC"
-                        : nba && g.sides.every((p) => p.points != null)
-                          ? g.sides.map((p) => p.points).join(" : ")
-                          : g.status}
-                    </Display>
-                    <T size={10} color="#555">
-                      {date}
-                    </T>
-                  </View>
-                  <View style={{ flex: 1, gap: 3, alignItems: "flex-end" }}>
-                    <Display
-                      size={nba ? 14 : 12}
-                      color="#111"
-                      lines={2}
-                      style={{ textAlign: "right" }}
-                    >
-                      {scheduled
-                        ? "Analysis"
-                        : nba
-                          ? score(g, b.now)
-                          : score(g, b.now).split(" · ").at(-1)}
-                    </Display>
-                    <T size={10} color="#555" lines={1}>
-                      {nba
-                        ? g.sides
-                            .map((p) => p.record ?? "")
-                            .filter(Boolean)
-                            .join(" · ")
-                        : g.title.split(" · ")[2]}
-                    </T>
-                  </View>
-                </View>
-              </Tap>
-              <Tap
-                label={(b.saved(g) ? "Unsave " : "Save ") + names}
-                onPress={() => b.toggle(g)}
-                style={{
-                  ...s.circle,
-                  position: "absolute",
-                  right: 1,
-                  top: 0,
-                  backgroundColor: "transparent",
-                }}
-              >
-                <Ionicons
-                  name={b.saved(g) ? "star" : "star-outline"}
-                  color={accent}
-                  size={19}
-                />
-              </Tap>
+          <FixtureTicket
+            key={g.id}
+            sides={g.sides.map((p) => ({
+              name: p.name,
+              badge: <Mark key={p.id} side={p} size={30} />,
+              rank: tennisRankLabel(g.tour, p) || undefined,
+            }))}
+            featured={!index}
+            open={() =>
+              router.push({
+                pathname: "/court",
+                params: { game: JSON.stringify(g) },
+              })
+            }
+            saved={b.saved(g)}
+            toggle={() => b.toggle(g)}
+          >
+            <View style={{ flex: 1, gap: 3 }}>
+              <Display size={15} color="#111">
+                {g.tour}
+              </Display>
+              <T size={10} color="#555" lines={2}>
+                {nba ? g.venue || "Basketball" : g.title.split(" · ")[1]}
+              </T>
             </View>
-          </View>
+            <View style={{ ...s.center, maxWidth: "42%", gap: 2 }}>
+              <Display size={23} lines={1} color="#111">
+                {scheduled
+                  ? time || "TBC"
+                  : nba && g.sides.every((p) => p.points != null)
+                    ? g.sides.map((p) => p.points).join(" : ")
+                    : g.status}
+              </Display>
+              <T size={10} color="#555">
+                {date}
+              </T>
+            </View>
+            <View style={{ flex: 1, gap: 3, alignItems: "flex-end" }}>
+              <Display
+                size={nba ? 14 : 12}
+                color="#111"
+                lines={2}
+                style={{ textAlign: "right" }}
+              >
+                {scheduled
+                  ? "Analysis"
+                  : nba
+                    ? score(g, b.now)
+                    : score(g, b.now).split(" · ").at(-1)}
+              </Display>
+              <T size={10} color="#555" lines={1}>
+                {nba
+                  ? g.sides
+                      .map((p) => p.record ?? "")
+                      .filter(Boolean)
+                      .join(" · ")
+                  : g.title.split(" · ")[2]}
+              </T>
+            </View>
+          </FixtureTicket>
         );
       })}
       {b.games.length < b.total && (
@@ -381,12 +276,12 @@ export function Courts({
 }
 export function CourtPage({ game }: { game: Game }) {
   const router = useRouter();
-  const { s, mint, bg, white, muted, panel, line, amber, other } = useTheme();
+  const { s, mint, bg, white, muted, line, amber, other } = useTheme();
   const row = {
     ...s.between,
     borderBottomWidth: 1,
     borderBottomColor: line,
-    paddingVertical: 7,
+    paddingVertical: 5,
   };
   const { prefs } = useVision();
   const b = useCourts(
@@ -407,81 +302,115 @@ export function CourtPage({ game }: { game: Game }) {
         onPress={() =>
           router.canGoBack() ? router.back() : router.replace("/")
         }
+        subtitle={g.id.startsWith("lab:") ? "Hypothetical matchup" : when(g)}
+        action={
+          !g.id.startsWith("lab:") && (
+            <Tap
+              label={b.saved(g) ? "Unsave match" : "Save match"}
+              style={s.circle}
+              onPress={() => b.toggle(g)}
+            >
+              <Ionicons
+                name={b.saved(g) ? "star" : "star-outline"}
+                size={19}
+                color={mint}
+              />
+            </Tap>
+          )
+        }
       />
-      <View style={s.between}>
-        <Note>
-          {g.id.startsWith("lab:") ? "Hypothetical matchup" : when(g)}
-        </Note>
-        {!g.id.startsWith("lab:") && (
-          <Tap
-            label={b.saved(g) ? "Unsave match" : "Save match"}
-            style={s.circle}
-            onPress={() => b.toggle(g)}
-          >
-            <Ionicons
-              name={b.saved(g) ? "star" : "star-outline"}
-              size={19}
-              color={mint}
-            />
-          </Tap>
-        )}
-      </View>
-      <View
-        style={{
-          ...s.between,
-          backgroundColor: panel,
-          borderRadius: 22,
-          padding: 12,
-        }}
-      >
-        {g.sides.map((p, i) => (
-          <Fragment key={p.id}>
-            {i === 1 && (
-              <Display size={21}>
-                {g.state === "scheduled" ? "VS" : g.status}
-              </Display>
-            )}
-            <View style={{ ...s.center, flex: 1, gap: 6 }}>
-              <Mark side={p} size={48} />
-              <T w={8} size={14} style={{ textAlign: "center" }}>
-                {p.name}
-              </T>
-              <TennisRank tour={g.tour} side={p} color={muted} />
-            </View>
-          </Fragment>
-        ))}
-      </View>
       <Reveal style={s.box}>
-        <T>
-          {g.title} · {d.snapshot ? "Saved snapshot" : g.venue}
-        </T>
+        {g.state !== "final" && (
+          <View style={s.between}>
+            {g.sides.map((p, i) => (
+              <Fragment key={p.id}>
+                {i === 1 && (
+                  <Display
+                    size={20}
+                    lines={2}
+                    style={{ maxWidth: "30%", textAlign: "center" }}
+                  >
+                    {g.state === "scheduled" ? "VS" : g.status}
+                  </Display>
+                )}
+                <View style={{ ...s.center, flex: 1, gap: 6 }}>
+                  <Mark side={p} size={32} />
+                  <T w={8} size={14} style={{ textAlign: "center" }}>
+                    {p.name}
+                  </T>
+                  <TennisRank tour={g.tour} side={p} color={muted} />
+                </View>
+              </Fragment>
+            ))}
+          </View>
+        )}
+        <Note>
+          {[g.title, d.snapshot ? "Saved snapshot" : g.venue]
+            .filter(Boolean)
+            .join(" · ")}
+        </Note>
+        {g.state === "final" && !nba && (
+          <View style={s.between}>
+            {g.sides.map((side) => (
+              <TennisRank
+                key={side.id}
+                tour={g.tour}
+                side={side}
+                color={muted}
+              />
+            ))}
+          </View>
+        )}
         {a && (
-          <Choices
+          <Segments
             labels={d.sections}
             value={d.section}
-            choose={d.changeSection}
+            select={d.changeSection}
           />
         )}
         {a &&
           nba &&
           (d.section === 0 || d.section === 2) &&
-          d.choices.map((pool, i) =>
-            pool.length ? (
-              <PlayerChoice
-                key={i}
-                team={g.sides[i].name}
-                value={d.players[i]}
-                select={(id) => d.choose(i, id)}
-                items={[
-                  { value: "", label: "Auto · lead scorer" },
-                  ...pool.map((x) => ({
-                    value: x.id,
-                    label: x.name + (x.status ? " · " + x.status : ""),
-                  })),
-                ]}
-              />
-            ) : null,
+          d.choices.some((pool) => pool.length) && (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              {d.choices.map((pool, i) =>
+                pool.length ? (
+                  <PlayerChoice
+                    paired
+                    key={i}
+                    team={g.sides[i].name}
+                    value={d.players[i]}
+                    select={(id) => d.choose(i, id)}
+                    items={[
+                      { value: "", label: "Auto · lead scorer" },
+                      ...pool.map((x) => ({
+                        value: x.id,
+                        label: x.name + (x.status ? " · " + x.status : ""),
+                      })),
+                    ]}
+                  />
+                ) : null,
+              )}
+            </View>
           )}
+        {a && d.scenario > 0 && (
+          <View style={{ ...s.between, flexWrap: "wrap" }}>
+            <T color={mint}>Scenario · {d.options[d.scenario]}</T>
+            <Tap
+              label="Reset simulation"
+              style={{
+                minHeight: 44,
+                justifyContent: "center",
+                backgroundColor: bg,
+                borderRadius: 12,
+                paddingHorizontal: 12,
+              }}
+              onPress={() => d.simulate(0)}
+            >
+              <T color={mint}>Reset</T>
+            </Tap>
+          </View>
+        )}
         {d.selecting && <Note>Checking player game logs…</Note>}
         {g.state === "final" && <MatchReport key={g.id} game={g} />}
         {g.state !== "final" && (!a || d.section === 0 || d.section === 3) && (
@@ -497,7 +426,9 @@ export function CourtPage({ game }: { game: Game }) {
                     key={o}
                     selected={d.scenario === i}
                     style={{
-                      padding: 12,
+                      minHeight: 44,
+                      justifyContent: "center",
+                      paddingHorizontal: 12,
                       borderRadius: 18,
                       backgroundColor: d.scenario === i ? mint : bg,
                     }}
@@ -509,9 +440,6 @@ export function CourtPage({ game }: { game: Game }) {
                   </Tap>
                 ))}
               </ScrollView>
-            )}
-            {a && d.scenario > 0 && (
-              <T color={mint}>Scenario · {d.options[d.scenario]}</T>
             )}
             {d.percent && (
               <>
@@ -752,22 +680,13 @@ export function CourtPage({ game }: { game: Game }) {
                   <T size={13} style={{ flex: 1 }}>
                     {l.label}
                   </T>
-                  <Tap
-                    label={"Lower " + l.label}
-                    style={s.circle}
-                    disabled={l.at <= 0.5}
-                    onPress={() => d.adjust(l.label, l.at - 1)}
-                  >
-                    <T size={19}>−</T>
-                  </Tap>
-                  <T>{l.at}</T>
-                  <Tap
-                    label={"Raise " + l.label}
-                    style={s.circle}
-                    onPress={() => d.adjust(l.label, l.at + 1)}
-                  >
-                    <T size={19}>+</T>
-                  </Tap>
+                  <Stepper
+                    value={l.at}
+                    min={0.5}
+                    decrease={"Lower " + l.label}
+                    increase={"Raise " + l.label}
+                    onChange={(v) => d.adjust(l.label, v)}
+                  />
                 </View>
                 <View style={s.row}>
                   {l.options.map((o) => (
@@ -779,7 +698,10 @@ export function CourtPage({ game }: { game: Game }) {
                       style={{
                         ...s.between,
                         flex: 1,
-                        padding: 12,
+                        paddingHorizontal: 8,
+                        paddingVertical: 6,
+                        minHeight: 44,
+                        flexWrap: "wrap",
                         overflow: "hidden",
                         backgroundColor: bg,
                         borderRadius: 14,
@@ -812,6 +734,7 @@ export function CourtPage({ game }: { game: Game }) {
               <Tap
                 key={m.label}
                 disabled={!d.canPick || !!d.scenario}
+                selected={d.selectedEvent === m.label}
                 style={{
                   ...s.between,
                   backgroundColor: bg,

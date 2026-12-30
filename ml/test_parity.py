@@ -38,5 +38,5 @@ class TestParity(TestCase):
                 m["goals"], poisson.sf(np.arange(5), u + v), rtol=1e-10
             )
             np.testing.assert_allclose(
-                m["margin"], skellam.sf(2 - np.arange(5), u, v), rtol=1e-10
+                m["margin"], skellam.sf(2 - np.arange(6), u, v), rtol=1e-10
             )

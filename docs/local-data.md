@@ -41,4 +41,8 @@ In a disposable clean checkout only, install dependencies and run `node tests/fi
 
 ## Web deployment
 
-The Vercel project root is `apps/web`. Its [ignored build step](https://vercel.com/docs/project-configuration/vercel-json#ignorecommand) skips Git deployments without a local snapshot. This keeps the last deployment in place. GitHub Actions still builds and tests the source independently. Do not commit a pack to trigger deployment. Only after clearing the rights for the intended audience, build in a private environment with authorized inputs and publish the reviewed static output separately. Existing deployments may still contain historical data and need a separate rights review.
+The Vercel project root is `apps/web`. On Preview deployments the [build command](../apps/web/vercel.json) runs a separate, labeled demo. Production still skips Git deployments without a local snapshot to keep the last deployment in place. Never promote a preview to production.
+
+Run `pnpm --filter web exec node demo/build.mjs` from a clean checkout after installing dependencies. Serve `apps/web/dist` at the origin root. The demo builds without a pack, and refuses to start the build if a pack file is present. The browser generates fictional teams, schedules and sample statistics every time the page loads. A separate data adapter supplies the court boards. External feeds, retraining and service worker registration are disabled. The demo is for interface review only. Its benchmark values and game results carry no predictive meaning.
+
+Do not commit a pack to trigger deployment. Only after clearing the rights for the intended audience, build in a private environment with authorized inputs and publish the reviewed static output separately. Existing deployments may still contain historical data and need a separate rights review.

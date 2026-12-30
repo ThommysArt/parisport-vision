@@ -8,7 +8,8 @@ import { useVision } from "./data";
 import { Kit, T, Note, Tap } from "./ui";
 
 export function Picker({ code }: { code: string }) {
-  const { bg, mint, muted, panel, line, selectedSurface, s } = useTheme();
+  const { bg, white, mint, muted, panel, line, selectedSurface, s } =
+    useTheme();
   const router = useRouter();
   const {
     data: { leagues },
@@ -36,17 +37,19 @@ export function Picker({ code }: { code: string }) {
                 <Tap
                   style={{
                     ...s.center,
-                    padding: 12,
+                    padding: 8,
+                    gap: 4,
                     borderRadius: 14,
                     backgroundColor: side === i ? selectedSurface : bg,
                   }}
+                  selected={side === i}
                   onPress={() => setSide(i)}
                 >
                   <T size={12} color={mint}>
                     {i ? "AWAY" : "HOME"}
                   </T>
                   <Reveal key={name} kind="slide">
-                    <Kit name={name} size={44} />
+                    <Kit name={name} size={32} />
                   </Reveal>
                   <T style={{ textAlign: "center" }}>{name}</T>
                 </Tap>
@@ -55,7 +58,7 @@ export function Picker({ code }: { code: string }) {
             .reduce((a, b) => (
               <>
                 {a}
-                <Tap label="Swap teams" onPress={swap}>
+                <Tap style={s.circle} label="Swap teams" onPress={swap}>
                   <Ionicons name="swap-horizontal" size={23} color={muted} />
                 </Tap>
                 {b}
@@ -85,28 +88,51 @@ export function Picker({ code }: { code: string }) {
           Includes teams that have since changed divisions.
         </Note>
       </View>
-      <T size={19} w={8}>
-        Choose {side ? "away" : "home"} team
-      </T>
-      <TextInput
-        value={query}
-        onChangeText={search}
-        placeholder="Find a team"
-        placeholderTextColor={muted}
+      <View
         style={{
+          ...s.row,
           backgroundColor: panel,
-          padding: 14,
           borderRadius: 12,
-          color: "#fff",
+          paddingHorizontal: 12,
         }}
-      />
-      <Reveal style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      >
+        <T size={13} color={mint}>
+          {side ? "Away" : "Home"}
+        </T>
+        <Ionicons name="search" color={muted} size={18} />
+        <TextInput
+          accessibilityLabel={side ? "Choose away team" : "Choose home team"}
+          value={query}
+          onChangeText={search}
+          placeholder="Find a team"
+          placeholderTextColor={muted}
+          style={{
+            minHeight: 44,
+            flex: 1,
+            color: white,
+          }}
+        />
+        {!!query && (
+          <Tap
+            label="Clear team search"
+            style={s.circle}
+            onPress={() => search("")}
+          >
+            <Ionicons name="close-circle" color={muted} size={20} />
+          </Tap>
+        )}
+      </View>
+      {!matching.length && <Note>No matching teams in this league.</Note>}
+      <Reveal style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
         {matching.slice(0, limit).map((name) => (
           <Tap
             key={name}
+            selected={name === (side ? away : home)}
             style={{
               ...s.row,
-              padding: 11,
+              paddingHorizontal: 9,
+              minHeight: 44,
+              maxWidth: "100%",
               borderRadius: 12,
               backgroundColor:
                 name === (side ? away : home) ? selectedSurface : line,
@@ -120,7 +146,7 @@ export function Picker({ code }: { code: string }) {
             }}
           >
             <Kit name={name} size={19} />
-            <T>{name}</T>
+            <T style={{ flexShrink: 1 }}>{name}</T>
           </Tap>
         ))}
       </Reveal>

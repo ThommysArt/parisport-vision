@@ -7,6 +7,7 @@ import {
   View,
   Text,
   Pressable,
+  Platform,
   Animated,
   StyleSheet,
   type TextStyle,
@@ -91,6 +92,7 @@ export function Tap({
   label,
   disabled = false,
   selected,
+  expanded,
   onLongPress,
   tab = false,
 }: {
@@ -100,6 +102,7 @@ export function Tap({
   label?: string;
   disabled?: boolean;
   selected?: boolean;
+  expanded?: boolean;
   onLongPress?: () => void;
   tab?: boolean;
 }) {
@@ -116,7 +119,12 @@ export function Tap({
   return (
     <Button
       accessibilityRole={tab ? "tab" : "button"}
-      accessibilityState={{ selected, disabled }}
+      accessibilityState={{ selected, disabled, expanded }}
+      {...(Platform.OS === "web" && {
+        "aria-selected": tab ? selected : undefined,
+        "aria-pressed": tab ? undefined : selected,
+        "aria-expanded": expanded,
+      })}
       accessibilityLabel={label}
       disabled={disabled}
       onLongPress={onLongPress}
@@ -142,6 +150,54 @@ export function Tap({
     >
       {children}
     </Button>
+  );
+}
+export function Stepper({
+  value,
+  min,
+  max = Infinity,
+  onChange,
+  decrease,
+  increase,
+  children,
+}: {
+  value: number;
+  min: number;
+  max?: number;
+  onChange: (value: number) => void;
+  decrease: string;
+  increase: string;
+  children?: ReactNode;
+}) {
+  const { s, mint, line } = useTheme();
+  const button = (step: number, label: string) => (
+    <Tap
+      label={label}
+      style={{ ...s.circle, backgroundColor: line }}
+      disabled={value + step < min || value + step > max}
+      onPress={() => onChange(value + step)}
+    >
+      <Ionicons name={step > 0 ? "add" : "remove"} size={20} color={mint} />
+    </Tap>
+  );
+  return (
+    <View style={{ ...s.row, gap: 4, justifyContent: "center" }}>
+      {button(-1, decrease)}
+      {children ?? (
+        <T
+          size={18}
+          w={8}
+          style={{
+            minWidth: 26,
+            textAlign: "center",
+            fontVariant: ["tabular-nums"],
+          }}
+        >
+          {value}
+        </T>
+      )}
+      {button(1, increase)}
+    </View>
   );
 }
 const kits: Record<string, string[]> = {
@@ -209,6 +265,118 @@ export function Kit({ name, size = 26 }: { name: string; size?: number }) {
     </Svg>
   );
 }
+export function FixtureTicket({
+  sides,
+  featured,
+  open,
+  saved,
+  toggle,
+  children,
+}: {
+  sides: { name: string; badge: ReactNode; rank?: string }[];
+  featured: boolean;
+  open: () => void;
+  saved: boolean;
+  toggle: () => void;
+  children: ReactNode;
+}) {
+  const { bg, ink, lime, s } = useTheme();
+  const names = sides.map((p) => p.name).join(" vs ");
+  const accent = featured ? ink : "#101010";
+  return (
+    <View
+      style={{
+        backgroundColor: "#F7F7F3",
+        borderRadius: 18,
+        overflow: "hidden",
+      }}
+    >
+      <Tap label={"Open " + names} onPress={open}>
+        <View
+          style={{
+            ...s.between,
+            gap: 52,
+            backgroundColor: featured ? lime : "#DEDEDA",
+            paddingHorizontal: 12,
+            paddingVertical: 8,
+            minHeight: 60,
+          }}
+        >
+          {sides.map(({ name, badge, rank }, i) => (
+            <View
+              key={i}
+              style={{
+                ...s.row,
+                gap: 6,
+                flex: 1,
+                flexDirection: i ? "row-reverse" : "row",
+              }}
+            >
+              {badge}
+              <View style={{ flex: 1 }}>
+                <Display
+                  size={16}
+                  color={accent}
+                  lines={2}
+                  style={{ textAlign: i ? "right" : "left" }}
+                >
+                  {name}
+                </Display>
+                {!!rank && (
+                  <T
+                    size={11}
+                    color={accent}
+                    style={{ textAlign: i ? "right" : "left" }}
+                  >
+                    {rank}
+                  </T>
+                )}
+              </View>
+            </View>
+          ))}
+        </View>
+        <View
+          style={{ ...s.between, paddingHorizontal: 14, paddingVertical: 8 }}
+        >
+          {["left", "right"].map((edge) => (
+            <View
+              key={edge}
+              style={{
+                position: "absolute",
+                top: -6,
+                [edge]: -6,
+                width: 12,
+                height: 12,
+                borderRadius: 6,
+                backgroundColor: bg,
+              }}
+            />
+          ))}
+          {children}
+        </View>
+      </Tap>
+      <Tap
+        label={(saved ? "Unsave " : "Save ") + names}
+        selected={saved}
+        onPress={toggle}
+        style={{
+          ...s.circle,
+          position: "absolute",
+          left: "50%",
+          marginLeft: -22,
+          top: 8,
+          backgroundColor: "#101010",
+        }}
+      >
+        <Ionicons
+          name={saved ? "star" : "star-outline"}
+          color={saved ? "#BCFF00" : "#FFF"}
+          size={20}
+        />
+      </Tap>
+    </View>
+  );
+}
 export function Hero({
   match,
   m,
@@ -240,7 +408,7 @@ export function Hero({
           "#0B0C09F7",
         ]}
         locations={[0, 0.25, 0.5, 0.65, 1]}
-        style={{ padding: 16, gap: 12 }}
+        style={{ padding: 12, gap: 9 }}
       >
         <View style={s.between}>
           <T size={12} color="#eee" style={{ flex: 1 }} lines={1}>
@@ -254,7 +422,7 @@ export function Hero({
           {[home, away]
             .map((t, i) => (
               <View key={t} style={{ ...s.center, flex: 1 }}>
-                <Kit name={t} size={46} />
+                <Kit name={t} size={34} />
                 <Display
                   size={18}
                   color="#fff"
@@ -273,7 +441,7 @@ export function Hero({
               <>
                 {a}
                 <View style={s.center}>
-                  <Display color="#fff" size={40}>
+                  <Display color="#fff" size={30}>
                     {score ? score.join(":") : at ? time(at) : "VS"}
                   </Display>
                   <T color="#fff" size={10}>
@@ -284,7 +452,6 @@ export function Hero({
               </>
             ))}
         </View>
-        <View style={{ height: 106 }} />
         <View style={{ ...s.row, alignItems: "flex-end", gap: 6 }}>
           {m.result.map((p, i) => {
             const best = p === Math.max(...m.result);
@@ -294,25 +461,27 @@ export function Hero({
                 delay={i * 50}
                 style={{
                   flex: 1,
-                  height: 58 + Math.round(p * 55),
-                  borderRadius: 18,
+                  minHeight: 44,
+                  borderRadius: 12,
                   backgroundColor: best
                     ? lime
                     : i === 1
                       ? "#FAFAF6"
                       : "#E3F8AC",
                   alignItems: "center",
-                  justifyContent: "flex-end",
-                  paddingBottom: 10,
-                  gap: 2,
+                  justifyContent: "center",
+                  flexDirection: "row",
+                  flexWrap: "wrap",
+                  padding: 5,
+                  gap: 5,
                 }}
               >
-                <Display size={24} color={best ? ink : "#111"}>
-                  {pct(p)}
-                </Display>
-                <T size={11} color={best ? ink : "#111"}>
+                <T size={12} color={best ? ink : "#111"}>
                   {["Home", "Draw", "Away"][i]}
                 </T>
+                <Display size={18} color={best ? ink : "#111"}>
+                  {pct(p)}
+                </Display>
               </Reveal>
             );
           })}
@@ -332,9 +501,13 @@ export function Note({ children }: { children: ReactNode }) {
 export function Back({
   onPress,
   title,
+  subtitle,
+  action,
 }: {
   onPress: () => void;
   title: string;
+  subtitle?: string;
+  action?: ReactNode;
 }) {
   const { white, s } = useTheme();
   return (
@@ -342,9 +515,13 @@ export function Back({
       <Tap label="Go back" style={s.circle} onPress={onPress}>
         <Ionicons name="chevron-back" size={22} color={white} />
       </Tap>
-      <T size={21} w={8}>
-        {title}
-      </T>
+      <View style={{ flex: 1 }}>
+        <T size={19} w={8}>
+          {title}
+        </T>
+        {subtitle && <Note>{subtitle}</Note>}
+      </View>
+      {action}
     </View>
   );
 }

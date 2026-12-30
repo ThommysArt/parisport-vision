@@ -33,15 +33,17 @@ function Selector({
 }) {
   const { bg, white, mint, s } = useTheme();
   return (
-    <View style={s.row}>
+    <View style={{ ...s.row, gap: 4 }}>
       {(offset < 0 ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3, 4]).map((n) => (
         <Tap
           key={n}
+          selected={value === n}
           onPress={() => set(n)}
           style={{
             flex: 1,
             alignItems: "center",
-            paddingVertical: 10,
+            minHeight: 44,
+            justifyContent: "center",
             backgroundColor: value === n ? mint : bg,
             borderRadius: 10,
           }}
@@ -71,7 +73,7 @@ export default function Match() {
     }
   }, [params.id]);
   const [selectedPlayers, choose] = useState<Record<string, string>>({});
-  const [tab, select] = useState(0);
+  const [section, select] = useState<number>();
   const [total, setTotal] = useState(2),
     [handicap, setHandicap] = useState(1);
   const {
@@ -119,6 +121,7 @@ export default function Match() {
   const { m, sides } = report;
   const spread = handicap - 2.5;
   const game = context.games.find((g) => g.id === params.id);
+  const tab = section ?? (game?.score ? -1 : 0);
   const picks =
     tab === 3 && game && !game.score && !game.ended
       ? eventChoices(
@@ -135,7 +138,9 @@ export default function Match() {
       <View key={key} style={{ gap: 6 }}>
         {!pick && (
           <View style={s.between}>
-            <T size={13}>{label}</T>
+            <T size={13} style={{ flex: 1 }}>
+              {label}
+            </T>
             <T color={mint}>{pct(p)}</T>
           </View>
         )}
@@ -150,7 +155,8 @@ export default function Match() {
               overflow: "hidden",
               minHeight: 46,
               borderRadius: 14,
-              padding: 10,
+              paddingHorizontal: 10,
+              paddingVertical: 7,
             }}
           >
             <View
@@ -192,6 +198,7 @@ export default function Match() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: bg }}>
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           s.pad,
           { maxWidth: 640, width: "100%", alignSelf: "center" },
@@ -201,23 +208,36 @@ export default function Match() {
           title={game?.score ? "Match report" : "Match forecast"}
           onPress={back}
         />
-        {game?.score ? (
+        {!game?.score && <Hero match={f} m={m} />}
+        <Segments
+          labels={[
+            ...(game?.score ? ["Report"] : []),
+            "Review",
+            "Teams",
+            "Simulate",
+            "Markets",
+          ]}
+          value={game?.score ? tab + 1 : tab}
+          select={(i) => select(game?.score ? i - 1 : i)}
+        />
+        {tab === -1 && game?.score ? (
           <MatchReport key={game.id} game={game} />
         ) : (
-          <Hero match={f} m={m} />
+          <>
+            {game?.score && (
+              <T>
+                {home} {game.score.join(" – ")} {away} · Full time
+              </T>
+            )}
+            <Note>
+              {Date.parse(f.at) <= Date.now()
+                ? "Past kickoff · Current ratings, no live odds. "
+                : ""}
+              Results through {leagues[league].last} · Projected goals{" "}
+              {m.home.toFixed(2)} – {m.away.toFixed(2)}
+            </Note>
+          </>
         )}
-        <Note>
-          {Date.parse(f.at) <= Date.now()
-            ? "Past kickoff · These estimates use current ratings and are not live odds. "
-            : ""}
-          Results through {leagues[league].last} · Projected goals{" "}
-          {m.home.toFixed(2)} – {m.away.toFixed(2)}
-        </Note>
-        <Segments
-          labels={["Review", "Teams", "Simulate", "Markets"]}
-          value={tab}
-          select={select}
-        />
         {tab === 0 && (
           <>
             <Review report={report} />
@@ -233,7 +253,9 @@ export default function Match() {
         )}
         {tab === 1 && <Teams report={report} match={f} />}
         {tab === 2 && <Lab report={report} match={f} />}
-        {tab <= 1 && <TeamNews sides={sides} matchKey={matchKey} />}
+        {(tab === 0 || tab === 1) && (
+          <TeamNews sides={sides} matchKey={matchKey} />
+        )}
         {tab === 3 && (
           <>
             {game && !game.score && !game.ended && (
@@ -349,10 +371,12 @@ export default function Match() {
             </View>
           </>
         )}
-        <Note>
-          Regulation time including stoppage time. Probabilities are rounded
-          independently. No outcome is guaranteed.
-        </Note>
+        {tab !== -1 && (
+          <Note>
+            Regulation time including stoppage time. Probabilities are rounded
+            independently. No outcome is guaranteed.
+          </Note>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

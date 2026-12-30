@@ -198,6 +198,8 @@ function Matches() {
   useEffect(() => {
     if (selectedGame && state.selected !== selectedGame.id) {
       state.selected = selectedGame.id;
+      state.matchTab = 0;
+      state.lab = undefined;
       notify();
     }
   }, [selectedGame?.id, state.selected]);
@@ -225,19 +227,20 @@ function Matches() {
         <Panel>
           <div className="board-heading">
             <div>
-              Explore<h1>{directory ? "Leagues" : "Matches"}</h1>
+              <h1>{directory ? "Leagues" : "Matches"}</h1>
             </div>
-            <span>
+            <span aria-live="polite">
               {directory
                 ? new Set(games.map((g) => g.league)).size + " leagues"
                 : games.length + " fixtures"}
             </span>
           </div>
           <div className="controls">
-            <label className="search">
+            <div className="search">
               <Search size={18} />
               <Input
                 type="text"
+                aria-label="Find a team or competition"
                 placeholder="Find a team or competition"
                 value={state.query}
                 onChange={(event) => {
@@ -245,7 +248,20 @@ function Matches() {
                   notify();
                 }}
               />
-            </label>
+              {state.query && (
+                <Action
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Clear search"
+                  onClick={() => {
+                    state.query = "";
+                    notify();
+                  }}
+                >
+                  <X />
+                </Action>
+              )}
+            </div>
             <ModeTabs
               tabs={modes.map(
                 ([key, label]) => [key, label] as [string, string],
@@ -254,22 +270,28 @@ function Matches() {
               onChange={(value) => setMode(value as Mode)}
             />
             <div className="control-grid">
-              <Field label="Date">
-                <Select
-                  value={state.day}
-                  onValueChange={(v) => {
-                    state.day = v;
-                    notify();
-                  }}
-                >
-                  {days.map((d) => (
-                    <SelectItem key={d} value={d}>
-                      {shortDay(d)}
-                    </SelectItem>
-                  ))}
-                  <SelectItem value="all">All {days.length} days</SelectItem>
-                </Select>
-              </Field>
+              {state.query.trim() ||
+              state.mode === "saved" ||
+              state.mode === "leagues" ? (
+                <span className="note self-center">All {days.length} days</span>
+              ) : (
+                <Field label="Date">
+                  <Select
+                    value={state.day}
+                    onValueChange={(v) => {
+                      state.day = v;
+                      notify();
+                    }}
+                  >
+                    {days.map((d) => (
+                      <SelectItem key={d} value={d}>
+                        {shortDay(d)}
+                      </SelectItem>
+                    ))}
+                    <SelectItem value="all">All {days.length} days</SelectItem>
+                  </Select>
+                </Field>
+              )}
               <Field label="Competition">
                 <Select
                   value={state.league || "all"}
@@ -291,7 +313,7 @@ function Matches() {
         </Panel>
         <Panel>
           <div className="list">
-            {directory ? (
+            {directory && games.length ? (
               leagues.map(([code, league]) => {
                 const rows = games.filter((g) => g.league === code);
                 if (!rows.length) return null;
@@ -305,16 +327,20 @@ function Matches() {
                     <span className="league-flag">
                       {flags[code]?.[0] ?? "•"}
                     </span>
-                    <span className="league-name">{league.name}</span>
-                    <span className="subtle">
-                      {[
-                        ...new Set(
-                          rows.map(
-                            (g) =>
-                              g.tournament || flags[code]?.[1] || league.name,
+                    <span className="league-name">
+                      {league.name}
+                      <small className="subtle">
+                        {[
+                          ...new Set(
+                            rows.map(
+                              (g) =>
+                                g.tournament || flags[code]?.[1] || league.name,
+                            ),
                           ),
-                        ),
-                      ].join(" · ")}
+                        ]
+                          .filter((name) => name !== league.name)
+                          .join(" · ")}
+                      </small>
                     </span>
                     <strong>{rows.length}</strong>
                   </Action>
@@ -747,7 +773,14 @@ function Slip() {
   return (
     <div className="layout" style={{ gridTemplateColumns: "minmax(0,1fr)" }}>
       <Panel className="builder">
-        <h2>Build your slip</h2>
+        <div className="between">
+          <h2>Builder</h2>
+          <CheckButton
+            checked={s.major}
+            onToggle={slipToggleMajor}
+            label="Major teams only"
+          />
+        </div>
         <div className="price-grid">
           <Field label="Min odds">
             <Input
@@ -841,21 +874,11 @@ function Slip() {
             </p>
           </>
         ) : null}
-        <CheckButton
-          checked={s.major}
-          onToggle={slipToggleMajor}
-          label="Major teams only"
-        />
-        {s.major ? (
+        {s.major && (
           <p className="note">
-            Each automatic pick requires a major team. Reconsider picks are for
-            review only. Wait and Abstain are excluded. Manual pins are kept.
+            Automatic picks require a major team. Manual pins stay in place.
           </p>
-        ) : null}
-        <p className="note">
-          Est. prices use related bookmaker lines or, if unavailable, forecasts.
-          Both assume a 5% margin. Use Compare markets to enter your own odds.
-        </p>
+        )}
         <div className="builder-actions">
           <Button variant="primary" onClick={buildSlip}>
             {built ? "Rebuild slip" : "Build slip"}
@@ -897,6 +920,14 @@ function Slip() {
             Refresh prices
           </Button>
         </div>
+        <details>
+          <summary>Prices and selection rules</summary>
+          <p className="note">
+            Estimated prices use related lines or forecasts with a 5% margin.
+            Enter odds in Compare markets. Reconsider is for review only. Wait
+            and Abstain are excluded.
+          </p>
+        </details>
         {state.warning ? <p className="note warn">{state.warning}</p> : null}
       </Panel>
       {!ranked && !state.courts.mixed && Object.keys(state.pinned).length ? (
@@ -1008,12 +1039,6 @@ function Matchup() {
   return (
     <div className="layout" style={{ gridTemplateColumns: "minmax(0,1fr)" }}>
       <Panel>
-        <p className="eyebrow">Matchup lab</p>
-        <h2>Forecast any covered matchup</h2>
-        <p className="subtle">
-          The same local model calculates ratings, form context, warnings,
-          momentum and markets. No server-side prediction API is used.
-        </p>
         <div className="matchup-form">
           <Field label="Competition">
             <Select
@@ -1038,6 +1063,7 @@ function Matchup() {
             <Select
               value={home}
               onValueChange={(v) => {
+                if (state.custom.away === v) state.custom.away = home;
                 state.custom.home = v;
                 state.matchup = undefined;
                 notify();
@@ -1054,6 +1080,7 @@ function Matchup() {
             <Select
               value={away}
               onValueChange={(v) => {
+                if (state.custom.home === v) state.custom.home = away;
                 state.custom.away = v;
                 state.matchup = undefined;
                 notify();
@@ -1066,6 +1093,17 @@ function Matchup() {
               ))}
             </Select>
           </Field>
+          <Button
+            disabled={!home || !away}
+            onClick={() => {
+              state.custom.home = away;
+              state.custom.away = home;
+              state.matchup = undefined;
+              notify();
+            }}
+          >
+            Swap sides
+          </Button>
           <CheckButton
             checked={state.custom.neutral}
             onToggle={() => {
@@ -1075,7 +1113,11 @@ function Matchup() {
             }}
             label="Neutral venue"
           />
-          <Button variant="primary" onClick={runMatchup}>
+          <Button
+            variant="primary"
+            disabled={!home || !away || home === away}
+            onClick={runMatchup}
+          >
             Run model
           </Button>
         </div>
@@ -1085,15 +1127,11 @@ function Matchup() {
           since changed divisions.
         </p>
       </Panel>
-      <div>
-        {target ? (
+      {target && (
+        <div className="detail">
           <MatchDetail target={target} />
-        ) : (
-          <div className="empty">
-            Choose a competition and two teams, then run the browser model.
-          </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1118,14 +1156,18 @@ function History() {
     <div className="layout" style={{ gridTemplateColumns: "minmax(0,1fr)" }}>
       <Panel>
         <h2>Model benchmarks</h2>
-        <p className="subtle">
-          Monthly walk-forward evaluation from August 2025. The NBA, ATP and WTA
-          pools hold out the current season behind frozen pre-October profiles.
-          The table excludes live availability, lineup, news and weather
-          effects, which require prospective evaluation. Lower log loss, total
-          error and Brier scores are better.
-        </p>
+        <details>
+          <summary>How the benchmarks work</summary>
+          <p className="note">
+            Monthly walk-forward evaluation from August 2025. The NBA, ATP and
+            WTA pools hold out the current season behind frozen pre-October
+            profiles. The table excludes live availability, lineup, news and
+            weather effects, which require prospective evaluation. Lower log
+            loss, total error and Brier scores are better.
+          </p>
+        </details>
         <Segmented
+          className="benchmark-tabs"
           labels={pools.map((p) =>
             p === "INT"
               ? "National teams"
@@ -1224,7 +1266,7 @@ function Settings() {
   );
   const metrics = data.metrics.all;
   return (
-    <div className="layout" style={{ gridTemplateColumns: "minmax(0,1fr)" }}>
+    <div className="layout settings">
       <Panel>
         <h2>Appearance</h2>
         <Segmented
@@ -1255,17 +1297,20 @@ function Settings() {
               : Math.ceil(total / 1024) + " KB"}
           </Badge>
         </div>
-        {parts.map(([k, n]) => (
-          <div className="storage-row" key={k}>
-            <span>{k.replace(/^pv-/, "").replaceAll("-", " ")}</span>
-            <span>{n.toLocaleString()} B</span>
-          </div>
-        ))}
-        <p className="note">
-          Browser preferences, cached odds and timestamps and local retraining
-          deltas. The release database is bundled with the app and is not
-          duplicated in storage.
-        </p>
+        <details>
+          <summary>Storage by category</summary>
+          {parts.map(([k, n]) => (
+            <div className="storage-row" key={k}>
+              <span>{k.replace(/^pv-/, "").replaceAll("-", " ")}</span>
+              <span>{n.toLocaleString()} B</span>
+            </div>
+          ))}
+          <p className="note">
+            Browser preferences, cached odds and timestamps and local retraining
+            deltas. The release database is bundled with the app and is not
+            duplicated in storage.
+          </p>
+        </details>
       </Panel>
       <Panel>
         <h2>Offline database</h2>{" "}
@@ -1614,7 +1659,14 @@ export default function App() {
           )}
           {state.view === "matches" ? (
             <>
-              <div className="sport-switch">
+              <div
+                className={
+                  "sport-switch" +
+                  (court === "Football" && state.showDetail
+                    ? " viewing-game"
+                    : "")
+                }
+              >
                 <Segmented
                   labels={[...sports]}
                   value={sport}
@@ -1642,7 +1694,7 @@ export default function App() {
                 />
               </div>
               {state.courts.mixed && (
-                <p className="note">
+                <p className="note mixed-note">
                   Mixed slip · all three sports share one assessment. The odds
                   filter applies to football only.
                 </p>
