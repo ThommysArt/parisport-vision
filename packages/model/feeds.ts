@@ -1,5 +1,5 @@
 import { countries, globalCodes, tournaments } from "./international.ts";
-import { quotes, type Quote } from "./quotes.ts";
+import { openingResult, quotes, type Quote } from "./quotes.ts";
 import type { Fixture } from "./index.ts";
 export const leagueIds: Record<string, string> = {
   "700": "E0",
@@ -23,6 +23,7 @@ export type EventGame = Fixture & {
   score?: number[];
   ended?: boolean;
   quotes?: Quote[];
+  openingResult?: ReturnType<typeof openingResult>;
   goals: [number, string, number][];
   reds: [number, string][];
   pressure: number[];
@@ -124,7 +125,12 @@ export function scoreboard(
         ? { ended: true }
         : {}),
       ...(event.status?.type?.state === "pre"
-        ? { quotes: quotes(c.odds) }
+        ? {
+            quotes: quotes(c.odds),
+            ...(globalCodes[lid] && c.timeValid !== false
+              ? { openingResult: openingResult(c.odds) }
+              : {}),
+          }
         : {}),
       ...(event.status?.type?.completed &&
       (!globalCodes[lid] || event.status.type.name === "STATUS_FULL_TIME") &&

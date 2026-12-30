@@ -44,18 +44,21 @@ export function priceCheck(
   checked: number | undefined,
   now: number,
 ) {
+  const international = game.league === "CLUB" || game.league === "INT";
+  const quotes = international ? game.openingResult : game.quotes;
   if (
-    !pools.has(game.league) ||
-    game.neutral ||
+    (!international && (!pools.has(game.league) || game.neutral)) ||
     game.ended ||
     game.score ||
-    !game.quotes ||
+    !quotes ||
     !(now < Date.parse(game.at)) ||
     checked === undefined ||
     !(checked <= now && now - checked <= 2 * DAY)
   )
     return;
-  return priceForecast(game.quotes)?.result;
+  const forecast = priceForecast(quotes);
+  // No domestic venue bias on neutral or international schedules.
+  return international ? forecast?.share : forecast?.result;
 }
 
 export function priceNote(
@@ -68,8 +71,8 @@ export function priceNote(
   return (
     (different ? "The team and price models favor different outcomes. " : "") +
     (combined
-      ? "The headline combines the team forecast with recent three-way prices. Simulations and value estimates use the team model alone."
-      : "The price model uses recent three-way odds. Your scenario uses the team model alone.")
+      ? "The headline combines the team forecast with three-way prices checked before kickoff. Simulations and value estimates use the team model alone."
+      : "The price model uses three-way odds checked before kickoff. Your scenario uses the team model alone.")
   );
 }
 
@@ -115,6 +118,16 @@ export function combinedResult(
   return masses.map((p) => p / sum);
 }
 
+// Pool log probabilities to shrink extreme opening lines towards the
+// independent opponent model. Keep the blend symmetric at neutral sites.
+export function internationalResult(team: number[], opening: number[]) {
+  const masses = opening.map(
+    (p, i) => p ** (0.8 * 1.13) * Math.max(team[i], 1e-12) ** 0.2,
+  );
+  const sum = masses.reduce((a, b) => a + b, 0);
+  return masses.map((v) => v / sum);
+}
+
 export function matchResult(
   game: EventGame,
   team: number[],
@@ -126,12 +139,14 @@ export function matchResult(
   const price = priceCheck(game, checked, now);
   const combined =
     price && !edited
-      ? combinedResult(
-          team,
-          price,
-          Math.floor(Date.parse(game.at) / DAY),
-          surprises,
-        )
+      ? game.league === "INT" || game.league === "CLUB"
+        ? internationalResult(team, price)
+        : combinedResult(
+            team,
+            price,
+            Math.floor(Date.parse(game.at) / DAY),
+            surprises,
+          )
       : undefined;
   return { result: combined ?? team, price, combined };
 }

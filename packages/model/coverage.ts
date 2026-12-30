@@ -5,7 +5,9 @@ export type Settled = {
 
 // Retrospective ranking of frozen forecasts. The original fixture order
 // breaks ties. Missing forecasts still count towards the coverage target.
-export function coverageReport(rows: Settled[]) {
+export function coverageReport(rows: Settled[], percent = 80) {
+  if (!Number.isInteger(percent) || percent < 1 || percent > 100)
+    throw Error("Expected an integer coverage percentage from 1 to 100");
   const ranked = rows.flatMap(({ probabilities: p, outcome }) => {
     if (!p) return [];
     if (
@@ -28,7 +30,7 @@ export function coverageReport(rows: Settled[]) {
       },
     ];
   });
-  const required = Math.ceil((4 * rows.length) / 5);
+  const required = Math.ceil((percent * rows.length) / 100);
   ranked.sort((a, b) => b.confidence - a.confidence);
   function score(sample: typeof ranked) {
     const hits = sample.filter((x) => x.pick === x.outcome).length;
@@ -61,20 +63,30 @@ export function coverageReport(rows: Settled[]) {
       misses,
     };
   }
+  // Check every longer prefix too. A single miss at the rounded boundary
+  // can be offset by further correct picks. Never reorder tied forecasts.
+  let hits = 0,
+    longestAt95 = 0;
+  for (const [i, row] of ranked.entries()) {
+    if (row.pick === row.outcome) hits++;
+    if (20 * hits >= 19 * (i + 1)) longestAt95 = i + 1;
+  }
   const selected = score(ranked.slice(0, required));
   const all = score(ranked);
   const target = Math.ceil((19 * required) / 20);
   return {
     total: rows.length,
     required,
+    longestAt95,
     target,
     all,
     selected,
     unavailable: rows.length - ranked.length,
-    shortfall: Math.max(0, target - selected.hits),
+    shortfall:
+      longestAt95 >= required ? 0 : Math.max(0, target - selected.hits),
     // Even an oracle allowed to discard every wrong pick first cannot
     // manufacture more correct answers than the model gave in total.
     bestPossibleHits: Math.min(required, all.hits),
-    reached: required > 0 && selected.n >= required && selected.hits >= target,
+    reached: required > 0 && longestAt95 >= required,
   };
 }

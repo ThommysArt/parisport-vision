@@ -1,5 +1,7 @@
 # Winner accuracy at 80% coverage
 
+See the [updated 70% and 80% comparison](accuracy-70.md) for the international opening-price model. The results below describe the earlier benchmark.
+
 The test asks whether the model predicts one correct outcome at least 95% of the time on at least 80% of the schedule. In football a draw is a separate outcome. The ranking uses the largest pre-match probability, with input order breaking ties. For each row, keep the first 80% of the eligible schedule, rounded up. Missing forecasts still count in that denominator. Only after ranking do we compare the picks against results.
 
 | Sample | Eligible | Issued | Right overall | Right at 80% | Accuracy at 80% | Needed at 95% |

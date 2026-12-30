@@ -105,6 +105,9 @@ for (let start = first; start < end;) {
     if (x === undefined) {
       predictions.push({
         day: d,
+        home,
+        away,
+        neutral: !!neutral,
         p: f.m.result,
         y: outcome,
         group: "Extended knockout",
@@ -139,7 +142,15 @@ for (let start = first; start < end;) {
         add("opposed", f.m, x, y);
       }
     }
-    predictions.push({ day: d, p: f.m.result, y: outcome, group });
+    predictions.push({
+      day: d,
+      home,
+      away,
+      neutral: !!neutral,
+      p: f.m.result,
+      y: outcome,
+      group,
+    });
     if (was !== now) add(now ? "fixed" : "lost", f.m, x, y);
   }
   start = stop;

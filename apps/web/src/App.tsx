@@ -1154,7 +1154,7 @@ function History() {
   const pools = Object.keys(benchmark) as (keyof typeof benchmark)[];
   const stats = benchmark[state.historyPool];
   const journal = journalSummary();
-  const { selected, all, target } = journal.selection;
+  const { selected, all, target } = journal.selection70;
   const court = state.historyPool in { NBA: 1, ATP: 1, WTA: 1 };
   const labels: Record<string, string> = {
     base: "Team ratings",
@@ -1191,11 +1191,13 @@ function History() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {[all, selected].map((row, i) => (
-                    <TableRow key={i}>
-                      <TableCell>
-                        {i ? "Most confident 80%" : "All settled"}
-                      </TableCell>
+                  {[
+                    { label: "All settled", row: all },
+                    { label: "Most confident 80%", row: journal.selection.selected },
+                    { label: "Most confident 70%", row: selected },
+                  ].map(({ label, row }) => (
+                    <TableRow key={label}>
+                      <TableCell>{label}</TableCell>
                       <TableCell>
                         {row.hits} / {row.n}
                       </TableCell>

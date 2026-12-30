@@ -3,11 +3,12 @@
 import { readFileSync } from "node:fs";
 import { coverageReport } from "../packages/model/coverage.ts";
 const pools = process.argv.slice(2);
+const percent = pools[0] === "--coverage" ? Number(pools.splice(0, 2)[1]) : 80;
 if (!pools.length) throw Error("Supply one or more replay JSON files");
 const results = [],
   all = [];
 function score(rows) {
-  const summary = coverageReport(rows);
+  const summary = coverageReport(rows, percent);
   const groups = Object.entries(Object.groupBy(rows, (r) => r.group)).map(
     ([group, matches]) => ({
       group,
@@ -47,4 +48,4 @@ for (const file of pools) {
   results.push({ file, ...score(rows) });
   all.push(...rows);
 }
-console.log(JSON.stringify({ results, pooled: score(all) }, null, 2));
+console.log(JSON.stringify({ percent, results, pooled: score(all) }, null, 2));

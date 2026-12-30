@@ -176,6 +176,7 @@ export default function History() {
   const { bg, mint, muted, danger, amber, other, s } = useTheme();
   const { data, status, background, warning, ready } = useVision();
   const tracking = report(data.audit);
+  const { selected, target } = tracking.selection70;
   const review = reviewReport(data.audit);
   const [pool, select] = useState<"domestic" | "INT" | "CLUB">("domestic");
   const stats = benchmark[pool];
@@ -347,17 +348,20 @@ export default function History() {
               </Note>
             )}
             <T size={15} w={8}>
-              Most confident 80%
+              Accuracy by coverage
             </T>
+            {[tracking.selection.selected, selected].map((row, i) => (
+              <View style={s.between} key={i}>
+                <T>Most confident {i ? "70%" : "80%"}</T>
+                <T>
+                  {row.hits} / {row.n} · {((row.accuracy ?? 0) * 100).toFixed(1)}%
+                </T>
+              </View>
+            ))}
             <Note>
-              {tracking.selection.selected.hits} of{" "}
-              {tracking.selection.selected.n} correct
-              {" · "}
-              {((tracking.selection.selected.accuracy ?? 0) * 100).toFixed(1)}%.
-              The 95% target requires {tracking.selection.target} correct.
-              First picks on this device averaged{" "}
-              {((tracking.selection.selected.meanConfidence ?? 0) * 100).toFixed(1)}%
-              confidence in this group.
+              The most confident {selected.n} picks averaged{" "}
+              {((selected.meanConfidence ?? 0) * 100).toFixed(1)}% confidence.
+              The 95% goal requires {target} correct.
             </Note>
             <Note>
               {tracking.selection.all.draws} draws in all settled games, compared with{" "}

@@ -146,6 +146,7 @@ export function report(items: RecordEntry[]) {
   }));
   return {
     selection: coverageReport(forecasts),
+    selection70: coverageReport(forecasts, 70),
     paired: {
       n: paired.length,
       team: score("context", paired),

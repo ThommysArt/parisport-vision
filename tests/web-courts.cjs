@@ -56,6 +56,23 @@ async function tap(label) {
   throw Error("Missing " + label + " · " + d.body.textContent.slice(0, 320));
 }
 (async () => {
+  // A settled journal entry enables the retrospective coverage table.
+  const kickoff = w.Date.now() - 86400000;
+  const forecast = [0.6, 0.25, 0.15];
+  w.localStorage.setItem(
+    "pv-journal",
+    JSON.stringify([
+      {
+        id: "settled-example",
+        kickoff: new Date(kickoff).toISOString(),
+        recorded: kickoff - 3600000,
+        base: forecast,
+        context: forecast,
+        headline: forecast,
+        outcome: 0,
+      },
+    ]),
+  );
   w.eval(
     fs.readFileSync(
       root + d.querySelector("script").getAttribute("src"),
@@ -64,7 +81,11 @@ async function tap(label) {
   );
   await tap("History");
   await expectText(/Before kickoff/);
-  const recorded = JSON.parse(w.localStorage.getItem("pv-journal") ?? "[]");
+  await expectText(/Most confident 70%/);
+  await expectText(/Most confident 80%/);
+  const recorded = JSON.parse(
+    w.localStorage.getItem("pv-journal") ?? "[]",
+  ).filter((r) => r.id !== "settled-example");
   assert.ok(
     recorded.length &&
       recorded.every(

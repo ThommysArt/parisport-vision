@@ -92,6 +92,8 @@ for (let start = epoch(dev ? "2020-01-01" : "2024-01-01"); start < end;) {
       ? teams.some((t) => deviation(t) >= 2)
       : null;
     comparisons.push({
+      home,
+      away,
       format: nationalFormat(tournament),
       previous,
       calibrated,
@@ -127,6 +129,9 @@ if (process.argv.includes("--predictions")) {
       comparisons
         .map((r) => ({
           day: r.day,
+          home: r.home,
+          away: r.away,
+          neutral: r.neutral,
           p: r.next.result,
           y: r.outcome,
           group: labels[r.format],
