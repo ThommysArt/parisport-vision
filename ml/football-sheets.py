@@ -12,22 +12,8 @@ from datetime import date
 from pathlib import Path
 
 from fixture_names import align
+from football_codes import leagues
 
-leagues = {
-    "PL": "E0",
-    "ELC": "E1",
-    "LL": "SP1",
-    "SA": "I1",
-    "BL": "D1",
-    "L1": "F1",
-    "CL": "CLUB",
-    "CLQ": "CLUB",
-    "EL": "CLUB",
-    "ELQ": "CLUB",
-    "ECL": "CLUB",
-    "ECLQ": "CLUB",
-    "USC": "CLUB",
-}
 db = sqlite3.connect(Path(sys.argv[1]).resolve().as_uri() + "?mode=ro", uri=True)
 
 matches = []

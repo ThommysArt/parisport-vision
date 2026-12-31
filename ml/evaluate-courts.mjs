@@ -32,6 +32,9 @@ try {
     "wta-serve.json",
     "courtSources.ts",
     "courtModel.ts",
+    ...(existsSync(join(source, "playerScenarios.ts"))
+      ? ["playerScenarios.ts", "events.ts", "paths.ts"]
+      : []),
     ...(existsSync(join(source, "tennisForecast.ts"))
       ? ["tennisForecast.ts"]
       : []),

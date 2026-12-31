@@ -1,5 +1,6 @@
 """Populate the football replay cache. Reuses the roster importer's throttle."""
 
+import argparse
 import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -50,7 +51,38 @@ def schedule(args):
     return fetch((path, ESPN + slug + "/scoreboard?dates=" + month + "&limit=250"))
 
 
+def backfill(season, slugs):
+    """Fill earlier shot histories for leagues with appearance-only archives."""
+    if not 2016 <= season <= 2023:
+        raise ValueError("Expected season starting in 2016 through 2023")
+    with ThreadPoolExecutor(3) as pool:
+        for slug in slugs:
+            months = [
+                (slug, f"{season + int(m <= 6)}{m:02}")
+                for m in (7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6)
+            ]
+            ids = {}
+            for task, result in zip(months, pool.map(schedule, months), strict=True):
+                if not result:
+                    continue
+                path = RAW / "global" / slug / (task[1] + ".json")
+                for event in json.loads(path.read_bytes())["events"]:
+                    if event["status"]["type"]["name"] == "STATUS_FULL_TIME":
+                        ids[event["id"]] = event["date"]
+            print(slug, len(ids), "summaries", flush=True)
+            for i, _ in enumerate(pool.map(summary, sorted(ids, key=ids.get))):
+                if i % 100 == 99:
+                    print(i + 1, "processed", flush=True)
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--backfill", type=int, help="Earlier season starting year")
+    parser.add_argument("--leagues", nargs="+", choices=LEAGUES, default=LEAGUES[5:10])
+    args = parser.parse_args()
+    if args.backfill:
+        backfill(args.backfill, args.leagues)
+        raise SystemExit
     with ThreadPoolExecutor(3) as pool:
         months = [
             f"{y}{m:02}"

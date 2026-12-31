@@ -1,3 +1,4 @@
+import { basketballLinks } from "./playerScenarios.ts";
 import {
   careerEstimate,
   completedResult,
@@ -563,6 +564,39 @@ function basketball(
   // Use one continuous margin distribution before tipoff. A change to
   // simulation count or fixture ID must not flip a close pregame pick.
   // Live projections still condition on the clock and current score.
+  if (
+    !live &&
+    !replay &&
+    g.state === "scheduled" &&
+    sides.some((s) => s.leader)
+  ) {
+    const linked = basketballLinks(
+      sides.map((s, i) => ({
+        points: means[i],
+        assists: s.ast,
+        threes: s.three,
+        rest: s.rest,
+        player: {
+          minutes: s.leader?.minutes ?? 0,
+          points: s.leader?.pts ?? 0,
+          rebounds: s.leader?.reb ?? 0,
+          assists: s.leader?.assists ?? 0,
+          threes: s.leader?.threes ?? 0,
+        },
+      })),
+      g.id,
+    );
+    if (linked.some((p, i) => p != null && sides[i].leader)) {
+      out.metrics.push({
+        label: "Simulated win rate with 20+ player points",
+        values: linked.map((p, i) =>
+          p != null && sides[i].leader
+            ? sides[i].leader!.name + " · " + pct(p)
+            : "—",
+        ),
+      });
+    }
+  }
   const projected = means[0] - means[1];
   const cover = (edge: number) =>
     1 / (1 + Math.exp(-edge / (strength.scale * pace)));
@@ -675,6 +709,23 @@ export type TennisSnapshot = {
   profiles: Map<string, Record<string, number[]>>;
   serve: Record<string, number>;
 };
+// Model the server and receiver separately. A short return history
+// carries little weight. Older packs have no opponent observation counts.
+export function matchupAceRate(
+  rate: number,
+  attempts: number,
+  conceded: number,
+  returns: number,
+  baseline: number,
+  surface: string,
+) {
+  if (!returns || !(baseline > 0)) return rate;
+  const serve = (rate * attempts + 180 * baseline) / (attempts + 180);
+  const opponent = (conceded + 900 * baseline) / (returns + 900);
+  const speed = surface === "Grass" ? 1.18 : surface === "Clay" ? 0.82 : 1;
+  return clamp(serve * speed * (opponent / baseline) ** 0.7, 0, 0.45);
+}
+
 function tennis(
   g: Game,
   out: Analysis,
@@ -823,6 +874,9 @@ function tennis(
       opposition,
       strength,
       ace: all ? ratio(val(6), val(2)) : priors.ace,
+      servePoints: val(2),
+      acesAllowed: val(12),
+      returnSample: val(13),
       df: all ? ratio(val(7), val(2)) : priors.df,
       first: ratio(val(3), val(2)),
       firstWon: ratio(val(4), val(3)),
@@ -1046,6 +1100,21 @@ function tennis(
       "Simulations start at the last reported game score. Server and current point score are unknown.",
     );
   }
+  const aceRates = sides.map((s, i) =>
+    matchupAceRate(
+      s.ace,
+      s.servePoints,
+      sides[1 - i].acesAllowed,
+      sides[1 - i].returnSample,
+      priors.ace ?? (g.tour === "ATP" ? 0.08 : 0.04),
+      surface,
+    ),
+  );
+  if (sides.some((s) => s.returnSample > 0))
+    out.metrics.push({
+      label: "Ace chance vs opponent",
+      values: aceRates.map(pct),
+    });
   const scores = new Map<string, number>();
   for (let j = 0; j < out.trials; j++) {
     let server = rng() < 0.5 ? 0 : 1,
@@ -1059,7 +1128,7 @@ function tennis(
     const prob = ability.map((p) => p + (rng() + rng() - 1) * 0.045);
     function point(i: number) {
       const x = rng();
-      if (x < sides[i].ace) ac[i]++;
+      if (x < Math.min(prob[i], aceRates[i])) ac[i]++;
       if (x > 1 - sides[i].df) df[i]++;
       const w = x < prob[i] ? i : 1 - i;
       ps[w]++;
@@ -1126,6 +1195,7 @@ function tennis(
       : undefined;
   if (lengthModel) {
     reweightPaths(sets, lengthModel.weights, [
+      ...sets,
       ...points,
       ...games,
       ...aces,
@@ -1137,6 +1207,16 @@ function tennis(
       g.tour +
         " set length uses historical deciding-set rates for each possible winner.",
     );
+  }
+  if (!live && !snapshot && g.state === "scheduled") {
+    const values = aces.map((a, i) => {
+      const matches = sets[i].filter((_, j) => a[j] >= 4);
+      return matches.length >= 40
+        ? pct(rate(matches, (x) => x > best / 2))
+        : "—";
+    });
+    if (values.some((x) => x !== "—"))
+      out.metrics.push({ label: "Simulated win rate with 4+ aces", values });
   }
   const win = forecast?.win ?? rate(sets[0], (x) => x > best / 2);
   const setScores =

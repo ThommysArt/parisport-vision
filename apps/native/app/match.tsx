@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { View, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
+import { footballLinks } from "@vision/model/playerScenarios";
 import { playerEvents } from "@vision/model/events";
 import { scorer } from "@vision/model";
 import { Attack } from "../attack";
@@ -123,6 +124,16 @@ export default function Match() {
   const { sides } = teamReport;
   const spread = handicap - 2.5;
   const game = context.games.find((g) => g.id === params.id);
+  const links =
+    (!game ||
+      (!game.score && !game.ended && Date.parse(game.at) > Date.now())) &&
+    (section ?? 0) === 3
+      ? footballLinks(
+          sides,
+          [teamReport.m.home, teamReport.m.away],
+          selectedPlayers,
+        )
+      : {};
   const tab = section ?? (game?.score ? -1 : 0);
   const picks =
     tab === 3 && game && !game.score && !game.ended
@@ -366,6 +377,12 @@ export default function Match() {
                         ? "Outside starting XI. Estimate only if playing."
                         : "Conditional on playing."}
                     </Note>
+                    {links[team] != null && (
+                      <Note>
+                        Simulated {team} win rate when {player.name} scores ·{" "}
+                        {pct(links[team])}
+                      </Note>
+                    )}
                     {props.map(
                       ({ key, p, line }) =>
                         typeof p === "number" && (

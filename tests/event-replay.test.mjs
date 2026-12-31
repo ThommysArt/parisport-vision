@@ -1,5 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { setCount, tennisEvents } from "../ml/tennis-events.mjs";
 import { eventReport } from "../packages/model/events.ts";
 
@@ -50,4 +55,29 @@ test("players sorted independently of the result keep the right aces and breaks"
   assert.deepEqual(values("player breaks"), [1, 5]);
   assert.deepEqual(values("player double faults"), [null, 1]);
   assert.deepEqual(values("total points"), [119]);
+});
+
+test("event accuracy bands exclude winners and incomplete fixtures", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "event-bands-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "games.jsonl");
+  const games = [1, 0, undefined].map((actual, i) => ({
+    tour: "ATP",
+    day: 20400,
+    id: String(i),
+    events: [
+      { key: "winner", p: 0.5, actual: 0 },
+      { key: "deciding set", p: 0.8, actual },
+    ],
+  }));
+  writeFileSync(file, games.map((g) => JSON.stringify(g)).join("\n"));
+  const script = fileURLToPath(
+    new URL("../ml/event-diagnostics.mjs", import.meta.url),
+  );
+  const result = JSON.parse(execFileSync(process.execPath, [script, file]));
+  assert.deepEqual(result.winnerByEventAccuracy.all, {
+    perfect: { fixtures: 1, winnersCorrect: 0 },
+    "under 60": { fixtures: 1, winnersCorrect: 0 },
+  });
+  assert.equal(result.winners.tests, 3);
 });

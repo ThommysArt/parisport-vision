@@ -5,8 +5,8 @@ import datetime as dt
 import json
 import os
 import pathlib
-import time
 import re
+import time
 import unicodedata
 import urllib.request
 from collections import Counter, defaultdict
@@ -84,7 +84,7 @@ def tennis(tour, replay=None):
             if v["all"][0] > 0 and (names is not None or recent[name] >= year - 1)
         }
 
-    profiles = defaultdict(lambda: defaultdict(lambda: [0] * 12))
+    profiles = defaultdict(lambda: defaultdict(lambda: [0] * 14))
     ratings = defaultdict(lambda: 1500.0)
     points = PointRatings()
     validation = []
@@ -144,7 +144,7 @@ def tennis(tour, replay=None):
         if not row["w_svpt"] or not row["l_svpt"]:
             continue
 
-        def num(key):
+        def num(key, row=row):
             return int(float(row[key] or 0))
 
         if min(num("w_svpt"), num("l_svpt")) < 12:
@@ -280,6 +280,10 @@ def tennis(tour, replay=None):
                 num(q + "svpt") - num(q + "1stWon") - num(q + "2ndWon"),
                 num(p + "bpSaved"),
                 num(p + "bpFaced"),
+                # Aces conceded and corresponding return opportunities.
+                # A missing opponent ace count is not evidence of zero aces.
+                num(q + "ace"),
+                num(q + "svpt") if row[q + "ace"] else 0,
             ]
             if line[4] + line[5] > line[2] or not 0 <= line[9] <= line[8]:
                 continue
@@ -370,7 +374,7 @@ def nba_history(replay=False):
                     continue
                 at = (
                     dt.datetime.fromisoformat(r["game_date_time"])
-                    .astimezone(dt.timezone.utc)
+                    .astimezone(dt.UTC)
                     .isoformat()
                 )
                 values = [

@@ -32,11 +32,16 @@ def paired(files, draws=1000):
                 hit = probabilities.index(confidence) == outcome
                 sample.append((confidence, hit, len(weeks) - 1))
 
+    return resample(weeks, baseline, updated, draws, 70)
+
+
+def resample(weeks, baseline, updated, draws, coverage):
+    """Resample full weeks, reranking only verified answers within each draw."""
     unique, index, counts = np.unique(weeks, return_inverse=True, return_counts=True)
     rng = np.random.default_rng(20261230)
     n = len(unique)
     copies = rng.multinomial(n, np.full(n, 1 / n), size=draws)
-    required = (7 * (copies @ counts) + 9) // 10
+    required = (coverage * (copies @ counts) + 99) // 100
 
     def accuracy(sample):
         sample.sort(key=lambda item: -item[0])
@@ -46,12 +51,12 @@ def paired(files, draws=1000):
         for weights, target in zip(copies, required, strict=True):
             multiplicity = weights[group]
             # One forecast can appear several times. Take only the copies
-            # that fit before the new 70% boundary, preserving tie order.
+            # that fit before the new coverage boundary, preserving tie order.
             remaining = target - multiplicity.cumsum() + multiplicity
             selected = np.clip(remaining, 0, multiplicity)
             if selected.sum() != target:
                 raise ValueError(
-                    "Insufficient issued forecasts in a resampled schedule"
+                    "Insufficient verified forecasts in a resampled schedule"
                 )
             values.append((hits @ selected) / target)
         return np.array(values)
