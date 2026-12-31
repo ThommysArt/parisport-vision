@@ -70,18 +70,24 @@ async function tap(label) {
         context: forecast,
         headline: forecast,
         outcome: 0,
+        events: [
+          { key: "Goals 2.5", p: 0.6, actual: 3, mean: 2.37, line: 2.5 },
+          { key: "player goals", line: 0.5, p: 0.2 },
+        ],
       },
     ]),
   );
-  w.eval(
-    fs.readFileSync(
-      root + d.querySelector("script").getAttribute("src"),
-      "utf8",
-    ),
-  );
+  // Browsers run the Vite module in strict mode. Sloppy eval hoists
+  // block-scoped functions and can shadow unrelated minified imports.
+  const script = d.querySelector('script[type="module"]');
+  const bundle = fs.readFileSync(root + script.getAttribute("src"), "utf8");
+  w.eval('"use strict";\n' + bundle);
   await tap("History");
   await expectText(/Before kickoff/);
-  await expectText(/Most confident 70%/);
+  await expectText(/Most confident 85%/);
+  await expectText(/Football events · 85% coverage/);
+  await expectText(/Insufficient coverage/);
+  await expectText(/0\.63/);
   await expectText(/Most confident 80%/);
   const recorded = JSON.parse(
     w.localStorage.getItem("pv-journal") ?? "[]",

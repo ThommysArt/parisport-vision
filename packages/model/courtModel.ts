@@ -6,16 +6,23 @@ import {
   rankOnlyWinner,
   reweightPaths,
   wtaLength,
+  matchLength,
   setForecast,
 } from "./tennisForecast.ts";
 import atpPrior from "./atp-serve.json" with { type: "json" };
 import wtaPrior from "./wta-serve.json" with { type: "json" };
-import { ratingDays, matchStrength, nbaOpeningShift } from "./nbaFeatures.ts";
+import {
+  playerSampler,
+  ratingDays,
+  matchStrength,
+  nbaOpeningShift,
+} from "./nbaFeatures.ts";
 import { predictScore } from "./nbaFit.ts";
 import passing from "./passing.json" with { type: "json" };
 import { type Game, marketsOpen, upcoming } from "./courts.ts";
 import {
   courtHistory,
+  rotationLeader,
   type history,
   profile,
   asOf,
@@ -37,7 +44,7 @@ export function band(a: number[]) {
   const sorted = ordered(a);
   return [0.1, 0.5, 0.9].map((p) => sorted[Math.floor(sorted.length * p)]);
 }
-function generator(seed: string) {
+export function generator(seed: string) {
   let s = 5381;
   for (const c of seed) s = Math.imul(s, 33) ^ c.charCodeAt(0);
   return () => {
@@ -107,6 +114,11 @@ export function eventLines(out: Analysis, changes: Record<string, number>) {
     };
   });
 }
+type NbaSnapshot = {
+  before: number;
+  history: ReturnType<typeof courtHistory>;
+  scores: number[];
+};
 function basketball(
   g: Game,
   out: Analysis,
@@ -114,7 +126,9 @@ function basketball(
   now: number,
   scenario: number,
   report?: Report,
+  replay?: NbaSnapshot,
 ) {
+  const calibrated = !replay || Date.parse(g.at) >= Date.UTC(2023, 9, 1);
   const rows = out.rows.map((r) =>
     r.filter(
       (x) =>
@@ -166,15 +180,16 @@ function basketball(
         };
       })
       .sort((a, b) => b.impact - a.impact);
-    const squad = report?.squad?.[i];
-    const leader = players.find(
-      (p) =>
-        p.status?.toLowerCase() !== "out" &&
-        (!squad?.length || squad.some((x) => x.id === p.games[0].id)),
-    );
+    const leaderId = report && rotationLeader(report, i)?.id;
+    const leader = players.find((p) => p.games[0].id === leaderId);
     const pick = report?.selected?.[i];
     let focus = pick ? players.find((p) => p.games[0].id === pick) : leader;
-    const logs = pick ? report?.logs?.[pick] : undefined;
+    const recentLog = leaderId ? report?.leaderLogs?.[leaderId] : undefined;
+    const logs = pick
+      ? report?.logs?.[pick]
+      : recentLog && recentLog.length > (leader?.games.length ?? 0)
+        ? recentLog
+        : undefined;
     if (logs?.length) {
       focus = {
         name: logs[0].name,
@@ -306,7 +321,7 @@ function basketball(
     if (g.state === "scheduled" && scenario === 0 && now < Date.parse(g.at)) {
       // Opening week often has enough schedule history for a winner but
       // not enough recent box scores to simulate totals or player lines.
-      const prior = matchStrength(g, schedule, 0);
+      const prior = matchStrength(g, schedule, 0, calibrated);
       if (prior.ensemble) {
         const shift = nbaOpeningShift(
           g,
@@ -337,9 +352,9 @@ function basketball(
   const pace = scenario === 3 ? 1.06 : scenario === 4 ? 0.94 : 1;
   if (scenario === 3 || scenario === 4)
     out.context.push("Scoring tempo " + (scenario === 3 ? "+6%" : "−6%"));
-  const ridge = sides.map((_, i) => predictScore(g, rows, i));
+  const ridge = replay?.scores ?? sides.map((_, i) => predictScore(g, rows, i));
   const ridgeMargin = ridge[0] - ridge[1];
-  const strength = matchStrength(g, schedule, ridgeMargin);
+  const strength = matchStrength(g, schedule, ridgeMargin, calibrated);
   const shift = (strength.margin - ridgeMargin) / 2;
   if (strength.ensemble) {
     out.context.push(
@@ -401,7 +416,12 @@ function basketball(
     assists = [[], []] as number[][],
     halves = [[], []] as number[][],
     stars = [[], []] as number[][];
-  const playerRandom = [generator(g.id + "-home"), generator(g.id + "-away")];
+  const samples = sides.map(
+    (s, i) =>
+      s.leader &&
+      playerSampler(s.leader.games, generator(g.id + (i ? "-away" : "-home"))),
+  );
+  const extras = sides.map(() => [[], [], []] as number[][]);
   const qHistory = rows.map((r) =>
     [0, 1, 2, 3].map((q) => avg(r.map((x) => x.side.periods[q] ?? 28))),
   );
@@ -516,25 +536,11 @@ function basketball(
           ),
         ),
       );
-      if (s.leader) {
-        const player = s.leader;
-        stars[i].push(
-          Math.max(
-            0,
-            Math.round(
-              ((0.4 * player.pts +
-                0.6 *
-                  player.games[
-                    Math.floor(playerRandom[i]() * player.games.length)
-                  ].pts) *
-                pts) /
-                s.points +
-                (playerRandom[i]() + playerRandom[i]() - 1) *
-                  Math.sqrt(player.pts + 1) *
-                  2,
-            ),
-          ),
-        );
+      const samplePlayer = samples[i];
+      if (samplePlayer) {
+        const [score, ...other] = samplePlayer(pts / Math.max(1, s.points));
+        stars[i].push(score);
+        other.forEach((value, k) => extras[i][k].push(value));
       }
     }
     diff.forEach((v, q) => {
@@ -589,6 +595,9 @@ function basketball(
         );
       range(out, star.name + " pts", stars[i]);
       line(out, star.name + " pts if active", stars[i]);
+      ["assists", "rebounds", "threes"].forEach((stat, k) => {
+        line(out, star.name + " " + stat + " if active", extras[i][k]);
+      });
     }
     market(
       out,
@@ -659,7 +668,23 @@ export function pointGap(
         : 0.378 * fast + 0.205 * court + (0.182 * rankLogRatio) / 18;
   return clamp(gap, -0.12, 0.12);
 }
-function tennis(g: Game, out: Analysis, scenario: number, now: number) {
+// The offline replay supplies an immutable, date-specific snapshot. An
+// absent player in a replay must never resolve to the installed profile.
+export type TennisSnapshot = {
+  before: number;
+  profiles: Map<string, Record<string, number[]>>;
+  serve: Record<string, number>;
+};
+function tennis(
+  g: Game,
+  out: Analysis,
+  scenario: number,
+  now: number,
+  snapshot?: TennisSnapshot,
+) {
+  const calibrated = !snapshot || Date.parse(g.at) >= Date.UTC(2024, 0, 1);
+  const lookup = (name: string) =>
+    snapshot ? snapshot.profiles.get(name) : profile(g.tour, name);
   if (/next gen(?:eration)? (?:atp )?finals/i.test(g.title)) {
     out.warnings.push(
       "Short sets and no-ad scoring are unsupported. Withholding simulations.",
@@ -695,6 +720,8 @@ function tennis(g: Game, out: Analysis, scenario: number, now: number) {
         " · simulated four percentage point drop on serve.",
     );
   const base = g.tour === "ATP" ? 0.64 : 0.58;
+  const priors: Record<string, number> =
+    snapshot?.serve ?? (g.tour === "ATP" ? atpPrior : wtaPrior);
   const sides = g.sides.map((p, i) => {
     const r = out.rows[i];
     const incomplete = (x: Rows[number][number]) =>
@@ -708,9 +735,10 @@ function tennis(g: Game, out: Analysis, scenario: number, now: number) {
         p.name + " · recent " + retirement.game.status + ". Verify fitness.",
       );
     const stats =
-      Date.parse(g.at) > Date.parse(asOf) &&
-      Date.parse(g.at) - Date.parse(asOf) < 365 * 86400000
-        ? profile(g.tour, p.name)
+      snapshot ||
+      (Date.parse(g.at) > Date.parse(asOf) &&
+        Date.parse(g.at) - Date.parse(asOf) < 365 * 86400000)
+        ? lookup(p.name)
         : undefined;
     const all = stats?.all,
       spec = stats?.[surface];
@@ -727,8 +755,7 @@ function tennis(g: Game, out: Analysis, scenario: number, now: number) {
     };
     const age = ageAt && stamp ? ageAt + yearsSince(stamp) : undefined,
       experience = first ? yearsSince(first) : undefined;
-    const priors: Record<string, number> =
-      g.tour === "ATP" ? atpPrior : wtaPrior;
+
     const cohorts = [
       height ? "cm" + Math.floor(height / 5) : "",
       age ? "age" + Math.floor(age / 3) : "",
@@ -759,7 +786,7 @@ function tennis(g: Game, out: Analysis, scenario: number, now: number) {
       if (result === undefined) continue;
       balance += result;
       if (stats && g.tour === "WTA") {
-        const rating = profile(g.tour, x.opp.name)?.points?.[0];
+        const rating = lookup(x.opp.name)?.points?.[0];
         if (rating !== undefined && Number.isFinite(rating))
           opposition += rating;
       }
@@ -791,12 +818,12 @@ function tennis(g: Game, out: Analysis, scenario: number, now: number) {
       pressure,
       trend,
       rank: p.rank,
-      ratings: stats?.points,
+      ratings: calibrated ? stats?.points : undefined,
       balance,
       opposition,
       strength,
-      ace: ratio(val(6), val(2)),
-      df: ratio(val(7), val(2)),
+      ace: all ? ratio(val(6), val(2)) : priors.ace,
+      df: all ? ratio(val(7), val(2)) : priors.df,
       first: ratio(val(3), val(2)),
       firstWon: ratio(val(4), val(3)),
       secondWon: ratio(val(5), val(2) - val(3)),
@@ -834,25 +861,40 @@ function tennis(g: Game, out: Analysis, scenario: number, now: number) {
   out.warnings.push(
     "No verified injury list. A retirement alone does not establish an injury.",
   );
-  if (sides.some((s) => !s.n)) {
-    if (
+  const debut = sides.some((s) => !s.n);
+  if (debut) {
+    const pregame =
       scenario >= 0 &&
       scenario < 4 &&
       upcoming(g, now) &&
-      !g.sides.some((p) => p.winner || p.periods?.length || p.points)
+      !g.sides.some((p) => p.winner || p.periods?.length || p.points);
+    const ranks = pregame && rankOnlyWinner(sides[0].rank, sides[1].rank);
+    const fresh =
+      snapshot ||
+      (Date.parse(g.at) > Date.parse(asOf) &&
+        Date.parse(g.at) - Date.parse(asOf) < 365 * 86400000);
+    if (
+      !ranks ||
+      !fresh ||
+      !Number.isFinite(priors.ace) ||
+      !Number.isFinite(priors.df)
     ) {
-      const wins = rankOnlyWinner(sides[0].rank, sides[1].rank);
-      if (wins) {
-        out.wins = wins;
+      if (ranks && calibrated) {
+        out.wins = ranks;
         out.context.push(
           "Winner only · estimated from both tour ranks. This comparison ignores surface and serve data.",
         );
       }
+      out.warnings.push(
+        "Missing serve history. Withholding point and set markets.",
+      );
+      return;
     }
     out.warnings.push(
-      "Missing serve history. Withholding point and set markets.",
+      "Missing serve history. Tour averages stand in for " +
+        sides.flatMap((s, i) => (s.n ? [] : [g.sides[i].name])).join(" and ") +
+        ".",
     );
-    return;
   }
   if (sides.some((s) => s.n < 10))
     out.warnings.push("Small sample · fewer than ten matches");
@@ -878,13 +920,9 @@ function tennis(g: Game, out: Analysis, scenario: number, now: number) {
     right.ratings,
     ranked ? Math.log(right.rank! / left.rank!) : undefined,
   );
-  const career = careerEstimate(
-    g.tour,
-    surface,
-    left,
-    right,
-    service[0] - service[1],
-  );
+  const career = calibrated
+    ? careerEstimate(g.tour, surface, left, right, service[0] - service[1])
+    : undefined;
   // ATP without both ranks relies more heavily on opponent strength.
   const weight =
     opponentGap === undefined && career === undefined
@@ -902,7 +940,7 @@ function tennis(g: Game, out: Analysis, scenario: number, now: number) {
   const scale = career || opponentGap !== undefined ? 0.85 : 1;
   const baseGap = scale * (weight * target + (1 - weight) * rawGap);
   const features = formFeatures(g.tour, left, right, baseGap);
-  const correction = formAdjustment(g.tour, features);
+  const correction = calibrated ? formAdjustment(g.tour, features) : 0;
   const adjustment = (baseGap + correction - rawGap) / 2;
   if (opponentGap !== undefined) {
     const courtIndex = ["Hard", "Clay", "Grass"].indexOf(surface);
@@ -1074,8 +1112,18 @@ function tennis(g: Game, out: Analysis, scenario: number, now: number) {
   const forecast = live
     ? undefined
     : setForecast(ability[0], ability[1], best, slam);
+  // Earlier snapshots predate the 2016–18 length calibration.
   const lengthModel =
-    forecast && g.tour === "WTA" ? wtaLength(forecast) : undefined;
+    forecast && (!snapshot || Date.parse(g.at) >= Date.UTC(2019, 0, 1))
+      ? debut
+        ? matchLength(forecast, g.tour === "WTA" ? 0.43 : 0.48)
+        : g.tour === "WTA" && calibrated
+          ? wtaLength(forecast)
+          : matchLength(
+              forecast,
+              g.tour === "WTA" ? 0.57 : best === 3 ? 0.7 : 0.63,
+            )
+      : undefined;
   if (lengthModel) {
     reweightPaths(sets, lengthModel.weights, [
       ...points,
@@ -1086,7 +1134,8 @@ function tennis(g: Game, out: Analysis, scenario: number, now: number) {
       ties,
     ]);
     out.context.push(
-      "WTA set length uses historical deciding-set rates for each possible winner.",
+      g.tour +
+        " set length uses historical deciding-set rates for each possible winner.",
     );
   }
   const win = forecast?.win ?? rate(sets[0], (x) => x > best / 2);
@@ -1152,13 +1201,21 @@ export function analyze(
   scenario = 0,
   report?: Report,
   trials = 2400,
+  snapshot?: TennisSnapshot | NbaSnapshot,
 ) {
-  const { rows, schedule } = courtHistory(
-    g,
-    feed,
-    now,
-    g.tour === "NBA" ? ratingDays : 100,
-  );
+  if (
+    snapshot &&
+    !(snapshot.before <= now && snapshot.before < Date.parse(g.at))
+  )
+    throw Error("Future court history");
+  const nba = snapshot && "history" in snapshot ? snapshot : undefined;
+  const tennisHistory =
+    snapshot && "profiles" in snapshot ? snapshot : undefined;
+  if (snapshot && (g.tour === "NBA" ? !nba : !tennisHistory))
+    throw Error("Wrong court history");
+  const { rows, schedule } =
+    nba?.history ??
+    courtHistory(g, feed, now, g.tour === "NBA" ? ratingDays : 100);
   const out: Analysis = {
     rows,
     metrics: [],
@@ -1175,8 +1232,9 @@ export function analyze(
     trials,
   };
   if (!marketsOpen(g)) return out;
-  if (g.tour === "NBA") basketball(g, out, schedule, now, scenario, report);
-  else tennis(g, out, scenario, now);
+  if (g.tour === "NBA")
+    basketball(g, out, schedule, now, scenario, report, nba);
+  else tennis(g, out, scenario, now, tennisHistory);
   if (out.wins.length) {
     if (Math.max(...out.wins) < 0.6)
       out.warnings.push(

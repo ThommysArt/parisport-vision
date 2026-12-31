@@ -1154,7 +1154,7 @@ function History() {
   const pools = Object.keys(benchmark) as (keyof typeof benchmark)[];
   const stats = benchmark[state.historyPool];
   const journal = journalSummary();
-  const { selected, all, target } = journal.selection70;
+  const { selected, all, target } = journal.selection85;
   const court = state.historyPool in { NBA: 1, ATP: 1, WTA: 1 };
   const labels: Record<string, string> = {
     base: "Team ratings",
@@ -1185,7 +1185,7 @@ function History() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>First forecast</TableHead>
+                    <TableHead>Match result</TableHead>
                     <TableHead>Correct</TableHead>
                     <TableHead>Accuracy</TableHead>
                   </TableRow>
@@ -1193,8 +1193,11 @@ function History() {
                 <TableBody>
                   {[
                     { label: "All settled", row: all },
-                    { label: "Most confident 80%", row: journal.selection.selected },
-                    { label: "Most confident 70%", row: selected },
+                    {
+                      label: "Most confident 80%",
+                      row: journal.selection.selected,
+                    },
+                    { label: "Most confident 85%", row: selected },
                   ].map(({ label, row }) => (
                     <TableRow key={label}>
                       <TableCell>{label}</TableCell>
@@ -1212,7 +1215,7 @@ function History() {
             <p className="note">
               The most confident {selected.n} picks averaged{" "}
               {((selected.meanConfidence ?? 0) * 100).toFixed(1)}% confidence.
-              The 95% goal requires {target} correct.
+              The 95% result goal requires {target} correct.
             </p>
             <p className="note">
               {all.draws} draws in all settled games, compared with{" "}
@@ -1221,6 +1224,51 @@ function History() {
               {all.misses.drawPick} incorrect draw picks and{" "}
               {all.misses.reversedWinner} opposite winners.
             </p>
+            {journal.eventRows.length > 0 && (
+              <>
+                <h3>Football events · 85% coverage</h3>
+                <p className="subtle">
+                  Each row ranks the first forecasts by confidence. Target 95%
+                  correct with 85% verified. Player rows use the first choice
+                  per team and require confirmed appearances. Average absolute
+                  error uses all verified counts.
+                </p>
+                <div className="table-wrap">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        {[
+                          "Event",
+                          "Correct",
+                          "Verified / tests",
+                          "Accuracy",
+                          "Average error",
+                        ].map((label) => (
+                          <TableHead key={label}>{label}</TableHead>
+                        ))}
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {journal.eventRows.map((row) => (
+                        <TableRow key={row.key}>
+                          <TableCell>{row.key}</TableCell>
+                          <TableCell>{row.correct ?? "—"}</TableCell>
+                          <TableCell>
+                            {row.verifiedCount} / {row.tests}
+                          </TableCell>
+                          <TableCell>
+                            {row.accuracy == null
+                              ? "Insufficient coverage"
+                              : (row.accuracy * 100).toFixed(1) + "%"}
+                          </TableCell>
+                          <TableCell>{row.mae?.toFixed(2) ?? "—"}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </>
+            )}
           </>
         )}
       </Panel>

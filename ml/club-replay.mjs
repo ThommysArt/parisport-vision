@@ -109,6 +109,7 @@ for (let start = first; start < end;) {
         away,
         neutral: !!neutral,
         p: f.m.result,
+      ...(process.argv.includes("--events") ? { code:"CLUB", score: x === undefined ? undefined : [x, y], totals: { home: f.m.home, away: f.m.away, goals: f.m.goals, both: f.m.both } } : {}),
         y: outcome,
         group: "Extended knockout",
       });
@@ -148,6 +149,7 @@ for (let start = first; start < end;) {
       away,
       neutral: !!neutral,
       p: f.m.result,
+      ...(process.argv.includes("--events") ? { code:"CLUB", score: x === undefined ? undefined : [x, y], totals: { home: f.m.home, away: f.m.away, goals: f.m.goals, both: f.m.both } } : {}),
       y: outcome,
       group,
     });

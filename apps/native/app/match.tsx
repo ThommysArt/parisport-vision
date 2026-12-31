@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { View, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
+import { playerEvents } from "@vision/model/events";
 import { scorer } from "@vision/model";
 import { Attack } from "../attack";
 import { TeamNews } from "../team-news";
@@ -331,10 +332,15 @@ export default function Match() {
             </View>
             {sides
               .filter((s) => s.candidates.length)
-              .map(({ team, candidates }) => {
+              .map(({ team, candidates, profile }) => {
                 const player =
                   candidates.find((p) => p.name === selectedPlayers[team]) ??
                   candidates[0];
+                const props = playerEvents(
+                  profile?.roster.find((x) => x.name === player.name),
+                  team === home ? m.home : m.away,
+                ).slice(1);
+
                 return (
                   <View key={team} style={s.box}>
                     <T size={18}>Anytime scorer</T>
@@ -360,6 +366,20 @@ export default function Match() {
                         ? "Outside starting XI. Estimate only if playing."
                         : "Conditional on playing."}
                     </Note>
+                    {props.map(
+                      ({ key, p, line }) =>
+                        typeof p === "number" && (
+                          <Note key={key}>
+                            If playing ·{" "}
+                            {line === 1.5
+                              ? "2+ shots"
+                              : key === "player assists"
+                                ? "1+ assists"
+                                : "1+ shots on target"}{" "}
+                            · {pct(p)}
+                          </Note>
+                        ),
+                    )}
                   </View>
                 );
               })}

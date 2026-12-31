@@ -1,5 +1,7 @@
 # Pre-match winner accuracy at 70% coverage
 
+See the [event and player evaluation at 85% coverage](event-accuracy.md) for the current target. The winner comparison below uses an earlier schedule.
+
 **The updated forecast got 9,220 of 13,937 picks right (66.15%).** The previous model got 9,162 (65.74%) on the same fixtures. Reaching 95% would require 13,241 correct picks, a gap of 4,021. The largest confidence-ranked group that achieved at least 95% accuracy contained 331 fixtures (315 correct), just 1.66% of the schedule.
 
 We ranked the first pre-match outcome probabilities, taking one pick per game. Football draws count as a separate outcome. Ties keep input order. Each row selects 70% of all eligible games, rounded up, including unissued forecasts in the denominator. The pooled ranking sorts all six groups together. It can select a different mix of fixtures from the separate rankings.
