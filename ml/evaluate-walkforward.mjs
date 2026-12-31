@@ -59,6 +59,8 @@ function loadMatches(tour) {
         loser: get("loser_name"),
         wNorm: normalizeName(get("winner_name")),
         lNorm: normalizeName(get("loser_name")),
+        wRank: num("winner_rank") || undefined,
+        lRank: num("loser_rank") || undefined,
         surface: get("surface"),
         score,
         bestOf,
@@ -161,7 +163,11 @@ async function evaluate(tour, matches, analyze, setDynamicProfiles) {
 
     const g = {
       id: `eval:${i}`, at, tour,
-      sides: names.map((name, idx) => ({ name, id: String(idx) })),
+      sides: names.map((name, idx) => ({
+        name,
+        id: String(idx),
+        rank: flip ? (idx === 0 ? m.wRank : m.lRank) : (idx === 0 ? m.lRank : m.wRank),
+      })),
       title: m.tourney, bestOf: m.bestOf, state: "scheduled", timed: true,
     };
 
