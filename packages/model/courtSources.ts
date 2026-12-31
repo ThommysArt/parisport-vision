@@ -1,5 +1,6 @@
 import { feedJson } from "./feedCache.ts";
 import data from "./court-data.json" with { type: "json" };
+import matchesData from "./court-matches.json" with { type: "json" };
 import { request, type Game, type Side } from "./courts.ts";
 
 export const asOf = data.asOf;
@@ -9,7 +10,7 @@ export const normalize = (text: string) =>
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^a-z]/g, "");
-const profiles = Object.fromEntries(
+const staticProfiles = Object.fromEntries(
   (["ATP", "WTA"] as const).map((t) => [
     t,
     new Map(
@@ -20,8 +21,28 @@ const profiles = Object.fromEntries(
     ),
   ]),
 );
+// Dynamic profile override for walk-forward evaluation.
+// When set, profile() reads from this instead of static profiles.
+let dynamicProfiles: Record<string, Map<string, any>> | null = null;
+export function setDynamicProfiles(p: Record<string, Map<string, any>> | null) {
+  dynamicProfiles = p;
+}
+export function dynamicProfilesActive() {
+  return dynamicProfiles !== null;
+}
+
+// Walk-forward mode: when true, courtHistory() skips the archived array
+// and only uses the feed parameter. Used for proper walk-forward NBA eval.
+let walkForwardMode = false;
+export function setWalkForwardMode(v: boolean) {
+  walkForwardMode = v;
+}
+export function walkForwardModeActive() {
+  return walkForwardMode;
+}
 export function profile(tour: string, name: string) {
-  return profiles[tour]?.get(normalize(name));
+  if (dynamicProfiles) return dynamicProfiles[tour]?.get(normalize(name));
+  return staticProfiles[tour]?.get(normalize(name));
 }
 const names: Record<string, string> = data.NBA.teams;
 function read(line: (number | string)[]): Side {
@@ -60,21 +81,103 @@ export const archived: Game[] = Object.entries(data.NBA.games).map(
     };
   },
 );
+// Tennis archived games from court-matches.json.
+function tennisGame(m: any, tour: "ATP" | "WTA", i: number): Game {
+  const day = m.day as string;
+  const at = `${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6)}T12:00Z`;
+  const sets = (m.score as string).match(/\d+-\d+/g) || [];
+  const winnerPeriods = sets.map((s) => Number(s.split("-")[0]));
+  const loserPeriods = sets.map((s) => Number(s.split("-")[1]));
+  const winnerSets = winnerPeriods.filter((p, idx) => p > loserPeriods[idx]).length;
+  const loserSets = loserPeriods.filter((p, idx) => p > winnerPeriods[idx]).length;
+  return {
+    id: `tennis:${tour}:${i}`,
+    at,
+    tour,
+    title: m.tourney as string,
+    sport: "Tennis",
+    sides: [
+      {
+        id: `w${i}`,
+        name: m.winner as string,
+        winner: true,
+        points: winnerSets,
+        periods: winnerPeriods,
+      },
+      {
+        id: `l${i}`,
+        name: m.loser as string,
+        winner: false,
+        points: loserSets,
+        periods: loserPeriods,
+      },
+    ],
+    state: "final",
+    status: "Final",
+    venue: m.surface as string,
+    timed: true,
+    bestOf: Number(m.best_of) || 3,
+  } as Game;
+}
+export const archivedTennis: Game[] = [
+  ...((matchesData.ATP || []) as any[]).map((m, i) => tennisGame(m, "ATP", i)),
+  ...((matchesData.WTA || []) as any[]).map((m, i) => tennisGame(m, "WTA", i)),
+];
+
+// Pre-sort archived games by date for binary search in courtHistory().
+const archivedByDate = [...archived, ...archivedTennis]
+  .map((g) => ({ game: g, at: Date.parse(g.at) }))
+  .sort((a, b) => a.at - b.at);
+const archivedTimes = archivedByDate.map((x) => x.at);
+
+// Binary search: first index with time >= target
+function lowerBound(times: number[], target: number): number {
+  let lo = 0, hi = times.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (times[mid] < target) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
 // Source both the short box-score window and the longer NBA schedule from
 // the same deduplicated finals, with one pre-match cutoff.
 export function courtHistory(g: Game, feed: Game[], now: number, days = 100) {
   const tipoff = Date.parse(g.at);
   const end = Math.min(tipoff, now);
+  const windowStart = end - days * 86400000;
   const all = new Map<string, { game: Game; age: number }>();
-  for (const game of g.tour === "NBA" ? [...archived, ...feed] : feed) {
+
+  // Binary search the pre-sorted archived array for the date window
+  // Skip in walk-forward mode (feed provides prior games)
+  if (!walkForwardMode) {
+    const lo = lowerBound(archivedTimes, windowStart);
+    const hi = lowerBound(archivedTimes, end);
+    for (let i = lo; i < hi; i++) {
+      const { game, at } = archivedByDate[i];
+      const age = (tipoff - at) / 86400000;
+      if (
+        game.id === g.id ||
+        game.tour !== g.tour ||
+        // Archived NBA games carry tip-off times, not final buzzer times.
+        // Keep concurrent games out of historical schedule ratings.
+        (g.tour === "NBA" && age < 0.25) ||
+        game.state !== "final" ||
+        !(at < end && age <= days)
+      )
+        continue;
+      if (!all.has(game.id) || game.sides.every((s) => s.box))
+        all.set(game.id, { game, age });
+    }
+  }
+  // Feed games (live/recent) - typically small
+  for (const game of feed) {
     const at = Date.parse(game.at);
     const age = (tipoff - at) / 86400000;
     if (
       game.id === g.id ||
       game.tour !== g.tour ||
-      // Archived NBA games carry tip-off times, not final buzzer times.
-      // Keep concurrent games out of historical schedule ratings.
-      (g.tour === "NBA" && age < 0.25) ||
       game.state !== "final" ||
       !(at < end && age <= days)
     )
@@ -84,12 +187,19 @@ export function courtHistory(g: Game, feed: Game[], now: number, days = 100) {
   }
   const schedule = [...all.values()].sort((a, b) => a.age - b.age);
   const recent = schedule.filter((x) => x.age <= 100).map((x) => x.game);
+  const isTennis = g.tour === "ATP" || g.tour === "WTA";
   const rows = g.sides.map((s) =>
     recent
-      .filter((m) => m.sides.some((p) => p.id === s.id))
+      .filter((m) =>
+        isTennis
+          ? m.sides.some((p) => p.name === s.name)
+          : m.sides.some((p) => p.id === s.id),
+      )
       .slice(0, 15)
       .map((m) => {
-        const i = m.sides[0].id === s.id ? 0 : 1;
+        const i = isTennis
+          ? m.sides.findIndex((p) => p.name === s.name)
+          : m.sides[0].id === s.id ? 0 : 1;
         return { game: m, side: m.sides[i], opp: m.sides[1 - i] };
       }),
   );

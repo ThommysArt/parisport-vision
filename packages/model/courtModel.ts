@@ -16,9 +16,9 @@ import passing from "./passing.json" with { type: "json" };
 import { type Game, marketsOpen, upcoming } from "./courts.ts";
 import {
   courtHistory,
+  dynamicProfilesActive,
   type history,
   profile,
-  asOf,
   type Report,
 } from "./courtSources.ts";
 import validation from "./court-evaluation.json" with { type: "json" };
@@ -707,11 +707,7 @@ function tennis(g: Game, out: Analysis, scenario: number, now: number) {
       out.warnings.push(
         p.name + " · recent " + retirement.game.status + ". Verify fitness.",
       );
-    const stats =
-      Date.parse(g.at) > Date.parse(asOf) &&
-      Date.parse(g.at) - Date.parse(asOf) < 365 * 86400000
-        ? profile(g.tour, p.name)
-        : undefined;
+    const stats = profile(g.tour, p.name);
     const all = stats?.all,
       spec = stats?.[surface];
     const val = (k: number) => (all?.[k] ?? 0) + (spec?.[k] ?? 0);
@@ -1153,12 +1149,16 @@ export function analyze(
   report?: Report,
   trials = 2400,
 ) {
-  const { rows, schedule } = courtHistory(
-    g,
-    feed,
-    now,
-    g.tour === "NBA" ? ratingDays : 100,
-  );
+  // Skip courtHistory() when dynamic profiles are set (tennis walk-forward)
+  // For NBA walk-forward, courtHistory() processes feed games (archived skipped).
+  const { rows, schedule } = dynamicProfilesActive()
+    ? { rows: g.sides.map(() => []), schedule: [] }
+    : courtHistory(
+        g,
+        feed,
+        now,
+        g.tour === "NBA" ? ratingDays : 100,
+      );
   const out: Analysis = {
     rows,
     metrics: [],
