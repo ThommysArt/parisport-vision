@@ -52,7 +52,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       at - 1,
       ["", "Hard", "Clay", "Grass"].indexOf(row.surface),
       undefined,
-      1200,
+      10,
       snapshot,
     );
     const sets = row.score
