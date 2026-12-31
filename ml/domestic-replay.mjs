@@ -185,6 +185,7 @@ for (const code of codes) {
           y,
           pick,
           rates: [f.m.home, f.m.away],
+          ...(process.argv.includes("--events") ? { score: [x, y], totals: { home: f.m.home, away: f.m.away, goals: f.m.goals, both: f.m.both } } : {}),
           halftime: [ht, at],
           surprises: f.surprises,
           historyWeight: priorPrices?.weight ?? 0,

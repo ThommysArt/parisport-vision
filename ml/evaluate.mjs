@@ -14,7 +14,7 @@ const end = epoch(snapshot.asOf),
 for (const [code, data] of Object.entries(rows)) {
   const group = code === "INT" || code === "CLUB" ? code : "domestic";
   const out = (groups[group] ??= {});
-  for (let start = epoch("2016-06-01"); start < end;) {
+  for (let start = epoch("2025-08-01"); start < end;) {
     const d = new Date(start * DAY);
     const stop = Math.min(
       end,

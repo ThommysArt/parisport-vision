@@ -50,6 +50,7 @@ for (let start = epoch(dev ? "2020-01-01" : "2024-01-01"); start < end;) {
     if (!model.teams[home] || !model.teams[away]) {
       skipped.push({
         day: d,
+        ...(process.argv.includes("--events") ? { code:"INT", home, away, score: [x,y] } : {}),
         p: null,
         y: 1 - Math.sign(x - y),
         group: "No prior rating",
@@ -92,6 +93,8 @@ for (let start = epoch(dev ? "2020-01-01" : "2024-01-01"); start < end;) {
       ? teams.some((t) => deviation(t) >= 2)
       : null;
     comparisons.push({
+      home,
+      away,
       format: nationalFormat(tournament),
       previous,
       calibrated,
@@ -127,7 +130,11 @@ if (process.argv.includes("--predictions")) {
       comparisons
         .map((r) => ({
           day: r.day,
+          home: r.home,
+          away: r.away,
+          neutral: r.neutral,
           p: r.next.result,
+          ...(process.argv.includes("--events") ? { code:"INT", score: [r.x, r.y], totals: { home: r.next.home, away: r.next.away, goals: r.next.goals, both: r.next.both } } : {}),
           y: r.outcome,
           group: labels[r.format],
         }))
