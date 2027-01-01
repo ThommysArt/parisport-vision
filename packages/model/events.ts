@@ -43,6 +43,8 @@ export function eventReport(events: EventTest[]) {
     falseNegative = 0,
     confident = 0,
     confidentHits = 0;
+  let positives = 0,
+    negatives = 0;
   let selectedHits = 0,
     selectedSettled = 0;
   let verifiedHits = 0,
@@ -64,9 +66,13 @@ export function eventReport(events: EventTest[]) {
       confident++;
       confidentHits += Number(hit);
     }
-    if (!Array.isArray(p) && !hit) {
-      if (p! >= 0.5) falsePositive++;
-      else falseNegative++;
+    if (!Array.isArray(p)) {
+      if (actual > (line ?? 0)) positives++;
+      else negatives++;
+      if (!hit) {
+        if (p! >= 0.5) falsePositive++;
+        else falseNegative++;
+      }
     }
     settled++;
     hits += Number(hit);
@@ -92,6 +98,17 @@ export function eventReport(events: EventTest[]) {
   return {
     falsePositive,
     falseNegative,
+    binary:
+      settled && positives + negatives === settled
+        ? {
+            positives,
+            negatives,
+            detected: positives - falseNegative,
+            recall: positives ? 1 - falseNegative / positives : null,
+            specificity: negatives ? 1 - falsePositive / negatives : null,
+            majorityHits: Math.max(positives, negatives),
+          }
+        : undefined,
     confident,
     confidentHits,
     roundedHits: sameCount ? exact : null,
@@ -170,7 +187,13 @@ export function playerEvents(
     const mean =
       ((count + 8 * prior) / (stats.games + 8)) *
       (rate / 1.4) ** (i < 2 ? 0.65 : 0.35);
-    const p = 1 - Math.exp(-mean) * (line === 1.5 ? 1 + mean : 1);
+    // Assisting depends on both creation and a teammate's conversion.
+    // Mix over a Gamma-distributed match rate (shape 3, scale mean/3).
+    // This leaves the count mean intact while allowing more zero games.
+    const p =
+      label === "assists"
+        ? 1 - (1 + mean / 3) ** -3
+        : 1 - Math.exp(-mean) * (line === 1.5 ? 1 + mean : 1);
     return { key, line, mean, p };
   });
 }

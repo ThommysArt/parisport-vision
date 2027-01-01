@@ -107,14 +107,44 @@ for (const file of process.argv.slice(2)) {
   }
 }
 if (!tests.length) throw Error("Supply one JSONL replay per input");
-const group = (entries, fn) =>
+// A rare event may never clear 50%. Measure whether the model still
+// ranks its occurrences ahead of non-occurrences, giving ties half credit.
+function typeReport(rows) {
+  const report = eventReport(rows);
+  const binary = report.binary;
+  if (!binary?.positives || !binary.negatives) return report;
+  const ranked = rows
+    .filter((e) => e.actual != null && e.p != null)
+    .sort((a, b) => a.p - b.p);
+  let pairs = 0,
+    lower = 0;
+  for (let i = 0; i < ranked.length;) {
+    let j = i,
+      positives = 0;
+    while (j < ranked.length && ranked[j].p === ranked[i].p) {
+      const e = ranked[j++];
+      if (e.actual > (e.line ?? 0)) positives++;
+    }
+    const negatives = j - i - positives;
+    pairs += positives * (lower + negatives / 2);
+    lower += negatives;
+    i = j;
+  }
+  binary.auc = pairs / (binary.positives * binary.negatives);
+  return report;
+}
+const group = (entries, fn, report = eventReport) =>
   Object.fromEntries(
     Object.entries(Object.groupBy(entries, fn)).map(([key, rows]) => [
       key,
-      eventReport(rows),
+      report(rows),
     ]),
   );
-const types = group(tests, (e) => e.tour + " " + e.key);
+const types = group(tests, (e) => e.tour + " " + e.key, typeReport);
+const fallbacks = group(
+  tests.filter((e) => e.fallback),
+  (e) => e.tour + " " + e.key,
+);
 const pooled = eventReport(tests);
 const winners = tests.filter((e) => e.key === "winner");
 console.log(
@@ -125,6 +155,7 @@ console.log(
       coverage: eventCoverage,
       pooled,
       types,
+      fallbacks,
       reasons,
       exactSets: group(sets, (e) => e.tour),
       bySport: group(tests, (e) => e.tour),

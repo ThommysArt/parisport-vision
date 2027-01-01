@@ -57,6 +57,15 @@ test("Binary lines, draws and count errors are different observations", () => {
   );
 });
 
+test("Assist probabilities account for variation in finishing at a fixed mean", () => {
+  const [goal, assist] = playerEvents({ games: 12, goals: 4, assists: 3 }, 1.4);
+  assert.equal(assist.mean, (3 + 8 * 0.12) / 20);
+  assert.equal(assist.p, 1 - (1 + assist.mean! / 3) ** -3);
+  assert.ok(assist.p! < 1 - Math.exp(-assist.mean!));
+  assert.equal(goal.p, 1 - Math.exp(-goal.mean!));
+  assert.equal(playerEvents(undefined, 1.4)[1].p, undefined);
+});
+
 test("Full-time score corrections and delayed player sheets preserve the pre-match estimates", () => {
   const kickoff = "2026-04-04T16:00:00Z",
     now = Date.parse(kickoff) + 7200000;
@@ -140,4 +149,28 @@ test("Even odds settle on one side only and preserve the signed error", () => {
   assert.equal(row.roundedHits, 0);
   assert.equal(row.confident, 1);
   assert.equal(row.confidentHits, 0);
+});
+
+test("A common negative pick can have high accuracy with no events detected", () => {
+  const under = { key: "assists", line: 0.5, p: 0.1, actual: 0 };
+  const events = [
+    ...Array(9).fill(under),
+    { ...under, actual: 1 },
+    { ...under, actual: undefined },
+  ];
+  const r = eventReport(events);
+  assert.equal(r.hits, 9);
+  assert.deepEqual(r.binary, {
+    positives: 1,
+    negatives: 9,
+    detected: 0,
+    recall: 0,
+    specificity: 1,
+    majorityHits: 9,
+  });
+  assert.equal(eventReport([under]).binary?.recall, null);
+  assert.equal(
+    eventReport([{ key: "winner", p: [0.6, 0.4], actual: 0 }]).binary,
+    undefined,
+  );
 });

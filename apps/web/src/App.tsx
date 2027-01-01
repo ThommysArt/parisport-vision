@@ -1230,8 +1230,10 @@ function History() {
                 <p className="subtle">
                   Each row ranks the first forecasts by confidence. Target 95%
                   correct with 85% verified. Player rows use the first choice
-                  per team and require confirmed appearances. Average absolute
-                  error uses all verified counts.
+                  per team and require confirmed appearances. The last two
+                  columns use all verified forecasts. “Detected” counts how
+                  often the model predicted an event that happened or a stat
+                  that exceeded its line.
                 </p>
                 <div className="table-wrap">
                   <Table>
@@ -1240,8 +1242,9 @@ function History() {
                         {[
                           "Event",
                           "Correct",
-                          "Verified / tests",
+                          "Scored / tests",
                           "Accuracy",
+                          "Detected / occurred",
                           "Average error",
                         ].map((label) => (
                           <TableHead key={label}>{label}</TableHead>
@@ -1260,6 +1263,13 @@ function History() {
                             {row.accuracy == null
                               ? "Insufficient coverage"
                               : (row.accuracy * 100).toFixed(1) + "%"}
+                          </TableCell>
+                          <TableCell>
+                            {row.binary?.positives
+                              ? row.binary.detected +
+                                " / " +
+                                row.binary.positives
+                              : "—"}
                           </TableCell>
                           <TableCell>{row.mae?.toFixed(2) ?? "—"}</TableCell>
                         </TableRow>

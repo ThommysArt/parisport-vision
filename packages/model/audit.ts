@@ -279,11 +279,13 @@ function eventRows(scored: RecordEntry[]) {
     }
   }
   return [...groups].map(([key, events]) => {
-    const { verified, required, settled, tests, mae } = eventReport(events);
+    const { verified, required, settled, tests, mae, binary } =
+      eventReport(events);
     return {
       key,
       tests,
       verifiedCount: Math.min(required, settled),
+      binary,
       correct: verified?.hits,
       accuracy: verified?.accuracy,
       mae,

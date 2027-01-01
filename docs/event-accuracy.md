@@ -1,5 +1,7 @@
 # Match, team and player accuracy at 85% coverage
 
+The [latest player and event experiments](event-components.md) cover additional sources, all 38 question types and rare-event detection. The results below describe the earlier benchmark.
+
 The [follow-up experiments](forecast-experts.md) extend this benchmark with additional player records, opponent-adjusted aces, joint training and a breakdown of winner accuracy by event accuracy. The results below use the original archive and simulator at commit `ae3139b`.
 
 **The 95% target is unmet.** The simulator got 1,123,808 of 1,642,600 questions right (68.42%). The best offline experiment got 1,133,414 right (69.00%). It needed 427,056 more correct predictions. Even if we could pick the correct answers first after seeing the results, that run has only 1,136,488 correct answers in total. Changing the confidence cutoff alone cannot close this gap.

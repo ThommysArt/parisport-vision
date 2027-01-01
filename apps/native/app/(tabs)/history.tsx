@@ -381,7 +381,9 @@ export default function History() {
                   Correct / verified from the most confident forecasts in each
                   row. Target 95% correct with 85% verified. Player rows use the
                   first choice per team and require confirmed appearances.
-                  Average absolute error uses all verified counts.
+                  Detection and average absolute error use all verified
+                  forecasts. Detection counts events that happened or stats that
+                  exceeded their line.
                 </Note>
                 {tracking.eventRows.map((row) => (
                   <View key={row.key}>
@@ -393,7 +395,13 @@ export default function History() {
                           " correct (" +
                           (row.accuracy * 100).toFixed(1) +
                           "%)"}{" "}
-                      · {row.verifiedCount} of {row.tests} verified
+                      · {row.verifiedCount} of {row.tests} scored
+                      {row.binary &&
+                        row.binary.positives > 0 &&
+                        " · Detected " +
+                          row.binary.detected +
+                          " of " +
+                          row.binary.positives}
                       {row.mae != null &&
                         " · Average error " + row.mae.toFixed(2)}
                     </Note>

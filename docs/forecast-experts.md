@@ -1,5 +1,7 @@
 # Does better event forecasting improve the winner pick?
 
+The [latest player and event experiments](event-components.md) cover additional sources, all 38 question types and rare-event detection. The results below describe the earlier benchmark.
+
 **The best offline run scored 69.25% at 85% coverage.** It got 1,137,458 of 1,642,600 questions right, 423,012 short of 95%. The winner subset scored 62.84% at its own 85% cutoff. The longest confidence-ranked prefix at or above 95% contained 51,569 verified questions, only 2.67% of the schedule. That cutoff was found after settlement.
 
 We kept the [original 38 question types and selection rule](event-accuracy.md#how-to-read-the-score) across 135,817 fixtures from 2016 through 2026. A question predicts a result or a side of a threshold. Five football lines on the same total contribute five correlated decisions. The exact score, each statistic's numerical error and the fraction of fully correct fixtures have different meanings. These seasons have been examined in prior experiments. Treat these numbers as retrospective, including the 2026 breakdown.
