@@ -149,6 +149,7 @@ export function matchStrength(
   g: Game,
   schedule: Parameters<typeof scheduleMargin>[1],
   ridge: number,
+  calibrated = true,
 ) {
   const prior = scheduleMargin(g, schedule);
   const fallback = {
@@ -160,7 +161,7 @@ export function matchStrength(
     scale: 8.4,
     disagreement: false,
   };
-  if (prior.weight < 0.8) return fallback;
+  if (!calibrated || prior.weight < 0.8) return fallback;
 
   const teams = new Map<string, number>();
   const index = (id: string) => {
@@ -328,4 +329,48 @@ export function nbaOpeningShift(
   const calibrated =
     quote.source === "moneyline" ? 1.08 * quote.logit : quote.logit;
   return 0.8 * (scale * calibrated - margin);
+}
+
+// Draw a whole recent appearance to preserve the relationship between
+// playing time, usage and the different box-score counts. Shrink the
+// noisy five-game rates toward per-minute priors before adding count noise.
+type PlayerBox = {
+  pts: number;
+  reb: number;
+  ast: number;
+  three: number;
+  minutes: number;
+};
+export function playerSampler(games: PlayerBox[], random: () => number) {
+  const keys = ["pts", "ast", "reb", "three"] as const;
+  const prior = { pts: 0.52, ast: 0.12, reb: 0.18, three: 0.055 };
+  const totals = (key: keyof PlayerBox) =>
+    games.reduce((sum, g) => sum + g[key], 0);
+  const minutes = totals("minutes");
+  const means = keys.map(
+    (key) =>
+      ((totals(key) + prior[key] * 60) / (minutes + 60)) *
+      (minutes / games.length),
+  );
+  return (pace: number) => {
+    if (!Number.isFinite(pace) || pace < 0) throw Error("Invalid scoring pace");
+    const game = games[Math.floor(random() * games.length)];
+    const counts = keys.map((key, i) => {
+      const rate = (0.65 * means[i] + 0.35 * game[key]) * pace;
+      // Scoring events often add two points. Other counts change by one.
+      const unit = key === "pts" ? 2 : 1;
+      const limit = Math.exp(-rate / unit);
+      let value = 0,
+        product = random();
+      while (product > limit && value < 200) {
+        value += unit;
+        product *= random();
+      }
+      return unit === 1
+        ? value
+        : Math.max(0, value + Math.floor(random() * 3) - 1);
+    });
+    counts[3] = Math.min(counts[3], Math.floor(counts[0] / 3));
+    return counts;
+  };
 }

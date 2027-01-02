@@ -21,7 +21,7 @@ jobs:
       - run: python -m pip install -r ml/requirements.txt
       - run: pnpm --filter web exec node demo/build.mjs
       - run: node tests/fixtures.mjs
-      - run: node --test tests/pack.test.mjs
+      - run: node --test tests/pack.test.mjs tests/event-replay.test.mjs
       - run: pnpm check
       - run: pnpm build:web
       - run: pnpm test:web

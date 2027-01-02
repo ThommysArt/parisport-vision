@@ -29,11 +29,11 @@ const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 const compare = process.argv.includes("--compare");
 const form = process.argv.includes("--form");
 const length = process.argv.includes("--length");
-const baseForm = ["const correction = formAdjustment(g.tour, features);", "const correction = 0;"];
+const baseForm = ["const correction = calibrated ? formAdjustment(g.tour, features) : 0;", "const correction = 0;"];
 const previous = [
   baseForm,
   ['!ranked && g.tour === "ATP"', "false"],
-  ["const career = careerEstimate(", "const career = undefined && careerEstimate("],
+  ["const career = calibrated", "const career = false"],
   ["const scale = career || opponentGap !== undefined ? 0.85 : 1;", "const scale = 1;"],
   ["const forecast = live", "const forecast = true"],
 ];
@@ -42,12 +42,12 @@ const pointStats = [
   [
     ...previous,
     ['const mix = g.tour === "ATP" ? 0.25 : 0.5;', "const mix = 0;"],
-    ["ratings: stats?.points", "ratings: undefined"],
+    ["ratings: calibrated ? stats?.points : undefined", "ratings: undefined"],
   ],
 ];
 const variants = [
   pointStats,
-  ["previous blend", [...previous, ["ratings: stats?.points", "ratings: undefined"]]],
+  ["previous blend", [...previous, ["ratings: calibrated ? stats?.points : undefined", "ratings: undefined"]]],
   ["point ratings", previous],
   ["career model", [baseForm]],
   ["shipped", []],
@@ -150,6 +150,9 @@ const SHIPPED = [
   "wta-serve.json",
   "courtSources.ts",
   "courtModel.ts",
+  "playerScenarios.ts",
+  "events.ts",
+  "paths.ts",
   "tennisForecast.ts",
   "courts.ts",
   "feedCache.ts",

@@ -5,11 +5,11 @@ import datetime as dt
 import json
 import os
 import pathlib
-import time
 import re
+import time
 import unicodedata
 import urllib.request
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from point_ratings import PointRatings
 
@@ -37,7 +37,7 @@ def write(path, data):
     )
 
 
-def tennis(tour):
+def tennis(tour, replay=None):
     history = []
     match_rates = {}
     h2h = defaultdict(list)
@@ -55,10 +55,18 @@ def tennis(tour):
     matches = {}
     counts = defaultdict(int)
     priors = defaultdict(lambda: [0, 0])
+    serve_events = Counter()
+
+    def rates():
+        n = serve_events["points"]
+        if n < 5000:
+            return {}
+        return {key: round(serve_events[key] / n, 6) for key in ("ace", "df")}
+
     recent = {}
     last_year = None
 
-    def snapshot():
+    def snapshot(names=None):
         def bio(name):
             h = height.get(name, 0)
             a, stamp = age.get(name, [0, 0])
@@ -70,18 +78,25 @@ def tennis(tour):
                 bio=bio(name),
                 points=[round(x, 6) for x in points.ratings[name]],
             )
-            for name, v in profiles.items()
-            if v["all"][0] >= 3 and recent[name] >= year - 1
+            for name in (profiles if names is None else names)
+            if name in profiles
+            for v in [profiles[name]]
+            if v["all"][0] > 0 and (names is not None or recent[name] >= year - 1)
         }
 
-    profiles = defaultdict(lambda: defaultdict(lambda: [0] * 12))
+    profiles = defaultdict(lambda: defaultdict(lambda: [0] * 14))
     ratings = defaultdict(lambda: 1500.0)
     points = PointRatings()
     validation = []
     frozen = None
-    for row in sorted(
+    ordered = sorted(
         history, key=lambda r: (r["tourney_date"], int(float(r["match_num"] or 0)))
-    ):
+    )
+    dates = defaultdict(list)
+    if replay:
+        for record in ordered:
+            dates[record["tourney_date"]].append(record)
+    for row in ordered:
         day = row["tourney_date"]
         if day >= today.strftime("%Y%m%d") or len(day) != 8:
             continue
@@ -97,6 +112,24 @@ def tennis(tour):
                 ratings[name] = 1500 + 0.8 * (ratings[name] - 1500)
                 stats["rating"] = [round(ratings[name])]
         last_year = season
+        if replay and day in dates:
+            # Emit one frozen state before *any* observation on this date.
+            batch = dates.pop(day)
+            names = sorted(
+                {r[key + "_name"] for r in batch for key in ("winner", "loser")}
+            )
+            won, total = priors["base"]
+            prior = won / total if total else (0.64 if tour == "ATP" else 0.58)
+            replay(
+                day,
+                batch,
+                snapshot(names),
+                rates()
+                | {
+                    key: round((a + 5000 * prior) / (b + 5000), 6)
+                    for key, (a, b) in priors.items()
+                },
+            )
         for key in ("winner", "loser"):
             name = row[key + "_name"]
             first.setdefault(name, int(day))
@@ -111,7 +144,7 @@ def tennis(tour):
         if not row["w_svpt"] or not row["l_svpt"]:
             continue
 
-        def num(key):
+        def num(key, row=row):
             return int(float(row[key] or 0))
 
         if min(num("w_svpt"), num("l_svpt")) < 12:
@@ -130,7 +163,7 @@ def tennis(tour):
                 ]
             )
         counts[season] += 1
-        if season == year:
+        if season == year and not replay:
 
             def clean(name):
                 return re.sub("[^a-z]", "", unicodedata.normalize("NFD", name.lower()))
@@ -247,10 +280,16 @@ def tennis(tour):
                 num(q + "svpt") - num(q + "1stWon") - num(q + "2ndWon"),
                 num(p + "bpSaved"),
                 num(p + "bpFaced"),
+                # Aces conceded and corresponding return opportunities.
+                # A missing opponent ace count is not evidence of zero aces.
+                num(q + "ace"),
+                num(q + "svpt") if row[q + "ace"] else 0,
             ]
             if line[4] + line[5] > line[2] or not 0 <= line[9] <= line[8]:
                 continue
-            if day < str(year) + "1001":
+            if replay or day < str(year) + "1001":
+                if row[p + "ace"] and row[p + "df"]:
+                    serve_events.update(points=line[2], ace=line[6], df=line[7])
                 age_now = float(row[("loser" if i else "winner") + "_age"] or 0)
                 buckets = ["base", "years" + str(min(8, season - first[name] // 10000))]
                 if age_now:
@@ -265,6 +304,8 @@ def tennis(tour):
                     continue
                 prev = profiles[name][key]
                 profiles[name][key] = [a + b for a, b in zip(prev, line)]
+    if replay:
+        return
     write(cache / (tour + "-holdout.json"), validation)
     write(cache / (tour + "-train.json"), frozen or {})
     write(cache / (tour + "-rates.json"), match_rates)
@@ -272,7 +313,8 @@ def tennis(tour):
     baseline = priors["base"][0] / priors["base"][1]
     write(
         root / ("packages/model/" + tour.lower() + "-serve.json"),
-        {
+        rates()
+        | {
             key: round((a + 5000 * baseline) / (b + 5000), 6)
             for key, (a, b) in priors.items()
         },
@@ -292,7 +334,7 @@ def tennis(tour):
     return active
 
 
-def nba_history():
+def nba_history(replay=False):
     # Bulk releases avoid thousands of scoreboard calls. Only model weights ship.
     fields = [
         "team_score",
@@ -313,7 +355,9 @@ def nba_history():
         "fast_break_points",
     ]
     games = {}
-    for season in range(2016, year + 1):
+    training = {}
+    last = today.year + (today.month >= 10) if replay else year
+    for season in range(2015 if replay else 2016, last + 1):
         name = f"team_box_{season}.csv"
         src = get(
             name,
@@ -322,11 +366,15 @@ def nba_history():
         )
         with src.open(encoding="utf-8-sig") as f:
             for r in csv.DictReader(f):
-                if r["season_type"] != "2" or r["game_date"] < "2016-01-01":
+                if (
+                    r["season_type"] != "2"
+                    or r["game_date"] >= today.isoformat()
+                    or (not replay and r["game_date"] < "2016-01-01")
+                ):
                     continue
                 at = (
                     dt.datetime.fromisoformat(r["game_date_time"])
-                    .astimezone(dt.timezone.utc)
+                    .astimezone(dt.UTC)
                     .isoformat()
                 )
                 values = [
@@ -335,12 +383,18 @@ def nba_history():
                 ]
                 if None in values[:8]:
                     continue
+                training[r["game_id"]] = r["game_date"] < "2016-01-01"
                 game = games.setdefault(r["game_id"], [at, None, None])
                 game[1 if r["team_home_away"] == "home" else 2] = [
                     r["team_id"],
                     *values,
                 ]
     valid = {k: v for k, v in games.items() if all(v)}
+    if replay:
+        for key, row in valid.items():
+            row.append(training[key])
+        write(cache / "nba-replay.json", valid)
+        return
     print("NBA", len(valid))
     write(cache / "nba-history.json", valid)
 

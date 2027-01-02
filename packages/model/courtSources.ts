@@ -114,6 +114,7 @@ export type Report = {
   squad?: Choice[][];
   selected?: (string | undefined)[];
   logs?: Record<string, Player[]>;
+  leaderLogs?: Record<string, Player[]>;
   rosters: Player[][][];
   injuries: (Injury[] | undefined)[];
   sample: number[];
@@ -231,12 +232,31 @@ export async function scout(
       return team.length ? [team] : [];
     }),
   );
-  return {
+  const report: Report = {
     rosters,
     squad: await squad,
     injuries: await injuries,
     sample: rosters.map((r) => r.length),
   };
+  // Keep the five-game rotation for selection and availability. Extend
+  // only the two active leaders, using their own team's prior fixtures.
+  const leaderLogs: Record<string, Player[]> = {};
+  await Promise.all(
+    rows.map(async (recent, i) => {
+      const player = rotationLeader(report, i);
+      if (!player || signal.aborted) return;
+      const ids = new Set(
+        recent.slice(0, 15).map((x) => x.game.id.replace(/^NBA:/, "")),
+      );
+      try {
+        const history = await playerLog(player, g, signal, ids);
+        if (history.length) leaderLogs[player.id] = history;
+      } catch {
+        // Continue with the box scores already in the rotation.
+      }
+    }),
+  );
+  return { ...report, leaderLogs };
 }
 
 type Story = { headline: string; description?: string; published: string };
@@ -282,6 +302,25 @@ export function rotation(report: Report, i: number) {
   }
   return [...pool.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
+export function rotationLeader(report: Report, i: number) {
+  const pool = new Map<string, { player: Player; impact: number }>();
+  for (const p of report.rosters[i].flat()) {
+    const entry = pool.get(p.id) ?? { player: p, impact: 0 };
+    entry.impact += p.pts + 1.3 * p.ast;
+    pool.set(p.id, entry);
+  }
+  const squad = report.squad?.[i];
+  return [...pool.values()]
+    .sort((a, b) => b.impact - a.impact)
+    .find(
+      ({ player }) =>
+        !report.injuries[i]?.some(
+          (x) => x.id === player.id && x.status.toLowerCase() === "out",
+        ) &&
+        (!squad?.length || squad.some((x) => x.id === player.id)),
+    )?.player;
+}
+
 type Logs = {
   names: string[];
   events: Record<string, { gameDate: string }>;
@@ -289,7 +328,12 @@ type Logs = {
     categories: { events?: { eventId: string; stats: string[] }[] }[];
   }[];
 };
-export async function playerLog(p: Choice, g: Game, signal: AbortSignal) {
+export async function playerLog(
+  p: Choice,
+  g: Game,
+  signal: AbortSignal,
+  ids?: Set<string>,
+) {
   const data: Logs = await feedJson(
     "https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/" +
       encodeURIComponent(p.id) +
@@ -303,7 +347,8 @@ export async function playerLog(p: Choice, g: Game, signal: AbortSignal) {
       const at = Date.parse(data.events[e.eventId]?.gameDate);
       if (
         !Number.isFinite(at) ||
-        at >= Math.min(Date.now(), Date.parse(g.at)) ||
+        (ids && !ids.has(e.eventId)) ||
+        at > Math.min(Date.now(), Date.parse(g.at)) - 6 * 3600000 ||
         seen.has(e.eventId)
       )
         return [];

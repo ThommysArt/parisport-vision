@@ -193,6 +193,12 @@ test("Selecting a reserve changes player lines without moving team probabilities
     400,
   );
   assert.deepEqual(chosen.wins, baseline.wins);
+  for (const stat of ["assists", "rebounds", "threes"])
+    assert.ok(
+      chosen.lines.some(
+        (x) => x.label === "Bench guard " + stat + " if active",
+      ),
+    );
   assert.ok(chosen.ranges.some((x) => x.label === "Bench guard pts"));
   assert.ok(!baseline.ranges.some((x) => x.label === "Bench guard pts"));
   const absent = analyze(
@@ -442,9 +448,23 @@ test("Only a scheduled tennis match with two tour ranks can replace missing serv
   const a = analyze(g, [], now);
   assert.ok(a.wins[0] > 0.5 && a.wins[0] < 0.95);
   assert.equal(a.wins[0] + a.wins[1], 1);
-  assert.deepEqual(a.ranges, []);
-  assert.deepEqual(a.lines, []);
-  assert.deepEqual(a.markets, []);
+  const legacy = { before: now, profiles: new Map(), serve: { base: 0.58 } };
+  const ranksOnly = analyze(g, [], now, 0, undefined, 200, legacy);
+  assert.deepEqual(ranksOnly.lines, []);
+  assert.ok(ranksOnly.wins[0] > 0.5);
+  const snapshot = { ...legacy, serve: { base: 0.58, ace: 0.035, df: 0.05 } };
+  const debut = analyze(g, [], now, 0, undefined, 200, snapshot);
+  assert.ok(debut.warnings.some((w) => w.includes("Tour averages")));
+  assert.ok(
+    debut.lines.some(
+      (l) => l.label === "Unknown entrant aces" && l.values.some((n) => n > 0),
+    ),
+  );
+  assert.throws(
+    () =>
+      analyze(g, [], now, 0, undefined, 200, { ...snapshot, before: now + 1 }),
+    /Future/,
+  );
   assert.deepEqual(analyze(g, [], Date.parse(g.at)).wins, []);
   assert.deepEqual(analyze({ ...g, state: "live" }, [], now).wins, []);
   assert.deepEqual(analyze(g, [], now, 4).wins, []);

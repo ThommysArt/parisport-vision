@@ -21,6 +21,7 @@ export type Athlete = {
   load: number;
   chance: number;
   shots: number;
+  onTarget?: number;
   last: string;
   career?: number[];
   links?: string[];

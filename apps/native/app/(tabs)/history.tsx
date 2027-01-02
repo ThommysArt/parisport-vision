@@ -176,6 +176,7 @@ export default function History() {
   const { bg, mint, muted, danger, amber, other, s } = useTheme();
   const { data, status, background, warning, ready } = useVision();
   const tracking = report(data.audit);
+  const { selected, target } = tracking.selection85;
   const review = reviewReport(data.audit);
   const [pool, select] = useState<"domestic" | "INT" | "CLUB">("domestic");
   const stats = benchmark[pool];
@@ -347,26 +348,67 @@ export default function History() {
               </Note>
             )}
             <T size={15} w={8}>
-              Most confident 80%
+              Match result by coverage
             </T>
+            {[tracking.selection.selected, selected].map((row, i) => (
+              <View style={s.between} key={i}>
+                <T>Most confident {i ? "85%" : "80%"}</T>
+                <T>
+                  {row.hits} / {row.n} ·{" "}
+                  {((row.accuracy ?? 0) * 100).toFixed(1)}%
+                </T>
+              </View>
+            ))}
             <Note>
-              {tracking.selection.selected.hits} of{" "}
-              {tracking.selection.selected.n} correct
-              {" · "}
-              {((tracking.selection.selected.accuracy ?? 0) * 100).toFixed(1)}%.
-              The 95% target requires {tracking.selection.target} correct.
-              First picks on this device averaged{" "}
-              {((tracking.selection.selected.meanConfidence ?? 0) * 100).toFixed(1)}%
-              confidence in this group.
+              The most confident {selected.n} picks averaged{" "}
+              {((selected.meanConfidence ?? 0) * 100).toFixed(1)}% confidence.
+              The 95% result goal requires {target} correct.
             </Note>
             <Note>
-              {tracking.selection.all.draws} draws in all settled games, compared with{" "}
-              {tracking.selection.all.expectedDraws.toFixed(1)} expected.
-              Misses · {tracking.selection.all.misses.unexpectedDraw}{" "}
+              {tracking.selection.all.draws} draws in all settled games,
+              compared with {tracking.selection.all.expectedDraws.toFixed(1)}{" "}
+              expected. Misses · {tracking.selection.all.misses.unexpectedDraw}{" "}
               unexpected draws, {tracking.selection.all.misses.drawPick}{" "}
               incorrect draw picks and{" "}
               {tracking.selection.all.misses.reversedWinner} opposite winners.
             </Note>
+            {tracking.eventRows.length > 0 && (
+              <>
+                <T size={15} w={8}>
+                  Football events · 85% coverage
+                </T>
+                <Note>
+                  Correct / verified from the most confident forecasts in each
+                  row. Target 95% correct with 85% verified. Player rows use the
+                  first choice per team and require confirmed appearances.
+                  Detection and average absolute error use all verified
+                  forecasts. Detection counts events that happened or stats that
+                  exceeded their line.
+                </Note>
+                {tracking.eventRows.map((row) => (
+                  <View key={row.key}>
+                    <T>{row.key}</T>
+                    <Note>
+                      {row.accuracy == null
+                        ? "Insufficient coverage"
+                        : row.correct +
+                          " correct (" +
+                          (row.accuracy * 100).toFixed(1) +
+                          "%)"}{" "}
+                      · {row.verifiedCount} of {row.tests} scored
+                      {row.binary &&
+                        row.binary.positives > 0 &&
+                        " · Detected " +
+                          row.binary.detected +
+                          " of " +
+                          row.binary.positives}
+                      {row.mae != null &&
+                        " · Average error " + row.mae.toFixed(2)}
+                    </Note>
+                  </View>
+                ))}
+              </>
+            )}
             <T size={15} w={8}>
               Confidence and coverage
             </T>

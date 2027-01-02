@@ -64,3 +64,39 @@ test("Coverage compares pre-match confidence and draws with what happened", () =
   assert.equal(empty.meanConfidence, null);
   assert.equal(empty.pickBrier, null);
 });
+
+test("70% uses the entire schedule, including absent predictions, and rounds up", () => {
+  const hit = { probabilities: [0.8, 0.2], outcome: 0 };
+  const games = Array(19_865).fill(hit);
+  const r = coverageReport(games, 70);
+  assert.equal(r.required, 13_906);
+  assert.equal(r.target, 13_211);
+  assert.ok(r.reached);
+  const sparse = coverageReport(
+    [...Array(7).fill(hit), ...Array(4).fill({ outcome: 1 })],
+    70,
+  );
+  assert.equal(sparse.required, 8);
+  assert.equal(sparse.selected.accuracy, 1);
+  assert.equal(sparse.longestAt95, 7);
+  assert.equal(sparse.reached, false);
+  for (const value of [0, -1, 0.7, NaN, 101])
+    assert.throws(() => coverageReport([], value));
+});
+
+test("A longer confidence prefix can meet both minimums after the boundary fails", () => {
+  const hit = { probabilities: [0.8, 0.2], outcome: 0 };
+  const r = coverageReport(
+    [
+      { ...hit, outcome: 1 },
+      ...Array(19).fill(hit),
+      ...Array(7).fill({ outcome: 1 }),
+    ],
+    70,
+  );
+  assert.equal(r.required, 19);
+  assert.equal(r.selected.hits, 18);
+  assert.equal(r.longestAt95, 20);
+  assert.equal(r.shortfall, 0);
+  assert.equal(r.reached, true);
+});

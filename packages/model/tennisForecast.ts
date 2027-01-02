@@ -294,33 +294,42 @@ export function setForecast(
 // separately, then recombine with the original match probabilities.
 export function wtaLength(base: ReturnType<typeof setForecast>) {
   if (base.stages.length !== 3) return;
+  return matchLength(base, 0.612);
+}
+
+// Apply a multiplier per set conceded conditional on a given winner.
+// The final set goes to that winner. Earlier sets are exchangeable under
+// each match-day form draw, including in best-of-five matches.
+export function matchLength(
+  base: ReturnType<typeof setForecast>,
+  factor: number,
+) {
+  const best = base.stages.length;
+  if (![3, 5].includes(best) || !(factor > 0 && factor <= 1)) return;
+  const need = (best + 1) / 2;
   const scores = new Map<string, number>();
+  const stages = Array.from({ length: best }, () => [0, 0]);
   const weights: number[][] = [];
-  const straight: number[] = [];
-  const decider: number[] = [];
-  for (const i of [0, 1]) {
-    const sweep = i ? "0–2" : "2–0";
-    const split = i ? "1–2" : "2–1";
-    const a = base.scores.get(sweep);
-    const b = base.scores.get(split);
-    if (a == null || b == null || !(a > 0 && b > 0 && a + b <= 1)) return;
-    const factor = 0.612;
-    const scale = (a + b) / (a + factor * b);
-    weights.push([scale, scale * factor]);
-    straight.push(a * scale);
-    decider.push(b * scale * factor);
-    scores.set(sweep, straight[i]);
-    scores.set(split, decider[i]);
+  for (const winner of [0, 1]) {
+    const keys = Array.from({ length: need }, (_, j) =>
+      winner ? j + "–" + need : need + "–" + j,
+    );
+    const mass = keys.map((key) => base.scores.get(key) ?? 0);
+    if (!mass.every((p) => p > 0) || sum(mass) > 1 + 1e-10) return;
+    const scale = sum(mass) / sum(mass.map((p, j) => p * factor ** j));
+    weights.push(mass.map((_, j) => scale * factor ** j));
+    for (const [j, key] of keys.entries()) {
+      const p = mass[j] * weights[winner][j];
+      scores.set(key, p);
+      const last = need + j - 1;
+      stages[last][winner] += p;
+      for (let k = 0; k < last; k++) {
+        stages[k][winner] += (p * (need - 1)) / last;
+        stages[k][1 - winner] += (p * j) / last;
+      }
+    }
   }
-  // The two opening sets are exchangeable under each match-day form draw.
-  // If a third set is played, the players split the first two in either order.
-  const opening = straight.map((p) => p + sum(decider) / 2);
-  return {
-    win: base.win,
-    stages: [opening, [...opening], decider],
-    scores,
-    weights,
-  };
+  return { win: base.win, stages, scores, weights };
 }
 
 // Systematic resampling applies one index to every measurement of a

@@ -6,7 +6,17 @@ import { DAY } from "./fit.ts";
 export type TeamUpdate = {
   at: string;
   formation: string;
-  players: [string, string, number, number, number, number, boolean?][];
+  players: [
+    string,
+    string,
+    number,
+    number,
+    number,
+    number,
+    boolean?,
+    number?,
+    boolean?,
+  ][];
   stats: (number | null)[];
 };
 export type Recent = Record<string, TeamUpdate[]>;
@@ -86,6 +96,10 @@ export function completedSheets(
         stat("goalAssists"),
         stat("totalShots"),
         !!p.starter,
+        p.stats?.find((x: any) => x.name === "shotsOnTarget")?.value,
+        ["totalGoals", "goalAssists", "totalShots"].every((key) =>
+          Number.isFinite(p.stats?.find((x: any) => x.name === key)?.value),
+        ),
       ];
     });
     sheets[team] = {
@@ -130,8 +144,9 @@ export function recentProfile(
       assists,
       shots,
       started = true,
+      onTarget,
     ] of sheet.players) {
-      const p = pool.get(name) ?? {
+      const p: Athlete = pool.get(name) ?? {
         name,
         position,
         minutes: 0,
@@ -150,6 +165,9 @@ export function recentProfile(
       p.goals += goals;
       p.assists += assists;
       p.shots += shots;
+      if (onTarget != null && (p.games === 0 || p.onTarget != null))
+        p.onTarget = (p.onTarget ?? 0) + onTarget;
+      else p.onTarget = undefined;
       p.games++;
       if (started) p.starts++;
       p.last = sheet.at.slice(0, 10);

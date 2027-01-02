@@ -1,6 +1,6 @@
 import { coverageReport } from "../packages/model/coverage.ts";
 import { archivedOpening } from "./nba-archive.mjs";
-// Score winner forecasts only. Refit the team scoring ridge at the start
+// Optionally emit player and team events. Refit the team scoring ridge at the start
 // of each season and keep the same pregame schedule for both systems.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -12,9 +12,16 @@ import {
   scheduleMargin,
   ratingDays,
 } from "../packages/model/nbaFeatures.ts";
+const eventMode = process.argv.includes("--events");
+
+const boxes = eventMode ? JSON.parse(readFileSync(0, "utf8")) : undefined;
+const { nbaEvents } = eventMode ? await import("./nba-events.mjs") : {};
 const cache = process.env.COURT_CACHE || ".court-cache";
 const source = JSON.parse(
-  readFileSync(join(cache, "nba-history.json"), "utf8"),
+  readFileSync(
+    join(cache, eventMode ? "nba-replay.json" : "nba-history.json"),
+    "utf8",
+  ),
 );
 const read = (
   [id, points, ast, reb, three, attempts, made, shots, ft],
@@ -23,10 +30,12 @@ const read = (
   id,
   points,
   winner: points > other[1],
+  periods: [],
   box: { ast, reb, three, attempts, made, shots, ft },
 });
 const games = Object.entries(source)
-  .map(([id, [at, a, b]]) => ({
+  .map(([id, [at, a, b, training]]) => ({
+    training,
     id,
     state: "final",
     at,
@@ -119,6 +128,7 @@ function record(g, model, cold) {
   });
 }
 
+let intercept;
 let first = 0,
   year,
   w;
@@ -128,6 +138,7 @@ for (let i = 0; i < games.length; i++) {
   if (season !== year) {
     year = season;
     w = n >= 300 ? fit() : undefined;
+    if (w) intercept = (ySum - w.reduce((s, v, j) => s + v * xSum[j], 0)) / n;
   }
   while (games[first].time < g.time - ratingDays) first++;
   const rows = [[], []],
@@ -152,16 +163,44 @@ for (let i = 0; i < games.length; i++) {
     });
   }
   const holdout = year >= 2023 && year < 2026;
-  if (
-    holdout &&
-    rows.some((r) => r.length < 4 || g.time - r[0].game.time > 35)
-  ) {
+  const cold = rows.some((r) => r.length < 4 || g.time - r[0].game.time > 35);
+  if (eventMode) {
+    const x = rows.some((r) => r.length < 4)
+      ? undefined
+      : rows.map((_, k) => features(g, rows, k));
+    const scores =
+      w &&
+      (x?.map((v) => intercept + w.reduce((sum, c, j) => sum + c * v[j], 0)) ??
+        []);
+    const opening = archivedOpening(
+      nbaOpening,
+      prices[g.id],
+      g.sides[0].id,
+      g.sides[1].id,
+    );
+    if (!g.training)
+      console.log(
+        JSON.stringify(
+          nbaEvents(
+            g,
+            { rows, schedule },
+            scores,
+            boxes,
+            opening,
+            process.argv.includes("--short-log"),
+          ),
+        ),
+      );
+    x?.forEach((v, k) => add(v, g.sides[k].points));
+    continue;
+  }
+  if (holdout && cold) {
     const model = matchStrength(g, schedule, 0);
     if (model.ensemble) record(g, model, true);
   }
   if (rows.some((r) => r.length < 4)) continue;
   const x = rows.map((r, k) => features(g, rows, k));
-  if (w && rows.every((r) => g.time - r[0].game.time <= 35)) {
+  if (w && !cold) {
     const ridge = w.reduce((s, v, j) => s + v * (x[0][j] - x[1][j]), 0);
     const old = scheduleMargin(g, schedule);
     const model = matchStrength(g, schedule, ridge);
@@ -271,7 +310,9 @@ function audit(rows) {
     high95: { games: cutoff.length, correct: hit(cutoff) },
   };
 }
-if (process.argv.includes("--predictions")) {
+if (eventMode) {
+  // Already streamed each game, including the initial training season.
+} else if (process.argv.includes("--predictions")) {
   console.log(JSON.stringify(process.argv.includes("--all") ? fixtures : all));
   process.exitCode = 0;
 } else {

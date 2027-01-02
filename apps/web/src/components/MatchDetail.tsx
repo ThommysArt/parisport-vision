@@ -11,6 +11,8 @@ import { formationRows } from "@vision/model/formation";
 import { useEffect, useState } from "react";
 import type { Fixture } from "@vision/model";
 import { halftimeScenarios } from "@vision/model/halftime";
+import { footballLinks } from "@vision/model/playerScenarios";
+import { playerEvents } from "@vision/model/events";
 import { scorer } from "@vision/model";
 import type { EventGame } from "@vision/model/feeds";
 import type { Absence } from "@vision/model/context";
@@ -1085,12 +1087,21 @@ function Markets({ target }: { target: DetailTarget }) {
   const spread = handicap - 2.5;
   const lines = [0, 1, 2, 3, 4];
   const [selectedPlayers, choose] = useState<Record<string, string>>({});
+  const links =
+    !game || (!game.score && !game.ended && Date.parse(game.at) > state.now)
+      ? footballLinks(r.sides, [m.home, m.away], selectedPlayers)
+      : {};
   const scorerRows = r.sides
     .filter((s) => s.candidates.length)
-    .map(({ team, candidates }) => {
+    .map(({ team, candidates, profile }) => {
       const player =
         candidates.find((p) => p.name === selectedPlayers[team]) ??
         candidates[0];
+      const props = playerEvents(
+        profile?.roster.find((x) => x.name === player.name),
+        team === f.home ? m.home : m.away,
+      ).slice(1);
+
       return (
         <div key={team}>
           <h3>{team}</h3>
@@ -1119,6 +1130,26 @@ function Markets({ target }: { target: DetailTarget }) {
               ? " · Outside starting XI. Estimate only if playing."
               : ""}
           </p>
+          {links[team] != null && (
+            <p className="note">
+              Simulated {team} win rate when {player.name} scores ·{" "}
+              {pct(links[team])}
+            </p>
+          )}
+          {props.map(
+            ({ key, p, line }) =>
+              typeof p === "number" && (
+                <p key={key}>
+                  If playing ·{" "}
+                  {line === 1.5
+                    ? "2+ shots"
+                    : key === "player assists"
+                      ? "1+ assists"
+                      : "1+ shots on target"}{" "}
+                  · {pct(p)}
+                </p>
+              ),
+          )}
         </div>
       );
     });

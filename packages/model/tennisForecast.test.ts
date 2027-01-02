@@ -8,6 +8,7 @@ import {
   rankOnlyWinner,
   reweightPaths,
   wtaLength,
+  matchLength,
   setForecast,
 } from "./tennisForecast.ts";
 
@@ -254,4 +255,24 @@ test("Systematic length sampling keeps every simulated statistic on the same pat
     [games, points],
   );
   assert.deepEqual(games, [17, 17, 20, 20]);
+});
+
+test("ATP best-of-five length preserves winners and assigns each deciding set to its winner", () => {
+  const base = setForecast(0.69, 0.61, 5, true);
+  const m = matchLength(base, 0.63)!;
+  near(m.win, base.win);
+  near(
+    m.scores.get("3–0")! + m.scores.get("3–1")! + m.scores.get("3–2")!,
+    base.win,
+  );
+  for (const pair of m.stages.slice(0, 3)) near(pair[0] + pair[1], 1);
+  near(m.stages[4][0], m.scores.get("3–2")!);
+  near(m.stages[4][1], m.scores.get("2–3")!);
+  near(
+    m.stages[3][0] + m.stages[3][1],
+    1 - m.scores.get("3–0")! - m.scores.get("0–3")!,
+  );
+  assert.ok(
+    m.stages[4][0] + m.stages[4][1] < base.stages[4][0] + base.stages[4][1],
+  );
 });

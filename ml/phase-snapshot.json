@@ -1,0 +1,15 @@
+{
+  "https://github.com/peteowen1/pannadata/releases/download/opta-latest/opta_fixtures.parquet": "61037da859d3d3222a0a0e04e08b23d7fdb0005238802581325cf2d45a4c2879",
+  "https://github.com/peteowen1/pannadata/releases/download/opta-latest/opta_player_stats.parquet": "f9f8984bc44c3c64947372d4308100516e6b987c77bd9aaa5e514b4a645021a4",
+  "https://raw.githubusercontent.com/NocturneBear/NBA-Data-2010-2024/main/regular_season_box_scores_2010_2024_part_1.csv": "ca9636d08c577e3d752f69e32f90b173f4c3374c15f4dc8494b655049fdfc557",
+  "https://raw.githubusercontent.com/NocturneBear/NBA-Data-2010-2024/main/regular_season_box_scores_2010_2024_part_2.csv": "5643af8a9f15ce3540dced759375ca79e77c71644e23270136f23b7a57fc182d",
+  "https://raw.githubusercontent.com/NocturneBear/NBA-Data-2010-2024/main/regular_season_box_scores_2010_2024_part_3.csv": "65a01fee3df865a272e578cf4b365dce7dbc62eef2ce6f15f0844cf6694ef375",
+  "https://raw.githubusercontent.com/JeffSackmann/tennis_MatchChartingProject/master/charting-m-stats-Overview.csv": "21f636a2510e62db3370fd29db12fe2d447d48740a59a0dd9bdb0a1be145094c",
+  "https://raw.githubusercontent.com/JeffSackmann/tennis_MatchChartingProject/master/charting-m-stats-ReturnOutcomes.csv": "c88e0aac43c3c1bf21b1781371bd7ce45ae43e92abaee191708da640c600939e",
+  "https://raw.githubusercontent.com/JeffSackmann/tennis_MatchChartingProject/master/charting-w-stats-Overview.csv": "60c3f6e95a3000188f6f7052a1f2be2699bdf84ed378eec9543871a1e43e2f9e",
+  "https://raw.githubusercontent.com/JeffSackmann/tennis_MatchChartingProject/master/charting-w-stats-ReturnOutcomes.csv": "18d84b79f91ec216eb9c3f9dfb887cdcc7a4139743ba2f54d63394cd832e37aa",
+  "https://stats.tennismylife.org/data/2014.csv": "1fb1f3a0056b5c3919602cb0ee01839b7ce316ba938dba69e7a406db9acccb91",
+  "https://stats.tennismylife.org/data/2014_wta.csv": "097778153bc892a06ce6edde78db69373e74961306379b9c06052ea9035cb575",
+  "https://stats.tennismylife.org/data/2015.csv": "1c0544589debf9538e7d286f77d32ea3047466b1811e8dff04b56f4dc966ccb0",
+  "https://stats.tennismylife.org/data/2015_wta.csv": "805750da57617d8328142a9c79fac16e6644b7efac221926dad1bfe35f3f7148"
+}

@@ -1,4 +1,12 @@
 import { coverageReport } from "./coverage.ts";
+import {
+  eventCoverage,
+  eventReport,
+  goalEvents,
+  playerEvents,
+  type EventTest,
+} from "./events.ts";
+import { scorer } from "./index.ts";
 import { matchResult } from "./priceModel.ts";
 import { confidenceReport } from "./confidence.ts";
 import { adjusted } from "./context.ts";
@@ -15,6 +23,8 @@ export type RecordEntry = {
   price?: number[];
   headline?: number[];
   outcome?: number;
+  events?: EventTest[];
+  leaders?: { team: string; name?: string }[];
   match?: string;
   updates?: { at: number; stage: string; result: number[]; decision: string }[];
   decision?: string;
@@ -48,9 +58,31 @@ export function track(
     const score = game?.score;
     if (score && now >= Date.parse(item.kickoff)) {
       const outcome = score[0] > score[1] ? 0 : score[0] === score[1] ? 1 : 2;
-      if (item.outcome !== outcome) {
+      // Score only a confirmed appearance on the exact fixture. A missing
+      // sheet or an unused substitute never counts as zero. Sheets may
+      // arrive on a later refresh than the score itself.
+      const events = item.events;
+      const actuals = goalEvents(undefined, score).map((e) => e.actual);
+      for (const { team, name } of item.leaders ?? []) {
+        const sheet = context.updates?.[team]?.find(
+          (r) => r.at === item.kickoff,
+        );
+        const rows = sheet?.players.filter((p) => p[0] === name);
+        const row = rows?.length === 1 && rows[0][8] ? rows[0] : undefined;
+        actuals.push(row?.[3], row?.[4], row?.[5], row?.[7]);
+      }
+      const revised = events?.some(
+        (e, i) => actuals[i] != null && e.actual !== actuals[i],
+      );
+      if (item.outcome !== outcome || revised) {
         changed = true;
-        next.set(item.id, { ...item, outcome });
+        next.set(item.id, {
+          ...item,
+          outcome,
+          events: revised
+            ? events?.map((e, i) => ({ ...e, actual: actuals[i] ?? e.actual }))
+            : events,
+        });
         continue;
       }
     }
@@ -79,7 +111,7 @@ export function track(
       (!existing.updates || existing.updates.some((u) => u.stage === stage))
     )
       continue;
-    const { base, m, decision, warnings, surprises } = adjusted(
+    const { base, m, decision, warnings, surprises, sides } = adjusted(
       league,
       g,
       context,
@@ -110,6 +142,29 @@ export function track(
       base: base.result,
       context: m.result,
       headline: result,
+      leaders: sides.map((s) => ({
+        team: s.team,
+        name: s.candidates[0]?.name,
+      })),
+      events: [
+        ...goalEvents(m),
+        ...sides.flatMap((s, i) => {
+          const player = s.candidates[0];
+          const rate = i ? m.away : m.home;
+          const props = playerEvents(
+            s.profile?.roster.find((x) => x.name === player?.name),
+            rate,
+          );
+          if (player)
+            props[0] = {
+              key: "player goals",
+              line: 0.5,
+              p: scorer(player, rate),
+              mean: rate * player.share,
+            };
+          return props;
+        }),
+      ],
       price,
       decision,
       warnings: warnings.map((w) => w.title),
@@ -146,6 +201,8 @@ export function report(items: RecordEntry[]) {
   }));
   return {
     selection: coverageReport(forecasts),
+    selection85: coverageReport(forecasts, eventCoverage),
+    eventRows: eventRows(scored),
     paired: {
       n: paired.length,
       team: score("context", paired),
@@ -207,4 +264,31 @@ export function reviewReport(items: RecordEntry[]) {
     keptAccuracy: kept.length ? 1 - misses(kept) / kept.length : undefined,
     stages,
   };
+}
+
+// Older saved forecasts do not have event snapshots. Never reconstruct
+// them with ratings or player information collected after kickoff.
+function eventRows(scored: RecordEntry[]) {
+  const groups = new Map<string, EventTest[]>();
+  for (const item of scored) {
+    if (!Array.isArray(item.events)) continue;
+    for (const event of item.events) {
+      if (!event?.key) continue;
+      if (!groups.has(event.key)) groups.set(event.key, []);
+      groups.get(event.key)!.push(event);
+    }
+  }
+  return [...groups].map(([key, events]) => {
+    const { verified, required, settled, tests, mae, binary } =
+      eventReport(events);
+    return {
+      key,
+      tests,
+      verifiedCount: Math.min(required, settled),
+      binary,
+      correct: verified?.hits,
+      accuracy: verified?.accuracy,
+      mae,
+    };
+  });
 }
